@@ -47,6 +47,9 @@ pub enum StoreError {
     AmbiguousContentFile { prefix: String, found: usize },
     #[error(transparent)]
     Folder(#[from] bt_model::folder::FolderError),
+    /// Something the store was asked to do that does not make sense.
+    #[error("{0}")]
+    Invalid(String),
 }
 
 /// A connection pool for one brewing database.

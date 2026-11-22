@@ -38,6 +38,65 @@ pub struct Addition<Row, Ingredient> {
     pub ingredient: Option<Ingredient>,
 }
 
+/// What a new recipe starts out as.
+///
+/// Ported from the defaults `MainWindow::newRecipe` reads out of the settings, with the C++
+/// class constants as the fallbacks: `Recipe::default_batchSize_l`,
+/// `Recipe::default_efficiency_pct`, `Boil::default_preBoilSize_l` and
+/// `Boil::default_boilTime_mins`.  A caller that has the user's preferences to hand passes them
+/// instead.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+pub struct NewRecipe {
+    /// What to call it.  The one thing the Qt application asks for.
+    pub name: String,
+    #[serde(default = "default_batch_size_l")]
+    pub batch_size_l: f64,
+    #[serde(default = "default_efficiency_pct")]
+    pub efficiency_pct: f64,
+    #[serde(default = "default_pre_boil_size_l")]
+    pub pre_boil_size_l: f64,
+    #[serde(default = "default_boil_time_mins")]
+    pub boil_time_mins: f64,
+    /// The equipment to use, which overrides the batch and pre-boil sizes with its own, exactly
+    /// as the C++ does with the default equipment from the settings.
+    #[serde(default)]
+    pub equipment_id: Option<i32>,
+}
+
+/// `Recipe::default_batchSize_l` -- five US gallons.
+fn default_batch_size_l() -> f64 {
+    18.93
+}
+
+/// `Recipe::default_efficiency_pct`.
+fn default_efficiency_pct() -> f64 {
+    70.0
+}
+
+/// `Boil::default_preBoilSize_l` -- 6.2 US gallons.
+fn default_pre_boil_size_l() -> f64 {
+    23.47
+}
+
+/// `Boil::default_boilTime_mins`.
+fn default_boil_time_mins() -> f64 {
+    60.0
+}
+
+impl NewRecipe {
+    /// A recipe with nothing said about it but its name.
+    pub fn named(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            batch_size_l: default_batch_size_l(),
+            efficiency_pct: default_efficiency_pct(),
+            pre_boil_size_l: default_pre_boil_size_l(),
+            boil_time_mins: default_boil_time_mins(),
+            equipment_id: None,
+        }
+    }
+}
+
 /// A recipe with everything needed to calculate from it.
 ///
 /// Ported from the object graph `Recipe` assembles in the C++.

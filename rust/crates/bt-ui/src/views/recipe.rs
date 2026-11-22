@@ -117,6 +117,7 @@ fn Loaded(recipe: Recipe) -> Element {
         header { class: "bt-recipe-header",
             Link { to: Route::Recipes {}, class: "bt-link bt-back", "← Recipes" }
             h2 { "{text(recipe.row.name.as_deref())}" }
+            Link { to: Route::EditRecipe { id: recipe.id() }, class: "bt-link bt-scale", "Edit recipe" }
             Link { to: Route::Scale { id: recipe.id() }, class: "bt-link bt-scale", "Scale recipe" }
             // The fields the Recipe tab of `ui/mainWindow.ui` shows, in its order.  "Target"
             // and "Calculated" sit under a "Batch Size" heading there, which is why two

@@ -13,10 +13,10 @@
 //! uses, the figures the recipe screen shows, and the instruction sheet for brewing it.
 
 use axum::extract::{Path, State};
-use axum::routing::get;
+use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use bt_calc::recipe::Calculated;
-use bt_model::recipe::Recipe;
+use bt_model::recipe::{NewRecipe, Recipe};
 use serde::Serialize;
 
 use crate::error::{ApiError, ApiResult, ErrorBody};
@@ -24,6 +24,8 @@ use crate::state::AppState;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
+        .route("/", post(create))
+        .route("/{id}", delete(remove))
         .route("/{id}/full", get(full))
         .route("/{id}/calculated", get(calculated))
         .route("/{id}/brewday", get(brewday))
@@ -135,7 +137,45 @@ async fn brewday(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResul
     }))
 }
 
+#[utoipa::path(
+    post, path = "/api/recipes", tag = "recipes",
+    request_body = NewRecipe,
+    responses(
+        (status = 200, description = "The recipe that was created, in full", body = Recipe),
+        (status = 400, description = "The recipe was not described well enough to create", body = ErrorBody),
+    ),
+)]
+/// Create a recipe, along with the boil and fermentation every recipe is assumed to have.
+///
+/// A recipe is not one row, which is why this is here rather than left to the generated
+/// `POST /api/recipe`: that stores a bare row, and a recipe with no boil and no fermentation
+/// cannot be brewed from, exported, or edited without first repairing it by hand.
+async fn create(State(state): State<AppState>, Json(new): Json<NewRecipe>) -> ApiResult<Json<Recipe>> {
+    if new.name.trim().is_empty() {
+        return Err(ApiError::BadRequest("a recipe needs a name".to_owned()));
+    }
+    Ok(Json(bt_store::recipes::create(state.store(), &new).await?))
+}
+
+#[utoipa::path(
+    delete, path = "/api/recipes/{id}", tag = "recipes",
+    params(("id" = i32, Path, description = "The key of the recipe")),
+    responses(
+        (status = 204, description = "The recipe is gone"),
+        (status = 404, description = "No recipe with that key", body = ErrorBody),
+    ),
+)]
+/// Delete a recipe and everything it owns.
+///
+/// Again not the generated route, which deletes the row and leaves the additions, the brew logs
+/// and any profile made for this recipe alone behind it.
+async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
+    load(&state, id).await?;
+    bt_store::recipes::delete(state.store(), id).await?;
+    Ok(axum::http::StatusCode::NO_CONTENT)
+}
+
 /// The recipe routes, for the API description.
 #[derive(utoipa::OpenApi)]
-#[openapi(paths(full, calculated, brewday), components(schemas(Brewday, BrewdayStep)))]
+#[openapi(paths(full, calculated, brewday, create, remove), components(schemas(Brewday, BrewdayStep, NewRecipe)))]
 pub struct RecipeApi;

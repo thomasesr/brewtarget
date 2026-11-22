@@ -19,6 +19,7 @@ pub mod format;
 pub mod inventory;
 pub mod options;
 pub mod recipe;
+pub mod recipe_editor;
 pub mod recipes;
 pub mod rulers;
 pub mod scale;

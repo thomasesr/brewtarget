@@ -13,7 +13,7 @@
 //! mash, boil and fermentation are separate objects with their own steps.  This puts the graph
 //! back together so the calculations have something to work from.
 
-use bt_model::recipe::{Addition, Recipe};
+use bt_model::recipe::{Addition, NewRecipe, Recipe};
 use bt_model::tables::*;
 
 use crate::{Store, StoreError, dispatch, tables};
@@ -206,6 +206,86 @@ async fn delete_step_owner(
         sqlx::query(&sql).bind(id).execute(pool).await?;
     });
     Ok(())
+}
+
+/// Create a recipe, along with the boil and fermentation it is assumed to have.
+///
+/// Ported from `MainWindow::newRecipe`.  A recipe is not one row: the C++ gives every new recipe
+/// a boil and a fermentation of its own, because the rest of the application assumes they are
+/// there.  The boil gets the standard three-step profile, and the fermentation a single primary
+/// step -- without which the recipe could not be written to a `.beer` or BeerJSON file at all,
+/// both of which require a fermentation to have at least one step.
+///
+/// The names the C++ gives these ("Automatically-created Boil for ...") are kept as it writes
+/// them.  That has a consequence: `delete` only cleans up an *unnamed* mash, boil or
+/// fermentation, so a profile created here outlives the recipe it was created for.  The C++
+/// behaves the same way for the same reason, and changing it would mean a recipe's profile
+/// disappearing from under a second recipe that had since been pointed at it.
+pub async fn create(store: &Store, new: &NewRecipe) -> Result<Recipe, StoreError> {
+    let name = new.name.trim();
+    if name.is_empty() {
+        return Err(StoreError::Invalid("a recipe needs a name".to_owned()));
+    }
+
+    //
+    // Equipment, where there is some, has the last word on the volumes: the C++ overwrites the
+    // settings' batch size with the kit's as soon as it has one.  It takes the pre-boil size
+    // from `Equipment::defaultPreBoilSize_l`, which re-derives the figure from the batch size
+    // when the kit's own was itself derived for a 60 minute boil.  That adjustment is not made
+    // here -- the kit's figure is used as it stands, which is the branch the C++ takes for any
+    // kit a user set up themselves -- and the volumes are editable afterwards either way.
+    //
+    let equipment = match new.equipment_id {
+        Some(id) => tables::equipment::get(store, id).await?,
+        None => None,
+    };
+    let batch_size_l = equipment.as_ref().and_then(|kit| kit.fv_batch_size_l).unwrap_or(new.batch_size_l);
+    let pre_boil_size_l = equipment.as_ref().and_then(|kit| kit.kettle_boil_size_l).unwrap_or(new.pre_boil_size_l);
+
+    let boil = BoilRow {
+        name: Some(format!("Automatically-created Boil for {name}")),
+        pre_boil_size_l: Some(pre_boil_size_l),
+        ..BoilRow::default()
+    };
+    let boil_id = tables::boil::insert(store, &boil).await?;
+
+    // The standard profile is three steps -- ramp up, boil, cool down -- and the boil time is
+    // the length of the middle one.
+    let surroundings = bt_model::boil::Surroundings { recipe_name: name.to_owned(), ..Default::default() };
+    let mut steps = Vec::new();
+    bt_model::boil::ensure_standard_profile(&mut steps, &surroundings);
+    bt_model::boil::set_boil_time_mins(&mut steps, &surroundings, new.boil_time_mins);
+    for (position, step) in steps.iter_mut().enumerate() {
+        step.boil_id = Some(boil_id);
+        step.step_number = Some(position as i32 + 1);
+        tables::boil_step::insert(store, step).await?;
+    }
+
+    let fermentation = FermentationRow {
+        name: Some(format!("Automatically-created Fermentation for {name}")),
+        ..FermentationRow::default()
+    };
+    let fermentation_id = tables::fermentation::insert(store, &fermentation).await?;
+    let primary = FermentationStepRow {
+        name: Some(format!("Primary fermentation for {name}")),
+        step_number: Some(1),
+        fermentation_id: Some(fermentation_id),
+        ..FermentationStepRow::default()
+    };
+    tables::fermentation_step::insert(store, &primary).await?;
+
+    let row = RecipeRow {
+        name: Some(name.to_owned()),
+        batch_size: Some(batch_size_l),
+        efficiency: Some(new.efficiency_pct),
+        boil_id: Some(boil_id),
+        fermentation_id: Some(fermentation_id),
+        equipment_id: new.equipment_id,
+        ..RecipeRow::default()
+    };
+    let id = tables::recipe::insert(store, &row).await?;
+
+    load(store, id).await?.ok_or_else(|| StoreError::Invalid(format!("recipe {id} vanished after being stored")))
 }
 
 /// Delete a recipe and everything it owns.

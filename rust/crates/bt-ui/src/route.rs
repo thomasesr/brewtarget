@@ -29,8 +29,12 @@ pub enum Route {
         Home {},
         #[route("/recipes")]
         Recipes {},
+        #[route("/recipes/new")]
+        NewRecipe {},
         #[route("/recipes/:id")]
         Recipe { id: i32 },
+        #[route("/recipes/:id/edit")]
+        EditRecipe { id: i32 },
         #[route("/recipes/:id/scale")]
         Scale { id: i32 },
         #[route("/recipes/:id/brewlog")]
@@ -88,6 +92,16 @@ pub fn Recipe(id: i32) -> Element {
 #[component]
 pub fn Scale(id: i32) -> Element {
     rsx! { views::scale::Scale { id } }
+}
+
+#[component]
+pub fn NewRecipe() -> Element {
+    rsx! { views::recipe_editor::New {} }
+}
+
+#[component]
+pub fn EditRecipe(id: i32) -> Element {
+    rsx! { views::recipe_editor::Edit { id } }
 }
 
 #[component]

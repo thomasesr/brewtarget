@@ -87,9 +87,13 @@ async fn the_api_describes_itself() {
     assert!(paths.contains_key("/api/import"));
     assert!(paths.contains_key("/api/usage/{table}"));
     assert!(paths.contains_key("/api/preferences"));
+    // Creating and deleting a recipe are hand-written too: a recipe is not one row, so neither
+    // the generated POST nor the generated DELETE does the whole job.
+    assert!(paths.contains_key("/api/recipes"));
+    assert!(paths.contains_key("/api/recipes/{id}"));
     // One group per table (list and read), plus the recipe, inventory, usage, transfer and
     // preference routes written by hand.
-    assert_eq!(paths.len(), 39 * 2 + 3 + 3 + 1 + 2 + 1, "one group per table, plus the hand-written routes");
+    assert_eq!(paths.len(), 39 * 2 + 5 + 3 + 1 + 2 + 1, "one group per table, plus the hand-written routes");
 
     // The schemas the routes mention are described, not left as bare objects.
     let schemas = document["components"]["schemas"].as_object().expect("the schemas");

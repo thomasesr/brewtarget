@@ -871,3 +871,41 @@ async fn a_brew_log_is_stored_against_its_recipe_and_comes_back_with_it() {
         "finishing higher means less of it fermented out"
     );
 }
+
+/// Making a recipe from the interface, and throwing it away again.
+///
+/// The two calls the recipe list and the recipe editor are built on. Both go to `/recipes`
+/// rather than to the generated `/recipe` routes, because a recipe is not one row: created the
+/// generated way it would have no boil and no fermentation, and deleted the generated way it
+/// would leave its additions and brew logs behind.
+#[tokio::test]
+async fn a_recipe_can_be_created_and_deleted_through_the_api() {
+    use bt_model::recipe::NewRecipe;
+
+    let client = serving("new-recipe").await;
+
+    let made = client.new_recipe(&NewRecipe::named("Ordinary Bitter")).await.expect("create the recipe");
+    assert_ne!(made.id(), 0, "the database assigned a key");
+    assert_eq!(made.row.name.as_deref(), Some("Ordinary Bitter"));
+    assert!(made.boil.is_some(), "a new recipe has a boil");
+    assert_eq!(made.boil.as_ref().expect("a boil").1.len(), 3, "with the standard profile");
+    assert_eq!(
+        made.fermentation.as_ref().expect("a fermentation").1.len(),
+        1,
+        "and a primary fermentation step, without which it could not be exported"
+    );
+
+    // It is on the list the recipes screen reads.
+    let listed = client.recipe_rows().await.expect("the recipes");
+    assert!(listed.iter().any(|row| row.id == made.id()));
+
+    // A recipe has to be called something.  The server says so rather than storing a nameless
+    // one, and says it as a bad request rather than as a server error.
+    let refused = client.new_recipe(&NewRecipe::named("  ")).await.expect_err("a nameless recipe is refused");
+    assert!(matches!(refused, bt_ui::ApiError::Refused { status: 400, .. }), "{refused:?}");
+
+    client.remove_recipe(made.id()).await.expect("delete the recipe");
+    let listed = client.recipe_rows().await.expect("the recipes again");
+    assert!(!listed.iter().any(|row| row.id == made.id()), "it is gone from the list");
+    assert!(client.recipe(made.id()).await.is_err(), "and cannot be read back");
+}

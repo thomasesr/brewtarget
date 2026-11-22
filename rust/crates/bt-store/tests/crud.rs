@@ -457,3 +457,75 @@ async fn importing_twice_does_not_collide() {
     // Local IDs are per file, so the second import reuses the names with different keys.
     assert_eq!(first.by_local_id.len(), second.by_local_id.len());
 }
+
+/// A new recipe is not one row.
+///
+/// `MainWindow::newRecipe` gives every recipe a boil and a fermentation of its own, because the
+/// rest of the application assumes they are there -- and a fermentation with no steps cannot be
+/// written to a `.beer` or BeerJSON file at all.
+#[tokio::test]
+async fn a_new_recipe_arrives_with_a_boil_and_a_fermentation() {
+    use bt_model::recipe::NewRecipe;
+
+    let store = fresh_store("new-recipe").await;
+
+    let recipe = bt_store::recipes::create(&store, &NewRecipe::named("Best Bitter")).await.expect("create");
+
+    assert_eq!(recipe.row.name.as_deref(), Some("Best Bitter"));
+    // The C++ class defaults: five gallons at 70%.
+    assert_eq!(recipe.row.batch_size, Some(18.93));
+    assert_eq!(recipe.row.efficiency, Some(70.0));
+
+    let (boil, steps) = recipe.boil.as_ref().expect("a boil");
+    assert_eq!(boil.pre_boil_size_l, Some(23.47));
+    // Ramp up, boil, cool down -- and the boil time is the length of the middle one.
+    assert_eq!(steps.len(), 3, "the standard profile has three steps");
+    assert_eq!(bt_model::boil::boil_time_mins(steps), 60.0);
+    assert!(steps.iter().all(|step| step.step_number.is_some()), "steps are ordered");
+
+    let (_, fermentation_steps) = recipe.fermentation.as_ref().expect("a fermentation");
+    assert_eq!(fermentation_steps.len(), 1, "a primary fermentation, so the recipe is exportable");
+    assert_eq!(fermentation_steps[0].step_number, Some(1));
+
+    // The names are the C++'s, and they have a consequence worth pinning down: `delete` only
+    // cleans up an *unnamed* profile (`Recipe.cpp`, hardDeleteOrphanedStepOwner), so a boil
+    // created this way outlives the recipe it was created for.  That is what the C++ does with
+    // the same names, so it is what happens here.
+    assert_eq!(boil.name.as_deref(), Some("Automatically-created Boil for Best Bitter"));
+    let boil_id = boil.id;
+    bt_store::recipes::delete(&store, recipe.id()).await.expect("delete");
+    assert!(bt_store::recipes::load(&store, recipe.id()).await.expect("look").is_none(), "the recipe is gone");
+    assert!(tables::boil::get(&store, boil_id).await.expect("look").is_some(), "a named profile is kept");
+}
+
+/// Equipment has the last word on the volumes, as it does in `MainWindow::newRecipe`.
+#[tokio::test]
+async fn a_new_recipe_takes_its_volumes_from_the_equipment() {
+    use bt_model::recipe::NewRecipe;
+    use bt_model::tables::EquipmentRow;
+
+    let store = fresh_store("new-recipe-equipment").await;
+    let kit = EquipmentRow {
+        name: Some("Half-barrel kit".to_owned()),
+        fv_batch_size_l: Some(23.0),
+        kettle_boil_size_l: Some(28.0),
+        ..Default::default()
+    };
+    let equipment_id = tables::equipment::insert(&store, &kit).await.expect("insert");
+
+    let new = NewRecipe { equipment_id: Some(equipment_id), ..NewRecipe::named("Kitted Out") };
+    let recipe = bt_store::recipes::create(&store, &new).await.expect("create");
+
+    assert_eq!(recipe.row.equipment_id, Some(equipment_id));
+    assert_eq!(recipe.row.batch_size, Some(23.0), "the kit's batch size, not the default");
+    assert_eq!(recipe.boil.as_ref().expect("a boil").0.pre_boil_size_l, Some(28.0));
+}
+
+/// A recipe has to be called something.
+#[tokio::test]
+async fn a_recipe_without_a_name_is_refused() {
+    use bt_model::recipe::NewRecipe;
+
+    let store = fresh_store("new-recipe-nameless").await;
+    assert!(bt_store::recipes::create(&store, &NewRecipe::named("   ")).await.is_err());
+}

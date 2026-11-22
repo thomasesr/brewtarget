@@ -31,6 +31,16 @@ fn batch_size(litres: Option<f64>) -> String {
     }
 }
 
+/// The way to start a recipe, which is the one thing this screen does besides list them.
+#[component]
+fn NewRecipeLink() -> Element {
+    rsx! {
+        div { class: "bt-actions",
+            Link { to: Route::NewRecipe {}, class: "bt-link bt-primary", "New recipe" }
+        }
+    }
+}
+
 #[component]
 pub fn Recipes() -> Element {
     let client = use_context::<Client>();
@@ -66,10 +76,14 @@ pub fn Recipes() -> Element {
             });
 
             if rows.is_empty() {
-                return rsx! { p { class: "bt-empty", "No recipes yet." } };
+                return rsx! {
+                    NewRecipeLink {}
+                    p { class: "bt-empty", "No recipes yet." }
+                };
             }
 
             rsx! {
+                NewRecipeLink {}
                 table { class: "bt-table",
                     thead {
                         tr {

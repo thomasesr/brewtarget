@@ -16,7 +16,7 @@
 //! added to a row struct appears here without anything being written twice.
 
 use bt_calc::recipe::Calculated;
-use bt_model::recipe::Recipe;
+use bt_model::recipe::{NewRecipe, Recipe};
 use bt_model::tables::*;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -347,5 +347,32 @@ impl Client {
     /// that has not been touched, where asking is cheaper than fetching everything it refers to.
     pub async fn calculated(&self, id: i32) -> Result<Calculated, ApiError> {
         self.get(&format!("/recipes/{id}/calculated")).await
+    }
+
+    /// Create a recipe, with the boil and fermentation every recipe is assumed to have.
+    ///
+    /// Not `create_recipe`, which stores a bare `recipe` row: a recipe made that way has no
+    /// boil and no fermentation, which the rest of the application assumes are there.
+    pub async fn new_recipe(&self, new: &NewRecipe) -> Result<Recipe, ApiError> {
+        self.send(reqwest::Method::POST, "/recipes", new).await
+    }
+
+    /// Delete a recipe along with its additions, its brew logs and any profile made for it
+    /// alone.
+    ///
+    /// Again not `delete_recipe`, which removes the row and leaves the rest behind.
+    pub async fn remove_recipe(&self, id: i32) -> Result<(), ApiError> {
+        self.check_base()?;
+        let url = self.url(&format!("/recipes/{id}"));
+        let response = self.http.delete(&url).send().await.map_err(|error| unreachable(&url, error))?;
+        let status = response.status();
+        if status.is_success() {
+            return Ok(());
+        }
+        Err(ApiError::Refused {
+            status: status.as_u16(),
+            kind: "unknown".to_owned(),
+            message: format!("the server answered {status}"),
+        })
     }
 }

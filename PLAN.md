@@ -387,9 +387,20 @@ same rows the C++ writes. A recipe can be scaled to a new batch size and efficie
 countdown with a timer per addition that rings when its moment comes, played through the
 browser `Audio` element from `data/sounds/`, which `bt-server` serves under `/sounds`.
 
-The **Brew Log** is ported too — see below. Deliberately left out, and listed here as a
-v1 omission: the **Ancestors** folder picker (`tools/AncestorDialog.cpp`), a minor
-selection helper.
+The **Brew Log** is ported too — see below. A recipe can also be created, edited and
+deleted from the interface, which step 2 above did not say and an earlier draft of this
+paragraph wrongly claimed was covered: until that was written the only way to get a recipe
+into the database was to import a file. Creating one is `POST /api/recipes` rather than the
+generated row route, because `MainWindow::newRecipe` builds a graph — the recipe, a boil
+with the standard three-step profile, and a fermentation with a primary step, without which
+the recipe cannot be exported at all. Deleting is `DELETE /api/recipes/{id}` for the same
+reason: the generated route would leave the additions and brew logs behind.
+
+Still missing from the recipe screen, and not yet scheduled: choosing a recipe's mash
+profile (the steps are editable, the choice of profile is not), copying a recipe, and the
+folder tree the Qt application files recipes in — `bt-store` has folders, nothing in the
+interface uses them. Deliberately left out, and listed here as a v1 omission: the
+**Ancestors** folder picker (`tools/AncestorDialog.cpp`), a minor selection helper.
 
 The release bundle is 1.16 MB of wasm, 405 KB gzipped, with the whole brewing model and
 every calculation in it.
