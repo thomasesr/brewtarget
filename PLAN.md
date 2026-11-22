@@ -371,10 +371,25 @@ Ported screen by screen, in this order (each independently useful):
 **Done when:** every tab and dialog in `ui/` has a web equivalent, or is listed as a
 deliberate v1 omission in this file.
 
-Step 1 is read-only so far: the ten catalogues, with the columns the Qt tables show, in
-the order they show them. Two columns are not shown yet because the API does not offer
-what they need — the "N° Recipes" count every Qt table ends with, and the "Inventory"
-column on the four ingredient tables, which needs the holdings joined to the rows.
+Steps 1–6 are all ported now. The ten catalogues are editable, with the "N° Recipes"
+count and the inventory column the Qt tables end with (`/api/usage` and `/api/inventory`).
+The recipe view has its header, its derived figures, the four ingredient tabs, the mash/
+boil/fermentation step tabs, Extras, Water and the Brewday sheet (printed by the browser).
+The recipe figures are also drawn as the six style rulers the Qt `recipe_range_bars` panel
+shows — OG, FG, ABV, bitterness, colour and IBU/GU, each a marker against the range its
+style allows, with the beer-colour and malt-to-hops gradients the C++ paints.
+
+Editors are generated from the schema for every table. The five calculators are ported,
+plus the unit-conversion tool. Inventory is not just read: a stock purchase and a stock
+use are recorded from the inventory screen, and the holdings the totals come from are the
+same rows the C++ writes. A recipe can be scaled to a new batch size and efficiency
+(`ScaleRecipeTool::scale`, without the equipment selection). The timers are ported: a boil
+countdown with a timer per addition that rings when its moment comes, played through the
+browser `Audio` element from `data/sounds/`, which `bt-server` serves under `/sounds`.
+
+The **Brew Log** is ported too — see below. Deliberately left out, and listed here as a
+v1 omission: the **Ancestors** folder picker (`tools/AncestorDialog.cpp`), a minor
+selection helper.
 
 The release bundle is 1.16 MB of wasm, 405 KB gzipped, with the whole brewing model and
 every calculation in it.
@@ -383,6 +398,84 @@ Deliberate: the browser renders client-side rather than the server rendering HTM
 Dioxus can do either, the components are the same under both, and client-side keeps
 `bt-api` as the single contract — which is the boundary Stage 2's session layer wraps,
 and the same one the desktop build will use.
+
+### Phase 8 — Brew Log (done)
+
+The last remaining screen. The C++ `BrewLogWidget` is a per-recipe tab where each brew log
+records **measured readings** — pre-boil, post-boil and post-fermentation gravity, volume and
+temperature, plus wort clarity — alongside a name, brew/ferment dates and notes. A panel of
+**derived figures** (forecast OG, efficiency into boil kettle, brewhouse efficiency, projected
+ABV, ABV, measured attenuation) is computed from those readings by `model/BrewLog.cpp` and
+stored back in the row.
+
+The `brew_log` table already has full generated CRUD (39-table routes), but the recipe aggregate
+does not carry brew logs, and the derived-value formulas are not ported. Three parts:
+
+#### Part 1 — aggregate
+
+- `bt-model/src/recipe.rs`: add `brew_logs: Vec<BrewLogRow>` to `Recipe`.  `BrewLogRow`
+  already derives `ToSchema`, so no API description change is needed.
+- `bt-store/src/recipes.rs::load`: fetch the logs with
+  `fetch_children!(store, BrewLogRow, "brew_log", "recipe_id", id, "brew_date, name")` and add
+  them to the `Recipe { .. }` literal.
+- `bt-api`: nothing — `/recipes/{id}/full` returns the whole `Recipe`.
+
+#### Part 2 — calculation (`bt-calc/src/brewlog.rs`, new)
+
+Port `model/BrewLog.cpp` literally (rule 3 — same constants, same shape). Uses the existing
+`bt_measure::Unit::by_name("gravityPoints")` / `("plato")` by-formula units,
+`algorithms::abv_from_og_and_fg` and `recipe::sugar_totals`:
+
+- `efficiency_into_boil_kettle_pct(measured_pre_boil_sg, measured_pre_boil_vol_l, expected_pre_boil_sg, expected_pre_boil_vol_l)`
+  — `actualPoints / maxPoints * 100` in gravity points, 0 when `maxPoints <= 0`.
+- `forecast_original_gravity_sg(measured_pre_boil_sg, measured_pre_boil_vol_l, expected_pre_boil_vol_l, expected_boil_off_l)`
+  — pre-boil points scaled by `measuredVol / (expectedPreBoilVol - boilOff)`, back to SG, 0 when the expected volume is not positive.
+- `brewhouse_efficiency_pct(measured_og, volume_into_fv_l, sugars: &Sugars)`
+  — Plato from measured OG, wort mass = `vol * SG`, `100 * actualSugar / allPossibleSugar_kg`, guarded by `og > 1.0` and non-zero sugar.
+- `projected_abv_pct(measured_og, attenuation_pct)` — the `calculateABV` estimate: FG from
+  attenuation, then `abv_from_og_and_fg`.
+- `computed_abv_pct(og, fg)` and `computed_attenuation_pct(og, fg)` — `abv_from_og_and_fg` and
+  `(og - fg)/(og - 1) * 100`, 0 when the inputs are not both measured.
+- `defaults(&Recipe) -> BrewLogRow` — the `populateNote` init: measured = expected, from the
+  recipe's pre-boil/post-boil/FV/final volumes, OG/FG, strike and mash-final temperatures,
+  efficiency, ABV and yeast attenuation.
+
+Mirrored Rust tests with hand-computed values.  There is no dedicated C++ BrewLog test — the
+`DatabaseTests`/`SerializationTests` references only cover schema and round-trip.
+
+#### Part 3 — UI
+
+- `views/recipe.rs`: add a fifth **Brew Log** tab (`View::BrewLog`), matching the C++
+  `tabWidget_recipeView`; render `brewlog::BrewLogs { recipe }`.
+- New `views/brewlog.rs`:
+  - `BrewLogs` (the tab): list of `recipe.brew_logs` by brew date + batch name, with an
+    **"Add brew log"** button.
+  - `BrewLogEditor` (a screen): three sections — Preboil (SG, volume, strike temp, mash-final
+    temp), Postboil (OG, post-boil volume, volume into fermenter, pitch temp, wort clarity),
+    Postferment (FG, final volume, ferment date) — plus batch name, brew date and notes.  A
+    derived panel (forecast OG, efficiency into BK, brewhouse efficiency, projected ABV, ABV,
+    measured attenuation) recomputed live in the browser via `bt-calc` as the values are typed,
+    then stored on save — matching the C++, which persists the computed columns.
+  - Adding a log seeds `defaults(&Recipe)` so measured starts equal to expected.
+- `route.rs`: `/recipes/:id/brewlog` (new) and `/recipes/:id/brewlog/:logid` (edit);
+  `mod.rs`: `pub mod brewlog`.
+- CSS for the editor sections and derived panel.
+
+**Done:** `bt-calc/src/brewlog.rs` ports the six derived figures and `populateNote`, against
+16 tests built from the formulae rather than from this implementation; `Recipe` carries
+`brew_logs` and `bt-store` loads them; the fifth recipe tab lists them and
+`/recipes/:id/brewlog[/:log]` edits one, with the derived panel following the readings as they
+are typed.  A client test stores a log, reads it back off the recipe aggregate, and corrects
+it.
+
+Two notes on what the plan above assumed.  `defaults` takes the recipe's `Calculated` figures
+as a second argument rather than working them out again: they are already on the screen when
+a log is added, and recomputing them with different settings would seed the log with a
+different OG than the brewer was reading.  `projected_abv_pct` returns `Option<f64>`, where
+`None` is the C++'s "cannot improve on the recipe's own estimate" — the C++ returns the
+expected figure it already holds, which a free function does not have.  `bt-calc` also gained
+`recipe::boil_grav` (and `boil_size_l_or`), ported from `recalcBoilGrav`, which `populateNote`
+needs and which no earlier phase had required.
 
 ### Phase 9 — Packaging
 

@@ -31,6 +31,12 @@ pub enum Route {
         Recipes {},
         #[route("/recipes/:id")]
         Recipe { id: i32 },
+        #[route("/recipes/:id/scale")]
+        Scale { id: i32 },
+        #[route("/recipes/:id/brewlog")]
+        NewBrewLog { id: i32 },
+        #[route("/recipes/:id/brewlog/:log")]
+        EditBrewLog { id: i32, log: i32 },
         #[route("/recipes/:recipe/add/:kind")]
         AddToRecipe { recipe: i32, kind: views::Addable },
         #[route("/recipes/:recipe/:kind/:id")]
@@ -39,8 +45,16 @@ pub enum Route {
         Options {},
         #[route("/inventory")]
         Inventory {},
+        #[route("/inventory/:kind/buy")]
+        Buy { kind: views::stock::StockKind },
+        #[route("/inventory/:kind/buy/:ingredient")]
+        BuyFor { kind: views::stock::StockKind, ingredient: i32 },
+        #[route("/inventory/:kind/use/:purchase")]
+        Use { kind: views::stock::StockKind, purchase: i32 },
         #[route("/tools/:tool")]
         Tools { tool: views::tools::Tool },
+        #[route("/timers")]
+        Timers {},
         #[route("/transfer")]
         Transfer {},
         #[route("/catalogue/:which")]
@@ -72,6 +86,21 @@ pub fn Recipe(id: i32) -> Element {
 }
 
 #[component]
+pub fn Scale(id: i32) -> Element {
+    rsx! { views::scale::Scale { id } }
+}
+
+#[component]
+pub fn NewBrewLog(id: i32) -> Element {
+    rsx! { views::brewlog::BrewLogEditor { id, log: None } }
+}
+
+#[component]
+pub fn EditBrewLog(id: i32, log: i32) -> Element {
+    rsx! { views::brewlog::BrewLogEditor { id, log: Some(log) } }
+}
+
+#[component]
 pub fn Catalogue(which: views::Which) -> Element {
     rsx! { views::catalogues::Catalogue { which } }
 }
@@ -99,8 +128,28 @@ pub fn Inventory() -> Element {
 }
 
 #[component]
+pub fn Buy(kind: views::stock::StockKind) -> Element {
+    rsx! { views::stock::Purchase { kind, ingredient: None } }
+}
+
+#[component]
+pub fn BuyFor(kind: views::stock::StockKind, ingredient: i32) -> Element {
+    rsx! { views::stock::Purchase { kind, ingredient: Some(ingredient) } }
+}
+
+#[component]
+pub fn Use(kind: views::stock::StockKind, purchase: i32) -> Element {
+    rsx! { views::stock::Use { kind, purchase } }
+}
+
+#[component]
 pub fn Tools(tool: views::tools::Tool) -> Element {
     rsx! { views::tools::Tools { tool } }
+}
+
+#[component]
+pub fn Timers() -> Element {
+    rsx! { views::timers::Timers {} }
 }
 
 #[component]

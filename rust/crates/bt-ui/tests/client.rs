@@ -778,3 +778,96 @@ async fn the_chosen_formula_is_the_one_used() {
     let rager = client.calculated(id).await.expect("the figures again").ibus;
     assert!((tinseth - rager).abs() > 1.0, "Rager and Tinseth should not agree this closely: {tinseth} vs {rager}");
 }
+
+/// Recording a purchase puts stock on hand; recording a use takes some off again.
+///
+/// This is the whole of what the inventory screen's two forms do, and the totals it shows are
+/// worked out by the server from the same rows they write.
+#[tokio::test]
+async fn buying_and_using_stock_moves_the_holdings() {
+    use serde_json::json;
+
+    let client = serving("stock").await;
+    let fermentable = client
+        .create_fermentable(&FermentableRow { name: Some("Maris Otter".to_owned()), ..FermentableRow::default() })
+        .await
+        .expect("make a fermentable");
+
+    let before = client.holdings("fermentable").await.expect("nothing on hand yet");
+    assert!(before.iter().all(|holding| holding["ingredient_id"] != json!(fermentable.id)), "nothing bought yet");
+
+    let mut purchase = serde_json::Map::new();
+    purchase.insert("fermentable_id".to_owned(), json!(fermentable.id));
+    purchase.insert("quantity".to_owned(), json!(2.0));
+    purchase.insert("unit".to_owned(), json!("kilograms"));
+    let stored = client.post_row("fermentable_stock_purchase", &purchase).await.expect("buy 2 kg");
+    let purchase_id = stored["id"].as_i64().expect("the lot's key") as i32;
+
+    let on_hand = client.holdings("fermentable").await.expect("what is on hand");
+    let holding = on_hand.iter().find(|holding| holding["ingredient_id"] == json!(fermentable.id)).expect("a holding");
+    assert_eq!(holding["quantity"].as_f64(), Some(2.0));
+
+    let mut used = serde_json::Map::new();
+    used.insert("fermentable_purchase_id".to_owned(), json!(purchase_id));
+    used.insert("quantity_used".to_owned(), json!(0.5));
+    used.insert("reason".to_owned(), json!("used"));
+    client.post_row("fermentable_stock_use", &used).await.expect("use half a kilo");
+
+    let on_hand = client.holdings("fermentable").await.expect("what is on hand now");
+    let holding = on_hand.iter().find(|holding| holding["ingredient_id"] == json!(fermentable.id)).expect("a holding");
+    assert!((holding["quantity"].as_f64().expect("a number") - 1.5).abs() < 1e-9, "half the lot is left");
+}
+
+/// A brew log goes to the database and comes back on the recipe it belongs to.
+///
+/// The derived figures are worked out in the browser and stored, as the C++ stores them, so
+/// what matters here is that the row survives the trip with them on it -- a recipe aggregate
+/// that did not carry its brew logs would leave the tab permanently empty.
+#[tokio::test]
+async fn a_brew_log_is_stored_against_its_recipe_and_comes_back_with_it() {
+    let client = serving_with_content("brewlog").await;
+
+    let recipes = client.recipe_rows().await.expect("the recipes");
+    let id = recipes.iter().find(|row| row.name.as_deref() == Some("Bt: American IPA")).expect("the shipped IPA").id;
+    let recipe = client.recipe(id).await.expect("the recipe in full");
+    assert!(recipe.brew_logs.is_empty(), "a recipe nobody has brewed has no logs");
+
+    // What the editor sends: the recipe's own expectations, with the day's readings over them
+    // and the derived figures worked out from the result.
+    let figures = bt_calc::recipe::calculate_recipe(&recipe, Default::default(), Default::default());
+    let mut log = bt_calc::brewlog::defaults(&recipe, &figures);
+    log.name = Some("First go".to_owned());
+    log.brew_date = Some("2026-03-14".parse().expect("a date"));
+    log.measured_original_gravity_sg = Some(1.062);
+    log.measured_final_gravity_sg = Some(1.012);
+    bt_calc::brewlog::recompute(&mut log, &bt_calc::recipe::sugar_totals(&recipe));
+    let attenuation = log.computed_attenuation_pct.expect("both gravities were measured");
+    assert!(attenuation > 0.0, "50 points of 62 fermented out");
+
+    let stored = client.create_brew_log(&log).await.expect("store the log");
+    assert_ne!(stored.id, 0, "the database assigned a key");
+    assert_eq!(stored.recipe_id, Some(id));
+
+    // The aggregate the recipe screen reads carries it.
+    let recipe = client.recipe(id).await.expect("the recipe again");
+    assert_eq!(recipe.brew_logs.len(), 1);
+    let read_back = &recipe.brew_logs[0];
+    assert_eq!(read_back.name.as_deref(), Some("First go"));
+    assert_eq!(read_back.brew_date.map(|date| date.to_string()).as_deref(), Some("2026-03-14"));
+    assert_eq!(read_back.measured_original_gravity_sg, Some(1.062));
+    assert_eq!(read_back.computed_attenuation_pct, Some(attenuation));
+
+    // Correcting a reading changes the row rather than adding another.
+    let mut corrected = read_back.clone();
+    corrected.measured_final_gravity_sg = Some(1.014);
+    bt_calc::brewlog::recompute(&mut corrected, &bt_calc::recipe::sugar_totals(&recipe));
+    client.update_brew_log(corrected.id, &corrected).await.expect("store the correction");
+
+    let recipe = client.recipe(id).await.expect("the recipe once more");
+    assert_eq!(recipe.brew_logs.len(), 1, "a correction is not a second brew day");
+    assert_eq!(recipe.brew_logs[0].measured_final_gravity_sg, Some(1.014));
+    assert!(
+        recipe.brew_logs[0].computed_attenuation_pct < Some(attenuation),
+        "finishing higher means less of it fermented out"
+    );
+}

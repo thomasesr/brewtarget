@@ -20,6 +20,8 @@
 
 use dioxus::prelude::*;
 
+use bt_measure::Unit;
+
 use super::format::NOTHING;
 
 /// Which tool is being used.
@@ -30,11 +32,18 @@ pub enum Tool {
     HydrometerCorrection,
     Priming,
     PitchRate,
+    UnitConversion,
 }
 
 impl Tool {
-    pub const ALL: [Self; 5] =
-        [Self::StrikeWater, Self::Refractometer, Self::HydrometerCorrection, Self::Priming, Self::PitchRate];
+    pub const ALL: [Self; 6] = [
+        Self::StrikeWater,
+        Self::Refractometer,
+        Self::HydrometerCorrection,
+        Self::Priming,
+        Self::PitchRate,
+        Self::UnitConversion,
+    ];
 
     pub fn title(self) -> &'static str {
         match self {
@@ -43,6 +52,7 @@ impl Tool {
             Self::HydrometerCorrection => "Hydrometer Correction",
             Self::Priming => "Priming",
             Self::PitchRate => "Pitch Rate",
+            Self::UnitConversion => "Unit Conversion",
         }
     }
 
@@ -54,6 +64,7 @@ impl Tool {
             Self::HydrometerCorrection => "hydrometer",
             Self::Priming => "priming",
             Self::PitchRate => "pitch-rate",
+            Self::UnitConversion => "unit-conversion",
         }
     }
 }
@@ -145,6 +156,7 @@ pub fn Tools(tool: Tool) -> Element {
                 Tool::HydrometerCorrection => rsx! { HydrometerCorrection {} },
                 Tool::Priming => rsx! { Priming {} },
                 Tool::PitchRate => rsx! { PitchRate {} },
+                Tool::UnitConversion => rsx! { UnitConversion {} },
             }
         }
     }
@@ -361,6 +373,70 @@ fn PitchRate() -> Element {
             Answer { label: "Cells Required", value: answer(pitch.map(|p| p.cells_billions), 0, " billion") }
             Answer { label: "Vials / Smack Packs", value: answer(pitch.map(|p| p.vials), 1, "") }
             Answer { label: "Dry Yeast", value: answer(pitch.map(|p| p.dry_grams), 1, " g") }
+        }
+    }
+}
+
+/// Every unit the converter offers, alphabetically.
+fn units_by_name() -> Vec<Unit> {
+    let mut units: Vec<Unit> = Unit::all().collect();
+    units.sort_by_key(|unit| unit.name().to_ascii_lowercase());
+    units
+}
+
+/// A value in one unit, expressed in another.
+///
+/// Ported from `src/tools/UnitConversionTool.cpp`, which takes the amount and both units as text.
+/// Here the units are chosen from a list rather than typed, because the list is what `bt-measure`
+/// actually knows -- and typing "kg" into a box is the desktop way of choosing the same thing.
+#[component]
+fn UnitConversion() -> Element {
+    let units = units_by_name();
+    let value = Field(use_signal(|| "1".to_owned()));
+    let mut from = use_signal(|| "kilograms".to_owned());
+    let mut to = use_signal(|| "grams".to_owned());
+
+    let shown = match (value.value(), Unit::by_name(&from()), Unit::by_name(&to())) {
+        // A quantity converted into a unit that measures something else is not an answer.
+        (Some(value), Some(from), Some(to)) if from.physical_quantity() == to.physical_quantity() => {
+            let converted = from.convert_to(to, value);
+            if converted.is_finite() { format!("{converted:.4} {}", to.name()) } else { NOTHING.to_owned() }
+        }
+        _ => NOTHING.to_owned(),
+    };
+
+    rsx! {
+        p { class: "bt-note",
+            "What a quantity is in one unit, expressed in another -- 5.5 kg in pounds, say.  A unit
+             only converts to another that measures the same thing."
+        }
+        div { class: "bt-fields",
+            Input { label: "Value", field: value }
+            div { class: "bt-field",
+                label { r#for: "convert-from", "From" }
+                select {
+                    id: "convert-from",
+                    value: "{from()}",
+                    onchange: move |event| from.set(event.value()),
+                    for unit in units.iter() {
+                        option { key: "{unit.name()}", value: "{unit.name()}", "{unit.name()}" }
+                    }
+                }
+            }
+            div { class: "bt-field",
+                label { r#for: "convert-to", "To" }
+                select {
+                    id: "convert-to",
+                    value: "{to()}",
+                    onchange: move |event| to.set(event.value()),
+                    for unit in units.iter() {
+                        option { key: "{unit.name()}", value: "{unit.name()}", "{unit.name()}" }
+                    }
+                }
+            }
+        }
+        dl { class: "bt-derived",
+            Answer { label: "Result", value: shown }
         }
     }
 }

@@ -23,6 +23,7 @@
 #![forbid(unsafe_code)]
 
 pub mod algorithms;
+pub mod brewlog;
 pub mod color;
 pub mod data;
 pub mod ibu;

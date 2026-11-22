@@ -13,58 +13,29 @@
 //!
 //! `inventoryWindow.ui` has a tab per kind of ingredient, each a tree of what is on hand.  Here
 //! each ingredient is a row, and the lots it is held in sit under it -- which is the same
-//! information, and is what a tree was doing.
+//! information, and is what a tree was doing.  A purchase brings a lot in; a use takes some of
+//! one out again, and each is recorded against the ingredient or the lot it concerns.
 
 use dioxus::prelude::*;
 use serde_json::Value;
 
-use super::format::{NOTHING, number, text};
+use super::format::{number, text};
+use super::stock::StockKind;
 use super::table::{Failed, Loading};
 use crate::Client;
-
-/// Which tab is open.  The five in `inventoryWindow.ui`, less Salts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Which {
-    Fermentables,
-    Hops,
-    Miscs,
-    Yeasts,
-}
-
-impl Which {
-    const ALL: [Self; 4] = [Self::Fermentables, Self::Hops, Self::Miscs, Self::Yeasts];
-
-    fn title(self) -> &'static str {
-        match self {
-            Self::Fermentables => "Fermentables",
-            Self::Hops => "Hops",
-            Self::Miscs => "Miscellaneous",
-            Self::Yeasts => "Yeasts",
-        }
-    }
-
-    /// What `/api/inventory/{kind}` calls it.
-    fn kind(self) -> &'static str {
-        match self {
-            Self::Fermentables => "fermentable",
-            Self::Hops => "hop",
-            Self::Miscs => "misc",
-            Self::Yeasts => "yeast",
-        }
-    }
-}
+use crate::route::Route;
 
 #[component]
 pub fn Inventory() -> Element {
-    let mut which = use_signal(|| Which::Fermentables);
+    let mut which = use_signal(|| StockKind::Fermentables);
     let open = which();
 
     rsx! {
         h2 { "Inventory" }
         div { class: "bt-tabs", role: "tablist",
-            for entry in Which::ALL {
+            for entry in StockKind::ALL {
                 button {
-                    key: "{entry:?}",
+                    key: "{entry}",
                     role: "tab",
                     class: if entry == open { "bt-tab bt-chosen" } else { "bt-tab" },
                     aria_selected: "{entry == open}",
@@ -74,20 +45,20 @@ pub fn Inventory() -> Element {
             }
         }
         div { role: "tabpanel", aria_label: "{open.title()}",
-            Holdings { kind: open.kind() }
+            Holdings { kind: open }
         }
     }
 }
 
 /// What is on hand of one kind, with the lots each is held in.
 #[component]
-fn Holdings(kind: String) -> Element {
+fn Holdings(kind: StockKind) -> Element {
     let client = use_context::<Client>();
     let holdings = use_resource({
-        let kind = kind.clone();
+        let (client, kind) = (client.clone(), kind);
         move || {
-            let (client, kind) = (client.clone(), kind.clone());
-            async move { client.holdings(&kind).await }
+            let (client, kind) = (client.clone(), kind);
+            async move { client.holdings(kind.table()).await }
         }
     });
 
@@ -95,31 +66,58 @@ fn Holdings(kind: String) -> Element {
         None => rsx! { Loading {} },
         Some(Err(error)) => rsx! { Failed { message: error.to_string() } },
         Some(Ok(found)) if found.is_empty() => rsx! {
+            div { class: "bt-toolbar",
+                Link { to: Route::Buy { kind }, class: "bt-primary", "Record a purchase" }
+            }
             p { class: "bt-empty",
-                "Nothing has been bought of any of these.  Inventory is built from stock
-                 purchases, which are recorded against each ingredient."
+                "Nothing has been bought of any of these.  Record a purchase to open the first lot."
             }
         },
         Some(Ok(found)) => {
             let mut rows = found.clone();
             rows.sort_by_key(name_of);
+
             rsx! {
+                div { class: "bt-toolbar",
+                    Link { to: Route::Buy { kind }, class: "bt-primary", "Record a purchase" }
+                }
                 table { class: "bt-table",
                     thead {
                         tr {
                             th { class: "bt-cell", "Name" }
                             th { class: "bt-number", "On Hand" }
                             th { class: "bt-cell", "Lots" }
+                            th { class: "bt-cell", span { class: "bt-hidden", "Actions" } }
                         }
                     }
                     tbody {
                         for holding in rows.iter() {
-                            tr { key: "{holding.get(\"ingredient_id\").and_then(Value::as_i64).unwrap_or_default()}",
+                            tr { key: "{ingredient_of(holding)}",
                                 td { class: "bt-cell", "{name_of(holding)}" }
                                 td { class: "bt-number",
                                     "{number(holding.get(\"quantity\").and_then(Value::as_f64), 3)} {unit_of(holding)}"
                                 }
-                                td { class: "bt-cell", "{lots_of(holding)}" }
+                                td { class: "bt-cell",
+                                    ul { class: "bt-lots",
+                                        for (purchase, remaining, supplier) in lots_of(holding).iter().map(|lot| (lot_purchase(lot), lot_remaining(lot), lot_supplier(lot))) {
+                                            li { key: "{purchase}",
+                                                span { "{remaining} {supplier}" }
+                                                Link {
+                                                    to: Route::Use { kind, purchase },
+                                                    class: "bt-link",
+                                                    "Use"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                td { class: "bt-cell",
+                                    Link {
+                                        to: Route::BuyFor { kind, ingredient: ingredient_of(holding) },
+                                        class: "bt-link",
+                                        "Buy"
+                                    }
+                                }
                             }
                         }
                     }
@@ -133,26 +131,36 @@ fn name_of(holding: &serde_json::Map<String, Value>) -> String {
     text(holding.get("ingredient_name").and_then(Value::as_str))
 }
 
+fn ingredient_of(holding: &serde_json::Map<String, Value>) -> i32 {
+    holding.get("ingredient_id").and_then(Value::as_i64).and_then(|id| i32::try_from(id).ok()).unwrap_or_default()
+}
+
 fn unit_of(holding: &serde_json::Map<String, Value>) -> String {
     holding.get("unit").and_then(Value::as_str).unwrap_or_default().to_owned()
 }
 
-/// A summary of the lots an ingredient is held in.
-///
-/// The Qt window puts these under the ingredient in a tree; a line saying how many there are and
-/// how much is left in each says the same thing without one.
-fn lots_of(holding: &serde_json::Map<String, Value>) -> String {
-    let Some(lots) = holding.get("lots").and_then(Value::as_array) else { return NOTHING.to_owned() };
-    if lots.is_empty() {
-        return NOTHING.to_owned();
-    }
-    let remaining: Vec<String> = lots
-        .iter()
-        .map(|lot| {
-            let left = lot.get("remaining").and_then(Value::as_f64).unwrap_or(0.0);
-            let supplier = lot.get("supplier").and_then(Value::as_str).unwrap_or_default();
-            if supplier.is_empty() { format!("{left:.3}") } else { format!("{left:.3} ({supplier})") }
+/// The lots an ingredient is held in.
+fn lots_of(holding: &serde_json::Map<String, Value>) -> Vec<serde_json::Map<String, Value>> {
+    holding
+        .get("lots")
+        .and_then(Value::as_array)
+        .map(|lots| {
+            lots.iter().filter_map(|lot| lot.as_object().cloned()).collect::<Vec<serde_json::Map<String, Value>>>()
         })
-        .collect();
-    format!("{} × {}", lots.len(), remaining.join(", "))
+        .unwrap_or_default()
+}
+
+fn lot_purchase(lot: &serde_json::Map<String, Value>) -> i32 {
+    lot.get("purchase_id").and_then(Value::as_i64).and_then(|id| i32::try_from(id).ok()).unwrap_or_default()
+}
+
+fn lot_remaining(lot: &serde_json::Map<String, Value>) -> String {
+    number(lot.get("remaining").and_then(Value::as_f64), 3)
+}
+
+fn lot_supplier(lot: &serde_json::Map<String, Value>) -> String {
+    match lot.get("supplier").and_then(Value::as_str).filter(|supplier| !supplier.is_empty()) {
+        Some(supplier) => format!("({supplier})"),
+        None => String::new(),
+    }
 }

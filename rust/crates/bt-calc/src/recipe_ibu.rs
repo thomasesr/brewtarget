@@ -36,7 +36,7 @@ const DEFAULT_BOIL_TIME_MINS: f64 = 60.0;
 /// The C++ writes this as `boil ? boil->boilTime_mins() : Boil::default_boilTime_mins`, so the
 /// default applies only when the recipe has no boil object -- a boil whose steps happen to add
 /// up to nothing really does boil for no time.
-fn boil_time_or_default(recipe: &Recipe) -> f64 {
+pub(crate) fn boil_time_or_default(recipe: &Recipe) -> f64 {
     if recipe.boil.is_none() { DEFAULT_BOIL_TIME_MINS } else { boil_time_mins(recipe) }
 }
 /// `Equipment::default_hopUtilization_pct`, as a fraction.

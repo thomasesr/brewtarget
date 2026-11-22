@@ -225,6 +225,7 @@ table_calls! {
     boils, boil, create_boil, update_boil, delete_boil => BoilRow, "boil";
     fermentations, fermentation, create_fermentation, update_fermentation, delete_fermentation => FermentationRow, "fermentation";
     recipe_rows, recipe_row, create_recipe, update_recipe, delete_recipe => RecipeRow, "recipe";
+    brew_logs, brew_log, create_brew_log, update_brew_log, delete_brew_log => BrewLogRow, "brew_log";
 }
 
 impl Client {

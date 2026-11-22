@@ -27,7 +27,7 @@ use crate::color::{ColorFormula, mcu_to_srm};
 use crate::constant;
 
 /// `Equipment::default_*` in `src/model/Equipment.h`.
-const DEFAULT_KETTLE_EVAPORATION_PER_HOUR_L: f64 = 4.0;
+pub(crate) const DEFAULT_KETTLE_EVAPORATION_PER_HOUR_L: f64 = 4.0;
 /// Note this is not `PhysicalConstants::grainAbsorption_Lkg`, which is 1.085; see [`volumes`].
 const DEFAULT_GRAIN_ABSORPTION_L_KG: f64 = 1.086;
 const DEFAULT_TOP_UP_KETTLE_L: f64 = 0.0;
@@ -35,7 +35,7 @@ const DEFAULT_TOP_UP_WATER_L: f64 = 0.0;
 
 /// `Yeast::DefaultAttenuation_pct`, used when a recipe has yeast but none of it says how far it
 /// attenuates.
-const DEFAULT_ATTENUATION_PCT: f64 = 75.0;
+pub(crate) const DEFAULT_ATTENUATION_PCT: f64 = 75.0;
 
 /// Everything a recipe works out to.
 #[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
@@ -367,6 +367,31 @@ pub use bt_model::boil::{StepPhase, step_phases};
 /// Ported from `Boil::boilTime_mins`.
 pub fn boil_time_mins(recipe: &Recipe) -> f64 {
     bt_model::boil::boil_time_mins(recipe.boil_steps())
+}
+
+/// The boil size, or `default_value` when there is no boil or it does not say.
+///
+/// Ported from `Recipe::impl::boilSizeInLitersOr`.
+pub fn boil_size_l_or(recipe: &Recipe, default_value: f64) -> f64 {
+    match recipe.boil.as_ref() {
+        None => default_value,
+        Some((boil, _)) => boil.pre_boil_size_l.unwrap_or(default_value),
+    }
+}
+
+/// The gravity of the wort at the start of the boil.
+///
+/// Ported from `recalcBoilGrav`.  This is the *pre-boil* gravity, so it counts only the sugar
+/// that is in the kettle when the boil starts, and not, say, an extract added fifteen minutes
+/// before the end.  Where there is no pre-boil size it falls back to the batch size, as the C++
+/// does: using 0 would send the gravity to the maximum the conversion allows.
+pub fn boil_grav(recipe: &Recipe) -> f64 {
+    let sugar_kg = crate::recipe_ibu::kettle_sugars(recipe).at_start_of_boil_kg;
+    let boil_size_l = boil_size_l_or(recipe, recipe.row.batch_size.unwrap_or(0.0));
+    if boil_size_l <= 0.0 {
+        return 1.0;
+    }
+    algorithms::plato_to_sg_20c20c(algorithms::plato_from_sugar_mass_and_wort_volume(sugar_kg, boil_size_l))
 }
 
 /// Original and final gravity, each both as brewed and counting only fermentable sugar.

@@ -58,6 +58,11 @@ pub struct Recipe {
     pub boil: Option<(BoilRow, Vec<BoilStepRow>)>,
     pub fermentation: Option<(FermentationRow, Vec<FermentationStepRow>)>,
     pub instructions: Vec<InstructionRow>,
+    /// The record of each time this recipe was actually brewed, oldest first.
+    ///
+    /// A brew log is a measurement, not a plan: it says what the gravities and volumes came out
+    /// at on the day, which is why it hangs off the recipe rather than changing it.
+    pub brew_logs: Vec<BrewLogRow>,
 }
 
 impl Recipe {

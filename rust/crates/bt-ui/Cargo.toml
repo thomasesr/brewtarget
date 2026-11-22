@@ -15,16 +15,24 @@ authors.workspace      = true
 bt-measure.workspace = true
 bt-model.workspace = true
 bt-calc.workspace = true
+# Dates on a brew log are `chrono::NaiveDate`, as they are on every other row; the
+# interface parses what the date input gives it back into one.
+chrono.workspace = true
 dioxus.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+# The one sleep primitive that works in a browser and natively, which the timers tick with.
+futures-timer = "3"
 
 # Only in a browser, and only to ask the page where it came from.  `reqwest` will not
 # build a request from a relative URL, so the origin has to be found and prefixed.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-web-sys = { version = "0.3", features = ["Window", "Location"] }
+# On wasm `Delay` needs its `wasm-bindgen` feature (a `setTimeout` timer); without it the
+# native `std::thread` timer is used, which does not exist on wasm and panics on first poll.
+futures-timer = { version = "3", features = ["wasm-bindgen"] }
+web-sys = { version = "0.3", features = ["Window", "Location", "HtmlAudioElement"] }
 
 [dev-dependencies]
 # The client is tested against the real server rather than a stand-in: the risk worth

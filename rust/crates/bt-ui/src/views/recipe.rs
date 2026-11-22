@@ -16,30 +16,30 @@
 //! browser, so the panel can follow an edit without a round trip and without the arithmetic
 //! existing twice.
 
-use bt_calc::recipe::Calculated;
 use bt_model::recipe::Recipe;
 use dioxus::prelude::*;
 
 use super::format::{NOTHING, number, percent, text};
 use super::table::{Failed, Loading};
-use super::{additions, brewday, extras, steps, water};
+use super::{additions, brewday, brewlog, extras, rulers, steps, water};
 use crate::Client;
 use crate::route::Route;
 
-/// The four tabs above the recipe's ingredients.
+/// The five tabs above the recipe's ingredients.
 ///
 /// `tabWidget_recipeView` in `ui/mainWindow.ui`: the recipe itself, the details that are not
-/// part of brewing it, its water, and the sheet to brew from.
+/// part of brewing it, its water, the sheet to brew from, and the record of brewing it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum View {
     Recipe,
     Extras,
     Water,
     Brewday,
+    BrewLog,
 }
 
 impl View {
-    const ALL: [Self; 4] = [Self::Recipe, Self::Extras, Self::Water, Self::Brewday];
+    const ALL: [Self; 5] = [Self::Recipe, Self::Extras, Self::Water, Self::Brewday, Self::BrewLog];
 
     fn title(self) -> &'static str {
         match self {
@@ -47,6 +47,7 @@ impl View {
             Self::Extras => "Extras",
             Self::Water => "Water",
             Self::Brewday => "Brewday",
+            Self::BrewLog => "Brew Log",
         }
     }
 }
@@ -116,6 +117,7 @@ fn Loaded(recipe: Recipe) -> Element {
         header { class: "bt-recipe-header",
             Link { to: Route::Recipes {}, class: "bt-link bt-back", "← Recipes" }
             h2 { "{text(recipe.row.name.as_deref())}" }
+            Link { to: Route::Scale { id: recipe.id() }, class: "bt-link bt-scale", "Scale recipe" }
             // The fields the Recipe tab of `ui/mainWindow.ui` shows, in its order.  "Target"
             // and "Calculated" sit under a "Batch Size" heading there, which is why two
             // volumes can share such short names without being ambiguous.
@@ -134,7 +136,7 @@ fn Loaded(recipe: Recipe) -> Element {
             }
         }
 
-        Derived { figures: figures.clone() }
+        rulers::Rulers { recipe: recipe.clone(), figures: figures.clone() }
 
         div { class: "bt-tabs", role: "tablist",
             for entry in View::ALL {
@@ -181,6 +183,7 @@ fn Loaded(recipe: Recipe) -> Element {
                 View::Extras => rsx! { extras::Extras { recipe: recipe.clone(), figures: figures.clone() } },
                 View::Water => rsx! { water::Water { recipe: recipe.clone() } },
                 View::Brewday => rsx! { brewday::Brewday { recipe: recipe.clone(), figures: figures.clone() } },
+                View::BrewLog => rsx! { brewlog::BrewLogs { recipe: recipe.clone() } },
             }
         }
     }
@@ -191,40 +194,6 @@ fn Loaded(recipe: Recipe) -> Element {
 fn Fact(label: &'static str, value: String) -> Element {
     rsx! {
         div { class: "bt-fact",
-            dt { "{label}" }
-            dd { "{value}" }
-        }
-    }
-}
-
-/// The figures the Qt recipe tab shows: `SMART_FIELD_INIT_NO_SF` in `src/MainWindow.cpp`
-/// plus the two labelled directly on it.
-///
-/// OG, FG and colour are shown and never typed; ABV, bitterness and IBU/GU follow from them.
-/// IBU per gravity unit is how hoppy a beer is *for its strength*, which is why the dialog
-/// shows it beside the two figures it is made of rather than leaving it to be worked out.
-#[component]
-fn Derived(figures: Calculated) -> Element {
-    let gravity_units = (figures.og - 1.0) * 1000.0;
-    let ibu_per_gu =
-        if gravity_units > 0.0 { format!("{:.2}", figures.ibus / gravity_units) } else { NOTHING.to_owned() };
-
-    rsx! {
-        dl { class: "bt-derived",
-            Figure { label: "OG", value: format!("{:.3}", figures.og) }
-            Figure { label: "FG", value: format!("{:.3}", figures.fg) }
-            Figure { label: "ABV", value: format!("{:.1}%", figures.abv_pct) }
-            Figure { label: "Bitterness (IBU)", value: format!("{:.0}", figures.ibus) }
-            Figure { label: "IBU/GU", value: ibu_per_gu }
-            Figure { label: "Color", value: format!("{:.1} SRM", figures.color_srm) }
-        }
-    }
-}
-
-#[component]
-fn Figure(label: &'static str, value: String) -> Element {
-    rsx! {
-        div { class: "bt-figure",
             dt { "{label}" }
             dd { "{value}" }
         }

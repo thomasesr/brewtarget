@@ -157,6 +157,8 @@ pub async fn load(store: &Store, id: i32) -> Result<Option<Recipe>, StoreError> 
     let instructions: Vec<InstructionRow> =
         fetch_children!(store, InstructionRow, "instruction", "recipe_id", id, "step_number");
 
+    let brew_logs: Vec<BrewLogRow> = fetch_children!(store, BrewLogRow, "brew_log", "recipe_id", id, "brew_date, name");
+
     Ok(Some(Recipe {
         row,
         fermentables,
@@ -171,6 +173,7 @@ pub async fn load(store: &Store, id: i32) -> Result<Option<Recipe>, StoreError> 
         boil,
         fermentation,
         instructions,
+        brew_logs,
     }))
 }
 

@@ -140,6 +140,16 @@ body {
 .bt-cell { text-align: left; }
 .bt-number { text-align: right; }
 
+/* The lots a holding is made of, one line each with a way to draw on it. */
+.bt-lots { list-style: none; margin: 0; padding: 0; }
+
+.bt-lots li {
+   display: flex;
+   gap: 0.5rem;
+   align-items: baseline;
+   justify-content: space-between;
+}
+
 .bt-empty,
 .bt-loading { color: var(--bt-quiet); font-style: italic; }
 
@@ -171,6 +181,9 @@ body {
 .bt-back { margin-bottom: 0.5rem; }
 
 .bt-recipe-header h2 { margin: 0 0 0.5rem; font-size: 1.25rem; }
+
+/* The scale link sits on the title row, not under the facts. */
+.bt-scale { display: inline-block; margin-bottom: 0.5rem; }
 
 /* The facts about a recipe: brewer, style, equipment, batch, boil, efficiency. */
 .bt-facts {
@@ -424,6 +437,77 @@ body {
 
 .bt-ions { gap: 0.25rem 1.25rem; }
 
+/*
+ * The style rulers: each recipe figure as a marker against the range its style allows.  A
+ * hand-painted widget (`RangedSlider`) in the Qt application, CSS here.  The green and the
+ * beer-colour and malt-to-hops gradients are the colours the C++ paints.
+ */
+.bt-rulers {
+   display: grid;
+   gap: 0.45rem;
+   margin: 0 0 1.25rem;
+}
+
+.bt-ruler {
+   display: grid;
+   grid-template-columns: minmax(7rem, 10rem) 1fr 4.5rem;
+   align-items: center;
+   gap: 0.5rem;
+}
+
+.bt-ruler-label {
+   font-size: 0.75rem;
+   color: var(--bt-quiet);
+   text-transform: uppercase;
+   letter-spacing: 0.05em;
+}
+
+.bt-ruler-track {
+   position: relative;
+   height: 1rem;
+   border-radius: 4px;
+   background: rgb(121, 201, 121);
+   overflow: hidden;
+}
+
+.bt-ruler-band {
+   position: absolute;
+   top: 0;
+   bottom: 0;
+   background: rgb(0, 127, 0);
+}
+
+.bt-ruler-tick {
+   position: absolute;
+   top: 0;
+   bottom: 0;
+   width: 1px;
+   background: rgba(0, 0, 0, 0.25);
+}
+
+.bt-ruler-marker {
+   position: absolute;
+   top: 0;
+   bottom: 0;
+   width: 2px;
+   background: #fff;
+   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+
+.bt-ruler-value {
+   display: flex;
+   flex-direction: column;
+   align-items: flex-end;
+   font-variant-numeric: tabular-nums;
+}
+
+.bt-ruler-number { line-height: 1.2; }
+
+.bt-ruler-caption {
+   font-size: 0.6875rem;
+   color: var(--bt-quiet);
+}
+
 /* Notes and directions: sentences, not values. */
 .bt-prose {
    margin: 0 0 1rem;
@@ -471,4 +555,123 @@ body {
    color: var(--bt-quiet);
    font-size: 0.875rem;
    white-space: nowrap;
+}
+
+/* ---- Timers ------------------------------------------------------------- */
+
+/* The boil clock, big enough to read across the kettle. */
+.bt-clock {
+   font-size: 1.5rem;
+   font-variant-numeric: tabular-nums;
+}
+
+.bt-timers {
+   list-style: none;
+   margin: 0.75rem 0 1.5rem;
+   padding: 0;
+}
+
+.bt-timer {
+   display: grid;
+   grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+   gap: 0.5rem 1rem;
+   padding: 0.6rem 0;
+   border-bottom: 1px solid var(--bt-rule);
+}
+
+.bt-timer-clock {
+   font-variant-numeric: tabular-nums;
+   font-weight: 600;
+}
+
+.bt-timer .bt-field { gap: 0.15rem; }
+
+/*
+ * The alarm overlay: when a timer rings, a card covers the screen with the one thing worth
+ * doing -- stopping it.  The Qt application pops up a timer window for the same job.
+ */
+.bt-alarm-overlay {
+   position: fixed;
+   inset: 0;
+   display: flex;
+   align-items: center;
+   justify-content: center;
+   padding: 1rem;
+   background: rgba(0, 0, 0, 0.45);
+   z-index: 1000;
+}
+
+.bt-alarm-card {
+   background: var(--bt-paper);
+   color: var(--bt-ink);
+   border: 2px solid var(--bt-alarm);
+   border-radius: 8px;
+   padding: 1.5rem 2rem;
+   text-align: center;
+   max-width: 24rem;
+}
+
+.bt-alarm-card h2 { margin: 0 0 0.5rem; font-size: 1.25rem; }
+
+.bt-alarm-card p { margin: 0 0 0.75rem; }
+
+.bt-alarm-stop {
+   font-size: 1.1rem;
+   padding: 0.6rem 1.5rem;
+}
+
+/* ---- Brew logs ---------------------------------------------------------- */
+
+.bt-brewlog-list {
+   list-style: none;
+   margin: 0;
+   padding: 0;
+   border-top: 1px solid var(--bt-rule);
+}
+
+.bt-brewlog-list li {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: baseline;
+   gap: 0.4rem 1rem;
+   padding: 0.5rem 0;
+   border-bottom: 1px solid var(--bt-rule);
+}
+
+.bt-brewlog-date { font-variant-numeric: tabular-nums; }
+
+/* The batch name sits beside the date it was brewed on, and is often empty. */
+.bt-brewlog-name { margin-left: 0.5rem; color: var(--bt-quiet); }
+
+.bt-brewlog-summary {
+   margin-left: auto;
+   font-size: 0.85rem;
+   color: var(--bt-quiet);
+   font-variant-numeric: tabular-nums;
+}
+
+/* Preboil, postboil and postferment: the three points a brewer takes readings at. */
+.bt-brewlog-section {
+   border: 1px solid var(--bt-rule);
+   border-radius: 4px;
+   padding: 0.75rem 1rem 0.25rem;
+   margin: 0 0 1.25rem;
+}
+
+.bt-brewlog-section legend {
+   padding: 0 0.4rem;
+   font-size: 0.75rem;
+   color: var(--bt-quiet);
+   text-transform: uppercase;
+   letter-spacing: 0.05em;
+}
+
+.bt-brewlog-notes { margin-bottom: 1.25rem; }
+
+/* What the readings come to.  Set apart from the fields because these are worked out
+   rather than typed, even though they are stored alongside them. */
+.bt-brewlog-derived {
+   padding: 0.75rem 1rem;
+   border-left: 3px solid var(--bt-rule);
+   background: color-mix(in srgb, var(--bt-rule) 12%, transparent);
 }

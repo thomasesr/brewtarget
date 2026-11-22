@@ -11,6 +11,7 @@
 
 pub mod additions;
 pub mod brewday;
+pub mod brewlog;
 pub mod catalogues;
 pub mod editor;
 pub mod extras;
@@ -19,8 +20,12 @@ pub mod inventory;
 pub mod options;
 pub mod recipe;
 pub mod recipes;
+pub mod rulers;
+pub mod scale;
 pub mod steps;
+pub mod stock;
 pub mod table;
+pub mod timers;
 pub mod tools;
 pub mod transfer;
 pub mod water;
@@ -310,6 +315,13 @@ pub fn Shell() -> Element {
                                 class: if route == (Route::Tools { tool }) { "bt-nav-item bt-chosen" } else { "bt-nav-item" },
                                 "{tool.title()}"
                             }
+                        }
+                    }
+                    li {
+                        Link {
+                            to: Route::Timers {},
+                            class: if matches!(route, Route::Timers {}) { "bt-nav-item bt-chosen" } else { "bt-nav-item" },
+                            "Timers"
                         }
                     }
                     li { class: "bt-nav-apart",

@@ -55,7 +55,7 @@ async fn main() -> anyhow::Result<()> {
     }
 
     let state = AppState::with_state_directory(store, &config.data_directory, &config.state_directory);
-    let app = api().with_state(state).merge(frontend(&config)).layer(TraceLayer::new_for_http());
+    let app = api().with_state(state).merge(sounds(&config)).merge(frontend(&config)).layer(TraceLayer::new_for_http());
 
     let address = SocketAddr::new(config.bind, config.port);
     let listener = tokio::net::TcpListener::bind(address).await?;
@@ -71,6 +71,14 @@ async fn main() -> anyhow::Result<()> {
 fn frontend(config: &Config) -> Router {
     let index = config.assets_directory.join("index.html");
     Router::new().fallback_service(ServeDir::new(&config.assets_directory).fallback(ServeFile::new(index)))
+}
+
+/// Serve the alarm sounds the timers play.
+///
+/// The sounds ship with the application's data rather than the frontend, so they are served from
+/// the data directory under a path the interface can name.
+fn sounds(config: &Config) -> Router {
+    Router::new().nest_service("/sounds", ServeDir::new(config.data_directory.join("sounds")))
 }
 
 /// Say loudly when the server is reachable from beyond this machine.
