@@ -86,11 +86,31 @@ impl Tab {
     }
 }
 
+/// A way for a tab to say that the recipe has changed under it.
+///
+/// The tabs mutate rows -- removing an ingredient, adding a mash step -- and then have to show
+/// the result.  Navigating away and back would do it, but the tab the brewer was on is exactly
+/// where they want to stay, so the screen holds a counter instead: bump it, and the recipe is
+/// fetched again and every tab re-rendered from it.
+#[derive(Clone, Copy)]
+pub struct Refresh(Signal<u32>);
+
+impl Refresh {
+    /// Say that something below has changed.
+    pub fn again(&mut self) {
+        self.0 += 1;
+    }
+}
+
 #[component]
 pub fn RecipeView(id: i32) -> Element {
     let client = use_context::<Client>();
+    let generation = use_signal(|| 0u32);
+    use_context_provider(|| Refresh(generation));
     let recipe = use_resource(move || {
         let client = client.clone();
+        // Read, so that the fetch runs again whenever a tab reports a change.
+        let _ = generation();
         async move { client.recipe(id).await }
     });
 

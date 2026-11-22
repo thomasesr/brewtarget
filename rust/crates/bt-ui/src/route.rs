@@ -45,6 +45,10 @@ pub enum Route {
         AddToRecipe { recipe: i32, kind: views::Addable },
         #[route("/recipes/:recipe/:kind/:id")]
         EditAddition { recipe: i32, kind: views::Addable, id: i32 },
+        #[route("/recipes/:recipe/steps/:kind/new")]
+        NewStep { recipe: i32, kind: views::steps::StepKind },
+        #[route("/recipes/:recipe/steps/:kind/:id")]
+        EditStep { recipe: i32, kind: views::steps::StepKind, id: i32 },
         #[route("/options")]
         Options {},
         #[route("/inventory")]
@@ -102,6 +106,16 @@ pub fn NewRecipe() -> Element {
 #[component]
 pub fn EditRecipe(id: i32) -> Element {
     rsx! { views::recipe_editor::Edit { id } }
+}
+
+#[component]
+pub fn NewStep(recipe: i32, kind: views::steps::StepKind) -> Element {
+    rsx! { views::steps::StepEditor { recipe, kind, editing: views::editor::Editing::New } }
+}
+
+#[component]
+pub fn EditStep(recipe: i32, kind: views::steps::StepKind, id: i32) -> Element {
+    rsx! { views::steps::StepEditor { recipe, kind, editing: views::editor::Editing::Existing(id) } }
 }
 
 #[component]

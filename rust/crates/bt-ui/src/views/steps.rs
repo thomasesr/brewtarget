@@ -15,11 +15,119 @@
 //! ingredients rather than with the profiles because these are *this* recipe's steps -- the
 //! schedule it is actually brewed to.
 
+use std::fmt;
+use std::str::FromStr;
+
 use bt_model::recipe::Recipe;
 use dioxus::prelude::*;
+use serde_json::{Value, json};
 
 use super::format::{NOTHING, label, number, text};
-use super::table::{Align, Cells, Column, DataTable};
+use super::table::{Align, Cells, Column};
+use crate::Client;
+use crate::route::Route;
+
+/// Which schedule a step belongs to.
+///
+/// Reached by address, so it has to survive being written down and read back.  The three are
+/// separate tables with separate columns, which is why one editor cannot simply be pointed at
+/// "the steps".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StepKind {
+    Mash,
+    Boil,
+    Fermentation,
+}
+
+impl StepKind {
+    /// The table the steps themselves live in.
+    pub fn table(self) -> &'static str {
+        match self {
+            Self::Mash => "mash_step",
+            Self::Boil => "boil_step",
+            Self::Fermentation => "fermentation_step",
+        }
+    }
+
+    /// The table the schedule itself lives in.
+    pub fn owner_table(self) -> &'static str {
+        match self {
+            Self::Mash => "mash",
+            Self::Boil => "boil",
+            Self::Fermentation => "fermentation",
+        }
+    }
+
+    /// The column on a step that points at the schedule it belongs to.
+    pub fn owner_column(self) -> &'static str {
+        match self {
+            Self::Mash => "mash_id",
+            Self::Boil => "boil_id",
+            Self::Fermentation => "fermentation_id",
+        }
+    }
+
+    /// The column on the recipe that points at the schedule.
+    pub fn recipe_column(self) -> &'static str {
+        self.owner_column()
+    }
+
+    pub fn singular(self) -> &'static str {
+        match self {
+            Self::Mash => "Mash Step",
+            Self::Boil => "Boil Step",
+            Self::Fermentation => "Fermentation Step",
+        }
+    }
+
+    /// What this is called in an address.  These end up in links people keep.
+    pub fn slug(self) -> &'static str {
+        match self {
+            Self::Mash => "mash",
+            Self::Boil => "boil",
+            Self::Fermentation => "fermentation",
+        }
+    }
+
+    const ALL: [Self; 3] = [Self::Mash, Self::Boil, Self::Fermentation];
+
+    /// The schedule this recipe already has, if it has one.
+    fn owner_of(self, recipe: &Recipe) -> Option<i32> {
+        match self {
+            Self::Mash => recipe.mash.as_ref().map(|(mash, _)| mash.id),
+            Self::Boil => recipe.boil.as_ref().map(|(boil, _)| boil.id),
+            Self::Fermentation => recipe.fermentation.as_ref().map(|(fermentation, _)| fermentation.id),
+        }
+    }
+
+    /// How many steps it has, which is where the next one goes.
+    fn count_in(self, recipe: &Recipe) -> usize {
+        match self {
+            Self::Mash => recipe.mash_steps().len(),
+            Self::Boil => recipe.boil_steps().len(),
+            Self::Fermentation => recipe.fermentation_steps().len(),
+        }
+    }
+}
+
+impl fmt::Display for StepKind {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.slug())
+    }
+}
+
+/// An address naming a schedule that does not exist.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("there is no schedule called {0:?}")]
+pub struct NoSuchStepKind(String);
+
+impl FromStr for StepKind {
+    type Err = NoSuchStepKind;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        Self::ALL.into_iter().find(|kind| kind.slug() == value).ok_or_else(|| NoSuchStepKind(value.to_owned()))
+    }
+}
 
 /// A temperature, or a dash.
 fn temperature(value: Option<f64>) -> String {
@@ -55,24 +163,29 @@ pub fn MashSteps(recipe: Recipe) -> Element {
         Column::of("mash_step", "ramp_time_mins", Align::End),
         Column::of("mash_step", "step_time_mins", Align::End),
     ];
-    let rows: Vec<Cells> = recipe
+    let rows: Vec<(i32, Cells)> = recipe
         .mash_steps()
         .iter()
         .map(|step| {
-            vec![
-                step_number(step.step_number),
-                text(step.name.as_deref()),
-                label(step.mstype(), |value| value.display_name()),
-                number(step.amount_l, 2),
-                temperature(step.infuse_temp_c),
-                temperature(step.step_temp_c),
-                temperature(step.end_temp_c),
-                minutes(step.ramp_time_mins),
-                minutes(step.step_time_mins),
-            ]
+            (
+                step.id,
+                vec![
+                    step_number(step.step_number),
+                    text(step.name.as_deref()),
+                    label(step.mstype(), |value| value.display_name()),
+                    number(step.amount_l, 2),
+                    temperature(step.infuse_temp_c),
+                    temperature(step.step_temp_c),
+                    temperature(step.end_temp_c),
+                    minutes(step.ramp_time_mins),
+                    minutes(step.step_time_mins),
+                ],
+            )
         })
         .collect();
-    rsx! { DataTable { columns, rows } }
+    rsx! {
+        StepTable { recipe: recipe.id(), kind: StepKind::Mash, columns, rows }
+    }
 }
 
 #[component]
@@ -88,24 +201,29 @@ pub fn BoilSteps(recipe: Recipe) -> Element {
         Column::of("boil_step", "end_gravity_sg", Align::End),
         Column::of("boil_step", "chilling_type", Align::Start),
     ];
-    let rows: Vec<Cells> = recipe
+    let rows: Vec<(i32, Cells)> = recipe
         .boil_steps()
         .iter()
         .map(|step| {
-            vec![
-                step_number(step.step_number),
-                text(step.name.as_deref()),
-                minutes(step.step_time_mins),
-                temperature(step.start_temp_c),
-                minutes(step.ramp_time_mins),
-                temperature(step.end_temp_c),
-                number(step.start_gravity_sg, 3),
-                number(step.end_gravity_sg, 3),
-                label(step.chilling_type(), |value| value.display_name()),
-            ]
+            (
+                step.id,
+                vec![
+                    step_number(step.step_number),
+                    text(step.name.as_deref()),
+                    minutes(step.step_time_mins),
+                    temperature(step.start_temp_c),
+                    minutes(step.ramp_time_mins),
+                    temperature(step.end_temp_c),
+                    number(step.start_gravity_sg, 3),
+                    number(step.end_gravity_sg, 3),
+                    label(step.chilling_type(), |value| value.display_name()),
+                ],
+            )
         })
         .collect();
-    rsx! { DataTable { columns, rows } }
+    rsx! {
+        StepTable { recipe: recipe.id(), kind: StepKind::Boil, columns, rows }
+    }
 }
 
 #[component]
@@ -121,26 +239,195 @@ pub fn FermentationSteps(recipe: Recipe) -> Element {
         Column::of("fermentation_step", "free_rise", Align::Start),
         Column::of("fermentation_step", "vessel", Align::Start),
     ];
-    let rows: Vec<Cells> = recipe
+    let rows: Vec<(i32, Cells)> = recipe
         .fermentation_steps()
         .iter()
         .map(|step| {
-            vec![
-                step_number(step.step_number),
-                text(step.name.as_deref()),
-                minutes(step.step_time_mins),
-                temperature(step.start_temp_c),
-                temperature(step.end_temp_c),
-                number(step.start_gravity_sg, 3),
-                number(step.end_gravity_sg, 3),
-                match step.free_rise {
-                    Some(true) => "Yes".to_owned(),
-                    Some(false) => "No".to_owned(),
-                    None => NOTHING.to_owned(),
-                },
-                text(step.vessel.as_deref()),
-            ]
+            (
+                step.id,
+                vec![
+                    step_number(step.step_number),
+                    text(step.name.as_deref()),
+                    minutes(step.step_time_mins),
+                    temperature(step.start_temp_c),
+                    temperature(step.end_temp_c),
+                    number(step.start_gravity_sg, 3),
+                    number(step.end_gravity_sg, 3),
+                    match step.free_rise {
+                        Some(true) => "Yes".to_owned(),
+                        Some(false) => "No".to_owned(),
+                        None => NOTHING.to_owned(),
+                    },
+                    text(step.vessel.as_deref()),
+                ],
+            )
         })
         .collect();
-    rsx! { DataTable { columns, rows } }
+    rsx! {
+        StepTable { recipe: recipe.id(), kind: StepKind::Fermentation, columns, rows }
+    }
+}
+
+/// One schedule's steps, with a way into each, a way to remove one, and a way to add another.
+///
+/// The same shape as the ingredient tables, for the same reason: these are the rows of *this*
+/// recipe, and the brewer is here to change them.
+#[component]
+fn StepTable(recipe: i32, kind: StepKind, columns: Vec<Column>, rows: Vec<(i32, Cells)>) -> Element {
+    rsx! {
+        div { class: "bt-toolbar",
+            Link { to: Route::NewStep { recipe, kind }, class: "bt-primary bt-add", "Add {kind.singular()}" }
+        }
+        if rows.is_empty() {
+            p { class: "bt-empty", "No steps yet." }
+        } else {
+            table { class: "bt-table",
+                thead {
+                    tr {
+                        for column in columns.iter() {
+                            th { class: column.class(), "{column.header}" }
+                        }
+                        th { class: "bt-cell", span { class: "bt-hidden", "Edit" } }
+                    }
+                }
+                tbody {
+                    for (id, cells) in rows.iter() {
+                        tr { key: "{id}",
+                            for (column, cell) in columns.iter().zip(cells) {
+                                td { class: column.class(), "{cell}" }
+                            }
+                            td { class: "bt-cell bt-row-actions",
+                                Link { to: Route::EditStep { recipe, kind, id: *id }, class: "bt-link", "Edit" }
+                                RemoveStep { kind, id: *id }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Taking a step out of a schedule.
+#[component]
+fn RemoveStep(kind: StepKind, id: i32) -> Element {
+    let client = use_context::<Client>();
+    let mut refresh = use_context::<super::recipe::Refresh>();
+    let mut confirming = use_signal(|| false);
+    let mut working = use_signal(|| false);
+    let mut problem = use_signal(|| Option::<String>::None);
+
+    let remove = move |_| {
+        let client = client.clone();
+        working.set(true);
+        spawn(async move {
+            match client.delete_row(kind.table(), id).await {
+                Ok(()) => {
+                    confirming.set(false);
+                    working.set(false);
+                    refresh.again();
+                }
+                Err(error) => {
+                    working.set(false);
+                    problem.set(Some(error.to_string()));
+                }
+            }
+        });
+    };
+
+    rsx! {
+        if let Some(message) = problem() {
+            span { class: "bt-error", role: "alert", "{message}" }
+        }
+        if confirming() {
+            span { class: "bt-confirm",
+                "Remove this step?"
+                button { r#type: "button", class: "bt-danger", disabled: working(), onclick: remove, "Remove" }
+                button { r#type: "button", class: "bt-secondary", onclick: move |_| confirming.set(false), "Keep" }
+            }
+        } else {
+            button {
+                r#type: "button",
+                class: "bt-link bt-quiet-action",
+                onclick: move |_| confirming.set(true),
+                "Remove"
+            }
+        }
+    }
+}
+
+/// Adding a step to a schedule, or changing one.
+///
+/// The schedule a step belongs to is fixed by the address, as it is for an ingredient addition:
+/// this screen was reached from a recipe's mash, and offering that as a choice here would be a
+/// way to move a step onto another recipe's mash by accident.
+#[component]
+pub fn StepEditor(recipe: i32, kind: StepKind, editing: super::editor::Editing) -> Element {
+    let client = use_context::<Client>();
+    let back = Route::Recipe { id: recipe };
+
+    // A new step needs to know which schedule it joins and what number it is.  A recipe may not
+    // have the schedule at all -- `MainWindow::newRecipe` gives a recipe a boil and a
+    // fermentation but no mash -- in which case adding the first step is what brings it into
+    // being.
+    let prepared = use_resource(move || {
+        let client = client.clone();
+        async move {
+            let full = client.recipe(recipe).await?;
+            let next_number = kind.count_in(&full) as i32 + 1;
+            let owner = match kind.owner_of(&full) {
+                Some(owner) => owner,
+                None => {
+                    //
+                    // Left unnamed on purpose.  `bt_store::recipes::delete` clears up a mash,
+                    // boil or fermentation that has no name and no other recipe using it, so a
+                    // schedule created here goes when the recipe does -- which is what it is
+                    // for.  Naming it would make it a profile, and profiles are kept.
+                    //
+                    let created = client.post_row(kind.owner_table(), &serde_json::Map::new()).await?;
+                    let owner = created.get("id").and_then(Value::as_i64).unwrap_or_default() as i32;
+                    let mut row = full.row.clone();
+                    match kind {
+                        StepKind::Mash => row.mash_id = Some(owner),
+                        StepKind::Boil => row.boil_id = Some(owner),
+                        StepKind::Fermentation => row.fermentation_id = Some(owner),
+                    }
+                    client.update_recipe(recipe, &row).await?;
+                    owner
+                }
+            };
+            Ok::<_, crate::ApiError>((owner, next_number))
+        }
+    });
+
+    let navigator = use_navigator();
+    match &*prepared.read_unchecked() {
+        None => rsx! { super::table::Loading {} },
+        Some(Err(error)) => rsx! { super::table::Failed { message: error.to_string() } },
+        Some(Ok((owner, next_number))) => {
+            let mut fixed = vec![(kind.owner_column().to_owned(), json!(owner))];
+            // Only for a new step: an existing one keeps the number it has, which is how the
+            // steps stay in the order the brewer put them in.
+            if matches!(editing, super::editor::Editing::New) {
+                fixed.push(("step_number".to_owned(), json!(next_number)));
+            }
+            rsx! {
+                Link { to: back.clone(), class: "bt-link bt-back", "← Recipe" }
+                h2 {
+                    match editing {
+                        super::editor::Editing::New => format!("Add {}", kind.singular()),
+                        super::editor::Editing::Existing(_) => format!("Edit {}", kind.singular()),
+                    }
+                }
+                super::editor::Editor {
+                    table: kind.table().to_owned(),
+                    editing,
+                    fixed,
+                    on_done: move |_| {
+                        navigator.push(back.clone());
+                    },
+                }
+            }
+        }
+    }
 }

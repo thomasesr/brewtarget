@@ -675,3 +675,24 @@ body {
    border-left: 3px solid var(--bt-rule);
    background: color-mix(in srgb, var(--bt-rule) 12%, transparent);
 }
+
+/* Edit and Remove sit together at the end of a row.  Remove is a button rather than a link
+   because it does something rather than going somewhere, but it should not shout. */
+.bt-row-actions {
+   display: flex;
+   align-items: baseline;
+   gap: 0.75rem;
+   white-space: nowrap;
+}
+
+.bt-quiet-action {
+   border: none;
+   background: none;
+   padding: 0;
+   font: inherit;
+   color: var(--bt-quiet);
+   cursor: pointer;
+   text-decoration: underline;
+}
+
+.bt-quiet-action:hover { color: var(--bt-alarm); }

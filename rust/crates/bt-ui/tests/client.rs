@@ -909,3 +909,60 @@ async fn a_recipe_can_be_created_and_deleted_through_the_api() {
     assert!(!listed.iter().any(|row| row.id == made.id()), "it is gone from the list");
     assert!(client.recipe(made.id()).await.is_err(), "and cannot be read back");
 }
+
+/// Removing an ingredient from a recipe, and adding a step to a schedule it did not have.
+///
+/// Both are what the tabs do: a removal is a *soft* delete, because the C++ marks an addition
+/// deleted rather than taking the row away, and a recipe created the way the application
+/// creates one has no mash at all until the first step is added to it.
+#[tokio::test]
+async fn an_ingredient_can_be_taken_out_and_a_mash_step_put_in() {
+    use bt_model::recipe::NewRecipe;
+    use serde_json::{Map, Value, json};
+
+    let client = serving_with_content("recipe-editing").await;
+
+    let recipe = client.new_recipe(&NewRecipe::named("Editable")).await.expect("create the recipe");
+    let id = recipe.id();
+    assert!(recipe.mash.is_none(), "a new recipe has no mash, as in the C++");
+
+    // Put a hop in it, the way the "Add Hop" screen does.
+    let hop = client.hops().await.expect("the hops").into_iter().next().expect("the shipped content has hops");
+    let mut addition = Map::new();
+    addition.insert("recipe_id".to_owned(), json!(id));
+    addition.insert("hop_id".to_owned(), json!(hop.id));
+    addition.insert("quantity".to_owned(), json!(0.03));
+    addition.insert("unit".to_owned(), json!("kilograms"));
+    let stored = client.post_row("hop_in_recipe", &addition).await.expect("add the hop");
+    let addition_id = stored.get("id").and_then(Value::as_i64).expect("a key") as i32;
+
+    let full = client.recipe(id).await.expect("the recipe");
+    assert_eq!(full.hops.len(), 1, "the hop is in the recipe");
+
+    // Taking it out again leaves the hop in the catalogue and the addition in the table, but
+    // the recipe no longer counts it -- which is the whole meaning of the flag here.
+    client.delete_row("hop_in_recipe", addition_id).await.expect("remove the addition");
+    let full = client.recipe(id).await.expect("the recipe again");
+    assert!(full.hops.is_empty(), "the recipe no longer has the hop");
+    assert!(client.hop(hop.id).await.is_ok(), "the hop itself is untouched");
+
+    // Adding the first mash step brings the mash into being: an empty row, pointed at by the
+    // recipe.  Unnamed, so that deleting the recipe clears it up again.
+    let mash = client.post_row("mash", &Map::new()).await.expect("create the mash");
+    let mash_id = mash.get("id").and_then(Value::as_i64).expect("a key") as i32;
+    let mut row = full.row.clone();
+    row.mash_id = Some(mash_id);
+    client.update_recipe(id, &row).await.expect("point the recipe at it");
+
+    let mut step = Map::new();
+    step.insert("mash_id".to_owned(), json!(mash_id));
+    step.insert("step_number".to_owned(), json!(1));
+    step.insert("name".to_owned(), json!("Saccharification"));
+    step.insert("step_temp_c".to_owned(), json!(66.0));
+    client.post_row("mash_step", &step).await.expect("add the step");
+
+    let full = client.recipe(id).await.expect("the recipe once more");
+    assert_eq!(full.mash_steps().len(), 1, "the mash has a step");
+    assert_eq!(full.mash_steps()[0].name.as_deref(), Some("Saccharification"));
+    assert_eq!(full.mash_steps()[0].step_temp_c, Some(66.0));
+}

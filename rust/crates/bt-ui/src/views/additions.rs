@@ -21,6 +21,7 @@ use dioxus::prelude::*;
 
 use super::format::{NOTHING, color_srm, label, number, percent, text};
 use super::table::{Align, Cells, Column};
+use crate::Client;
 use crate::route::Route;
 
 /// How much of an ingredient an addition calls for, in the unit it was recorded in.
@@ -266,16 +267,70 @@ fn AdditionTable(recipe: i32, kind: super::Addable, columns: Vec<Column>, rows: 
                             for (column, cell) in columns.iter().zip(cells) {
                                 td { class: column.class(), "{cell}" }
                             }
-                            td { class: "bt-cell",
+                            td { class: "bt-cell bt-row-actions",
                                 Link {
                                     to: Route::EditAddition { recipe, kind, id: *id },
                                     class: "bt-link",
                                     "Edit"
                                 }
+                                Remove { kind, id: *id, what: cells.first().cloned().unwrap_or_default() }
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/// Taking an ingredient out of a recipe.
+///
+/// This is a soft delete, which is not a tidying-up but the whole meaning of the flag here: the
+/// C++ marks the addition deleted rather than removing the row, so that a recipe's history is
+/// not rewritten by changing your mind about a hop.  The ingredient itself is untouched -- it is
+/// the *addition* that goes, and the hop stays in the catalogue.
+#[component]
+fn Remove(kind: super::Addable, id: i32, what: String) -> Element {
+    let client = use_context::<Client>();
+    let mut refresh = use_context::<super::recipe::Refresh>();
+    let mut confirming = use_signal(|| false);
+    let mut working = use_signal(|| false);
+    let mut problem = use_signal(|| Option::<String>::None);
+
+    let remove = move |_| {
+        let client = client.clone();
+        working.set(true);
+        spawn(async move {
+            match client.delete_row(kind.table(), id).await {
+                Ok(()) => {
+                    confirming.set(false);
+                    working.set(false);
+                    refresh.again();
+                }
+                Err(error) => {
+                    working.set(false);
+                    problem.set(Some(error.to_string()));
+                }
+            }
+        });
+    };
+
+    rsx! {
+        if let Some(message) = problem() {
+            span { class: "bt-error", role: "alert", "{message}" }
+        }
+        if confirming() {
+            span { class: "bt-confirm",
+                "Remove {what}?"
+                button { r#type: "button", class: "bt-danger", disabled: working(), onclick: remove, "Remove" }
+                button { r#type: "button", class: "bt-secondary", onclick: move |_| confirming.set(false), "Keep" }
+            }
+        } else {
+            button {
+                r#type: "button",
+                class: "bt-link bt-quiet-action",
+                onclick: move |_| confirming.set(true),
+                "Remove"
             }
         }
     }
