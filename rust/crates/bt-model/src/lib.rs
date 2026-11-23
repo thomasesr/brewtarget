@@ -27,6 +27,7 @@ pub mod folder;
 pub mod generated;
 pub mod hop_addition;
 pub mod recipe;
+pub mod stock;
 
 pub use folder::{FolderError, FolderNode, FolderTree};
 pub use generated::enums;

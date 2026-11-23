@@ -529,3 +529,134 @@ async fn a_recipe_without_a_name_is_refused() {
     let store = fresh_store("new-recipe-nameless").await;
     assert!(bt_store::recipes::create(&store, &NewRecipe::named("   ")).await.is_err());
 }
+
+/// Brewing a recipe takes its ingredients off the shelf.
+///
+/// Mirrors what `StockPurchaseBase::reduceTotalInventory` does: older lots first, a use written
+/// against the lot it came from and the brew log that caused it, and the next lot drawn on when
+/// one runs out.
+#[tokio::test]
+async fn brewing_a_recipe_reduces_the_stock_it_used() {
+    use bt_model::recipe::NewRecipe;
+    use bt_model::tables::{HopInRecipeRow, HopStockPurchaseRow};
+    use chrono::NaiveDate;
+
+    let store = fresh_store("brew-it").await;
+    let today = NaiveDate::from_ymd_opt(2026, 3, 14).expect("a date");
+
+    let hop_id = tables::hop::insert(&store, &a_hop()).await.expect("insert the hop");
+    // Two lots: 40 g bought in January, 100 g in February.  The recipe wants 60 g, so the older
+    // lot goes entirely and 20 g comes out of the newer one.
+    let older = tables::hop_stock_purchase::insert(
+        &store,
+        &HopStockPurchaseRow {
+            hop_id: Some(hop_id),
+            quantity: Some(0.04),
+            unit: Some("kilograms".to_owned()),
+            date_received: NaiveDate::from_ymd_opt(2026, 1, 5),
+            ..Default::default()
+        },
+    )
+    .await
+    .expect("the older lot");
+    let newer = tables::hop_stock_purchase::insert(
+        &store,
+        &HopStockPurchaseRow {
+            hop_id: Some(hop_id),
+            quantity: Some(0.1),
+            unit: Some("kilograms".to_owned()),
+            date_received: NaiveDate::from_ymd_opt(2026, 2, 9),
+            ..Default::default()
+        },
+    )
+    .await
+    .expect("the newer lot");
+
+    let recipe = bt_store::recipes::create(&store, &NewRecipe::named("Hoppy")).await.expect("create");
+    tables::hop_in_recipe::insert(
+        &store,
+        &HopInRecipeRow {
+            recipe_id: Some(recipe.id()),
+            hop_id: Some(hop_id),
+            quantity: Some(0.06),
+            unit: Some("kilograms".to_owned()),
+            ..Default::default()
+        },
+    )
+    .await
+    .expect("add the hop to the recipe");
+
+    let brewed = bt_store::recipes::brew(&store, recipe.id(), &Default::default(), today).await.expect("brew it");
+
+    assert_ne!(brewed.brew_log.id, 0, "a brew log was started");
+    assert_eq!(brewed.brew_log.recipe_id, Some(recipe.id()));
+    assert_eq!(brewed.brew_log.brew_date, Some(today));
+    assert!(brewed.unaccounted.is_empty(), "there was enough hop: {:?}", brewed.unaccounted);
+
+    let uses = tables::hop_stock_use::list(&store).await.expect("the uses");
+    assert_eq!(uses.len(), 2, "one use per lot drawn on");
+    assert!(uses.iter().all(|use_row| use_row.brew_log_id == Some(brewed.brew_log.id)), "each use names the brew");
+    assert!(uses.iter().all(|use_row| use_row.date == Some(today)));
+
+    let from_older = uses.iter().find(|use_row| use_row.hop_purchase_id == Some(older)).expect("the older lot");
+    let from_newer = uses.iter().find(|use_row| use_row.hop_purchase_id == Some(newer)).expect("the newer lot");
+    assert!((from_older.quantity_used.unwrap() - 0.04).abs() < 1e-12, "the older lot went entirely");
+    assert!((from_newer.quantity_used.unwrap() - 0.02).abs() < 1e-12, "the rest came from the newer one");
+
+    // And the inventory now says what is left.
+    let holdings = bt_store::inventory::holdings(&store, bt_store::inventory::Kind::Hop).await.expect("holdings");
+    let held = holdings.iter().find(|holding| holding.ingredient_id == hop_id).expect("the hop");
+    assert!((held.quantity - 0.08).abs() < 1e-12, "140 g bought, 60 g brewed: {}", held.quantity);
+}
+
+/// A recipe that asks for more than the cupboard holds is still brewed, and says what was short.
+#[tokio::test]
+async fn brewing_reports_what_the_cupboard_could_not_cover() {
+    use bt_model::recipe::NewRecipe;
+    use bt_model::tables::{HopInRecipeRow, HopStockPurchaseRow};
+    use chrono::NaiveDate;
+
+    let store = fresh_store("brew-it-short").await;
+    let today = NaiveDate::from_ymd_opt(2026, 3, 14).expect("a date");
+
+    let hop_id = tables::hop::insert(&store, &a_hop()).await.expect("insert the hop");
+    tables::hop_stock_purchase::insert(
+        &store,
+        &HopStockPurchaseRow {
+            hop_id: Some(hop_id),
+            quantity: Some(0.01),
+            unit: Some("kilograms".to_owned()),
+            ..Default::default()
+        },
+    )
+    .await
+    .expect("a small lot");
+
+    let recipe = bt_store::recipes::create(&store, &NewRecipe::named("Thirsty")).await.expect("create");
+    tables::hop_in_recipe::insert(
+        &store,
+        &HopInRecipeRow {
+            recipe_id: Some(recipe.id()),
+            hop_id: Some(hop_id),
+            quantity: Some(0.05),
+            unit: Some("kilograms".to_owned()),
+            ..Default::default()
+        },
+    )
+    .await
+    .expect("add the hop");
+
+    let brewed = bt_store::recipes::brew(&store, recipe.id(), &Default::default(), today).await.expect("brew it");
+
+    assert_eq!(brewed.unaccounted.len(), 1, "one ingredient came up short");
+    let short = &brewed.unaccounted[0];
+    assert_eq!(short.ingredient_id, hop_id);
+    assert!((short.not_taken_from_stock - 0.04).abs() < 1e-12, "50 g wanted, 10 g held");
+    assert_eq!(short.recipe_measure, "Mass");
+    assert_eq!(short.stock_measure, None, "nothing was skipped for being measured differently");
+
+    // What there was still came off the shelf -- the brew happened.
+    let uses = tables::hop_stock_use::list(&store).await.expect("the uses");
+    assert_eq!(uses.len(), 1);
+    assert!((uses[0].quantity_used.unwrap() - 0.01).abs() < 1e-12);
+}

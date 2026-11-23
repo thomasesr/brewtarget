@@ -40,6 +40,7 @@ pub fn BrewLogs(recipe: Recipe) -> Element {
         div { class: "bt-brewlogs",
             div { class: "bt-actions",
                 Link { to: Route::NewBrewLog { id }, class: "bt-link bt-primary", "Add brew log" }
+                BrewIt { id }
             }
             if recipe.brew_logs.is_empty() {
                 p { class: "bt-empty", "This recipe has not been brewed yet." }
@@ -427,5 +428,96 @@ fn Input(label: &'static str, field: String, on_change: EventHandler<String>, r#
                 oninput: move |event| on_change.call(event.value()),
             }
         }
+    }
+}
+
+/// Brewing the recipe: a brew log, and the ingredients off the shelf.
+///
+/// Ported from `MainWindow::brewItHelper`, which is the only thing in the application that
+/// writes to the inventory on the brewer's behalf.  That is why it asks first, and why what it
+/// could not take is reported rather than quietly dropped -- a lot measured in something other
+/// than the recipe asks for, or a cupboard with less in it than the recipe needs, is for the
+/// brewer to settle.
+#[component]
+fn BrewIt(id: i32) -> Element {
+    let client = use_context::<Client>();
+    let mut refresh = use_context::<super::recipe::Refresh>();
+    let mut confirming = use_signal(|| false);
+    let mut working = use_signal(|| false);
+    let mut problem = use_signal(|| Option::<String>::None);
+    let mut outcome = use_signal(|| Option::<bt_model::stock::Brewed>::None);
+
+    let brew = move |_| {
+        let client = client.clone();
+        working.set(true);
+        problem.set(None);
+        spawn(async move {
+            match client.brew(id).await {
+                Ok(brewed) => {
+                    working.set(false);
+                    confirming.set(false);
+                    outcome.set(Some(brewed));
+                    // The new log belongs in the list behind this panel.
+                    refresh.again();
+                }
+                Err(error) => {
+                    working.set(false);
+                    problem.set(Some(error.to_string()));
+                }
+            }
+        });
+    };
+
+    rsx! {
+        if confirming() {
+            span { class: "bt-confirm",
+                "Start a brew log and take the ingredients out of stock?"
+                button { r#type: "button", class: "bt-primary", disabled: working(), onclick: brew,
+                    if working() { "Brewing…" } else { "Brew it" }
+                }
+                button { r#type: "button", class: "bt-secondary", onclick: move |_| confirming.set(false), "Cancel" }
+            }
+        } else {
+            button { r#type: "button", class: "bt-secondary", onclick: move |_| confirming.set(true), "Brew it" }
+        }
+        if let Some(message) = problem() {
+            p { class: "bt-error", role: "alert", "{message}" }
+        }
+        if let Some(brewed) = outcome() {
+            div { class: "bt-brewed", role: "status",
+                p {
+                    "Brewed. "
+                    Link { to: Route::EditBrewLog { id, log: brewed.brew_log.id }, class: "bt-link",
+                        "Fill in the readings"
+                    }
+                }
+                if brewed.unaccounted.is_empty() {
+                    p { class: "bt-note", "Everything it used came out of stock." }
+                } else {
+                    p { class: "bt-note",
+                        "These could not be taken from stock, so the inventory needs adjusting by hand:"
+                    }
+                    ul { class: "bt-note",
+                        for short in brewed.unaccounted.iter() {
+                            li { key: "{short.kind:?}-{short.ingredient_id}", "{shortfall(short)}" }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// One line of what the brew could not take, in the terms the C++ warning uses.
+fn shortfall(short: &bt_model::stock::Unaccounted) -> String {
+    let name = short.ingredient_name.as_deref().unwrap_or("an ingredient");
+    match short.stock_measure.as_deref() {
+        // The mismatch the C++ names first: the recipe asks for a mass, the lot is a volume.
+        Some(stock) => format!(
+            "{name}: the recipe measures it by {} but the stock is measured by {stock}, so {} was not taken",
+            short.recipe_measure.to_lowercase(),
+            number(Some(short.not_taken_from_stock), 3),
+        ),
+        None => format!("{name}: {} short", number(Some(short.not_taken_from_stock), 3)),
     }
 }

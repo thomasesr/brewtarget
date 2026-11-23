@@ -17,6 +17,7 @@ use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use bt_calc::recipe::Calculated;
 use bt_model::recipe::{NewRecipe, Recipe};
+use bt_model::stock::Brewed;
 use serde::Serialize;
 
 use crate::error::{ApiError, ApiResult, ErrorBody};
@@ -29,6 +30,7 @@ pub fn routes() -> Router<AppState> {
         .route("/{id}/full", get(full))
         .route("/{id}/calculated", get(calculated))
         .route("/{id}/brewday", get(brewday))
+        .route("/{id}/brew", post(brew))
 }
 
 async fn load(state: &AppState, id: i32) -> ApiResult<Recipe> {
@@ -175,7 +177,37 @@ async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult
     Ok(axum::http::StatusCode::NO_CONTENT)
 }
 
+#[utoipa::path(
+    post, path = "/api/recipes/{id}/brew", tag = "recipes",
+    params(("id" = i32, Path, description = "The key of the recipe")),
+    responses(
+        (status = 200, description = "The brew log that was started, and what could not be taken from stock", body = Brewed),
+        (status = 404, description = "No recipe with that key", body = ErrorBody),
+    ),
+)]
+/// Brew a recipe: start a brew log for it, and take what it uses out of stock.
+///
+/// Ported from `MainWindow::brewItHelper`.  What comes back includes anything that could not be
+/// taken -- a lot measured in something other than what the recipe asks for, or simply not
+/// enough in the cupboard.  Neither stops the brew, and both are the brewer's to settle, which
+/// is why they are reported rather than treated as failures.
+async fn brew(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<Brewed>> {
+    let recipe = load(&state, id).await?;
+    let preferences = state.preferences();
+
+    // Seeded here, where `bt-calc` lives: the log starts out saying what the recipe expects, so
+    // the brewer corrects the readings that came out differently.
+    let figures = bt_calc::recipe::calculate_recipe(&recipe, preferences.color_formula, preferences.ibu);
+    let log = bt_calc::brewlog::defaults(&recipe, &figures);
+
+    let today = chrono::Local::now().date_naive();
+    Ok(Json(bt_store::recipes::brew(state.store(), id, &log, today).await?))
+}
+
 /// The recipe routes, for the API description.
 #[derive(utoipa::OpenApi)]
-#[openapi(paths(full, calculated, brewday, create, remove), components(schemas(Brewday, BrewdayStep, NewRecipe)))]
+#[openapi(
+    paths(full, calculated, brewday, create, remove, brew),
+    components(schemas(Brewday, BrewdayStep, NewRecipe, Brewed, bt_model::stock::Unaccounted))
+)]
 pub struct RecipeApi;

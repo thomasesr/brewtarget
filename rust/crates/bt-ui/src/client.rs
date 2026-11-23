@@ -17,6 +17,7 @@
 
 use bt_calc::recipe::Calculated;
 use bt_model::recipe::{NewRecipe, Recipe};
+use bt_model::stock::Brewed;
 use bt_model::tables::*;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -347,6 +348,15 @@ impl Client {
     /// that has not been touched, where asking is cheaper than fetching everything it refers to.
     pub async fn calculated(&self, id: i32) -> Result<Calculated, ApiError> {
         self.get(&format!("/recipes/{id}/calculated")).await
+    }
+
+    /// Brew a recipe: start a brew log for it, and take what it uses out of stock.
+    ///
+    /// What comes back says what could not be taken, which is not a failure: a lot measured in
+    /// something other than what the recipe asks for, or a cupboard with less in it than the
+    /// recipe needs, is for the brewer to settle.
+    pub async fn brew(&self, id: i32) -> Result<Brewed, ApiError> {
+        self.send(reqwest::Method::POST, &format!("/recipes/{id}/brew"), &serde_json::Value::Null).await
     }
 
     /// Create a recipe, with the boil and fermentation every recipe is assumed to have.

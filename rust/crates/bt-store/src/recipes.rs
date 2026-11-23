@@ -14,7 +14,9 @@
 //! back together so the calculations have something to work from.
 
 use bt_model::recipe::{Addition, NewRecipe, Recipe};
+pub use bt_model::stock::Brewed;
 use bt_model::tables::*;
+use chrono::NaiveDate;
 
 use crate::{Store, StoreError, dispatch, tables};
 
@@ -286,6 +288,34 @@ pub async fn create(store: &Store, new: &NewRecipe) -> Result<Recipe, StoreError
     let id = tables::recipe::insert(store, &row).await?;
 
     load(store, id).await?.ok_or_else(|| StoreError::Invalid(format!("recipe {id} vanished after being stored")))
+}
+
+/// Brew a recipe: start a brew log for it, and take what it uses out of stock.
+///
+/// Ported from `MainWindow::brewItHelper`, which is two steps -- `createBrewLog` then
+/// `reduceInventory` -- and this is the same two.  It is the one place the three subsystems
+/// meet: the recipe says what goes in, the brew log records the day, and the inventory is
+/// reduced by what the day consumed, each use written against the log that caused it.
+///
+/// Stock that could not be taken is reported rather than forced.  The C++ shows it in a warning
+/// and carries on, because a lot measured by volume where the recipe asks for a mass, or a
+/// cupboard with less in it than the recipe needs, is a disagreement only a person can settle.
+/// `log` is the brew log to start, seeded from the recipe by `bt_calc::brewlog::defaults`.  It
+/// is passed in rather than worked out here because the arithmetic belongs to `bt-calc` and the
+/// store's business is storing; the caller has the recipe's figures to hand already.
+pub async fn brew(store: &Store, recipe_id: i32, log: &BrewLogRow, today: NaiveDate) -> Result<Brewed, StoreError> {
+    let recipe =
+        load(store, recipe_id).await?.ok_or_else(|| StoreError::Invalid(format!("no recipe with id {recipe_id}")))?;
+
+    let mut log = BrewLogRow { recipe_id: Some(recipe_id), ..log.clone() };
+    if log.brew_date.is_none() {
+        log.brew_date = Some(today);
+    }
+    let id = tables::brew_log::insert(store, &log).await?;
+    log.id = id;
+
+    let unaccounted = crate::inventory::reduce_for_brew(store, &recipe, id, today).await?;
+    Ok(Brewed { brew_log: log, unaccounted })
 }
 
 /// Delete a recipe and everything it owns.

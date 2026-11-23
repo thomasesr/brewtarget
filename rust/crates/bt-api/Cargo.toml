@@ -14,6 +14,8 @@ bt-model.workspace = true
 bt-calc.workspace = true
 bt-schema.workspace = true
 bt-store.workspace = true
+# Only to ask what day it is, for the brew log a brew starts.
+chrono.workspace = true
 bt-format.workspace = true
 axum.workspace = true
 serde.workspace = true

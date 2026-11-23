@@ -410,7 +410,7 @@ Dioxus can do either, the components are the same under both, and client-side ke
 `bt-api` as the single contract — which is the boundary Stage 2's session layer wraps,
 and the same one the desktop build will use.
 
-### Phase 8 — Brew Log (done)
+### Phase 8b — Brew Log (done)
 
 The last remaining screen. The C++ `BrewLogWidget` is a per-recipe tab where each brew log
 records **measured readings** — pre-boil, post-boil and post-fermentation gravity, volume and
@@ -487,6 +487,64 @@ different OG than the brewer was reading.  `projected_abv_pct` returns `Option<f
 expected figure it already holds, which a free function does not have.  `bt-calc` also gained
 `recipe::boil_grav` (and `boil_size_l_or`), ported from `recalcBoilGrav`, which `populateNote`
 needs and which no earlier phase had required.
+
+### Phase 8c — Closing the gap with the Qt interface
+
+Everything in `ui/` now has a web equivalent, but having one is not the same as doing
+what it did. This is the list of what the Qt application can still do that the browser
+cannot, found by reading every `ui/*.ui` and every action in `ui/mainWindow.ui` against
+`bt-ui`. In the order they are worth doing.
+
+**1. Brew It — the brew log that also empties the shelf.** `MainWindow::brewItHelper`
+creates a brew log and then calls `reduceInventory` (`MainWindow.cpp:888`), which walks
+each addition and takes it out of stock:
+`StockPurchaseBase::reduceTotalInventory` (`StockPurchaseBase.h:422`) goes through that
+ingredient's unexhausted purchases oldest first, writes a `*_stock_use` row against the
+brew log for each, and moves on to the next lot when one runs out. Two things it reports
+rather than fixes: a lot measured in a different physical quantity than the recipe asks
+for is **skipped** (mass against volume -- the user is told and adjusts by hand), and a
+shortfall when the lots do not cover the recipe is logged. The `brew_log_id` column on
+`hop_stock_use` and its three siblings exists for exactly this, and `bt-store`'s
+`inventory` module already works out what each lot has left. Without it the three
+subsystems -- recipe, brew log, inventory -- never meet.
+
+**2. Sorting and filtering on every table.** Qt gives each table a
+`SortFilterProxyModel` (`MainWindow.cpp:131`), so a catalogue of several hundred hops is
+searchable and sortable by any column. Ours are fixed-order lists. This is the gap most
+felt per-minute of use, and the cheapest to close.
+
+**3. A locked recipe is not locked.** `Recipe::is_locked` is ported and nothing in the
+interface reads it. A recipe that has been brewed and kept as a record can be edited
+freely, which is the one thing the flag exists to prevent.
+
+**4. Copy a recipe.** `actionCopySelected`. Also "Brew Again", which copies a brew log
+(`MainWindow::brewAgainHelper`).
+
+**5. Choosing a recipe's mash, boil or fermentation profile.** The steps are editable;
+pointing a recipe at an existing profile, or saving its schedule as a named one, is not.
+
+**6. Folders.** The Qt tree files recipes and ingredients into folders. `bt-store` has
+folders, with path reconstruction and cycle detection; no screen uses them.
+
+**7. Snapshots and ancestors.** Recipe versioning: `actionAncestors`, plus the three
+Options settings that go with it (snapshot automatically, what deleting a recipe does to
+its snapshots, show snapshots by default). `ancestor_id` is in the schema and
+`Recipe::ancestor_id` is ported. The `AncestorDialog` folder picker stays a v1 omission;
+the versioning behind it is not the same thing and is worth having.
+
+**8. Smaller omissions.** Two calculators -- `AlcoholTool` and `HydrometerTool` (ours is
+ported from `ogCorrectionTool.ui` and is misnamed "Hydrometer Correction"; Qt has all
+three). Recipe to text or BBCode for forum posts (`RecipeFormatter`). Print and preview
+of the recipe and the inventory, not only the brew day sheet. Database backup and
+restore, which library export and import overlap but do not replace. Multi-select and
+bulk delete. Drag and drop of an ingredient into a recipe.
+
+Still deferred, unchanged: undo/redo (§9b), i18n (§9b), and the Options tabs that
+configure the server rather than the application -- database engine and logging -- which
+are environment variables in this design and not a screen.
+
+**Done when:** items 1 to 4 are ported with mirrored tests, and 5 to 8 are either done or
+restated here as deliberate omissions with a reason.
 
 ### Phase 9 — Packaging
 

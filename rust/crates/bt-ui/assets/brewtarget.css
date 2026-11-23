@@ -696,3 +696,15 @@ body {
 }
 
 .bt-quiet-action:hover { color: var(--bt-alarm); }
+
+/* What a brew did, shown where the Brew It button is rather than in a dialog. */
+.bt-brewed {
+   margin: 0.75rem 0 0;
+   padding: 0.6rem 0.8rem;
+   border-left: 3px solid var(--bt-wort);
+   background: var(--bt-wort-pale);
+}
+
+.bt-brewed p { margin: 0 0 0.25rem; }
+
+.bt-brewed ul { margin: 0; padding-left: 1.25rem; }
