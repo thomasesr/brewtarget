@@ -188,8 +188,20 @@ pub fn MashSteps(recipe: Recipe) -> Element {
         None => (None, None),
     };
     rsx! {
-        ProfileChoice { recipe: recipe.id(), kind: StepKind::Mash, current, current_name }
-        StepTable { recipe: recipe.id(), kind: StepKind::Mash, columns, rows }
+        ProfileChoice {
+            recipe: recipe.id(),
+            kind: StepKind::Mash,
+            current,
+            current_name,
+            locked: recipe.is_locked(),
+        }
+        StepTable {
+            recipe: recipe.id(),
+            kind: StepKind::Mash,
+            columns,
+            rows,
+            locked: recipe.is_locked(),
+        }
     }
 }
 
@@ -231,8 +243,20 @@ pub fn BoilSteps(recipe: Recipe) -> Element {
         None => (None, None),
     };
     rsx! {
-        ProfileChoice { recipe: recipe.id(), kind: StepKind::Boil, current, current_name }
-        StepTable { recipe: recipe.id(), kind: StepKind::Boil, columns, rows }
+        ProfileChoice {
+            recipe: recipe.id(),
+            kind: StepKind::Boil,
+            current,
+            current_name,
+            locked: recipe.is_locked(),
+        }
+        StepTable {
+            recipe: recipe.id(),
+            kind: StepKind::Boil,
+            columns,
+            rows,
+            locked: recipe.is_locked(),
+        }
     }
 }
 
@@ -278,8 +302,20 @@ pub fn FermentationSteps(recipe: Recipe) -> Element {
         None => (None, None),
     };
     rsx! {
-        ProfileChoice { recipe: recipe.id(), kind: StepKind::Fermentation, current, current_name }
-        StepTable { recipe: recipe.id(), kind: StepKind::Fermentation, columns, rows }
+        ProfileChoice {
+            recipe: recipe.id(),
+            kind: StepKind::Fermentation,
+            current,
+            current_name,
+            locked: recipe.is_locked(),
+        }
+        StepTable {
+            recipe: recipe.id(),
+            kind: StepKind::Fermentation,
+            columns,
+            rows,
+            locked: recipe.is_locked(),
+        }
     }
 }
 
@@ -288,9 +324,15 @@ pub fn FermentationSteps(recipe: Recipe) -> Element {
 /// The same shape as the ingredient tables, for the same reason: these are the rows of *this*
 /// recipe, and the brewer is here to change them.
 #[component]
-fn StepTable(recipe: i32, kind: StepKind, columns: Vec<Column>, rows: Vec<(i32, Cells)>) -> Element {
-    // "A locked recipe's mash, boil and fermentation are, in effect, locked too."
-    let locked = use_context::<super::recipe::Locked>().0;
+fn StepTable(
+    recipe: i32,
+    kind: StepKind,
+    columns: Vec<Column>,
+    rows: Vec<(i32, Cells)>,
+    // "A locked recipe's mash, boil and fermentation are, in effect, locked too."  Handed down
+    // rather than read from context, so that locking takes effect without leaving the screen.
+    locked: bool,
+) -> Element {
     rsx! {
         if !locked {
             div { class: "bt-toolbar",
@@ -462,11 +504,16 @@ pub fn StepEditor(recipe: i32, kind: StepKind, editing: super::editor::Editing) 
 /// number of recipes.  That is the difference between a *profile*, which is named and meant to
 /// be reused, and a schedule made for one recipe, which is not named and belongs to it alone.
 #[component]
-fn ProfileChoice(recipe: i32, kind: StepKind, current: Option<i32>, current_name: Option<String>) -> Element {
-    let client = use_context::<Client>();
+fn ProfileChoice(
+    recipe: i32,
+    kind: StepKind,
+    current: Option<i32>,
+    current_name: Option<String>,
     // "A locked recipe's mash, boil and fermentation are, in effect, locked too (see
     // RecipeUtils::lockReason), as is the choice of which mash etc the recipe uses."
-    let locked = use_context::<super::recipe::Locked>().0;
+    locked: bool,
+) -> Element {
+    let client = use_context::<Client>();
     let mut refresh = use_context::<super::recipe::Refresh>();
     let mut problem = use_signal(|| Option::<String>::None);
     let mut working = use_signal(|| false);

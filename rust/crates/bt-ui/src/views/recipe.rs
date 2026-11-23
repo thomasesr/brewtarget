@@ -102,13 +102,6 @@ impl Refresh {
     }
 }
 
-/// Whether the recipe on screen is locked, for the tabs that must not offer to change it.
-///
-/// `MainWindow::lockRecipe` disables the ingredient tables and their add, edit and remove
-/// buttons; the tabs read this rather than being handed it through four layers of props.
-#[derive(Clone, Copy)]
-pub struct Locked(pub bool);
-
 #[component]
 pub fn RecipeView(id: i32) -> Element {
     let client = use_context::<Client>();
@@ -133,7 +126,6 @@ pub fn RecipeView(id: i32) -> Element {
 fn Loaded(recipe: Recipe) -> Element {
     let mut view = use_signal(|| View::Recipe);
     let open_view = view();
-    use_context_provider(|| Locked(recipe.is_locked()));
     let mut tab = use_signal(|| Tab::Fermentables);
     let open = tab();
 

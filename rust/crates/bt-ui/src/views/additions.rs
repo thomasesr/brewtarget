@@ -89,7 +89,15 @@ pub fn Fermentables(recipe: Recipe) -> Element {
             )
         })
         .collect();
-    rsx! { AdditionTable { recipe: recipe.id(), kind: super::Addable::Fermentable, columns, rows } }
+    rsx! {
+        AdditionTable {
+            recipe: recipe.id(),
+            kind: super::Addable::Fermentable,
+            columns,
+            rows,
+            locked: recipe.is_locked(),
+        }
+    }
 }
 
 #[component]
@@ -130,7 +138,15 @@ pub fn Hops(recipe: Recipe, figures: Calculated) -> Element {
             )
         })
         .collect();
-    rsx! { AdditionTable { recipe: recipe.id(), kind: super::Addable::Hop, columns, rows } }
+    rsx! {
+        AdditionTable {
+            recipe: recipe.id(),
+            kind: super::Addable::Hop,
+            columns,
+            rows,
+            locked: recipe.is_locked(),
+        }
+    }
 }
 
 #[component]
@@ -162,7 +178,15 @@ pub fn Miscs(recipe: Recipe) -> Element {
             )
         })
         .collect();
-    rsx! { AdditionTable { recipe: recipe.id(), kind: super::Addable::Misc, columns, rows } }
+    rsx! {
+        AdditionTable {
+            recipe: recipe.id(),
+            kind: super::Addable::Misc,
+            columns,
+            rows,
+            locked: recipe.is_locked(),
+        }
+    }
 }
 
 #[component]
@@ -203,7 +227,15 @@ pub fn Yeasts(recipe: Recipe) -> Element {
             )
         })
         .collect();
-    rsx! { AdditionTable { recipe: recipe.id(), kind: super::Addable::Yeast, columns, rows } }
+    rsx! {
+        AdditionTable {
+            recipe: recipe.id(),
+            kind: super::Addable::Yeast,
+            columns,
+            rows,
+            locked: recipe.is_locked(),
+        }
+    }
 }
 
 /// Adding an ingredient to a recipe, or changing how much of it goes in.
@@ -238,10 +270,18 @@ pub fn AdditionEditor(recipe: i32, kind: super::Addable, editing: super::editor:
 
 /// The additions of one kind, with a way into each and a way to add one.
 #[component]
-fn AdditionTable(recipe: i32, kind: super::Addable, columns: Vec<Column>, rows: Vec<(i32, Cells)>) -> Element {
+fn AdditionTable(
+    recipe: i32,
+    kind: super::Addable,
+    columns: Vec<Column>,
+    rows: Vec<(i32, Cells)>,
     // A locked recipe has been brewed and kept as a record.  `MainWindow::lockRecipe` disables
     // the table and its add, edit and remove buttons; here they are simply not offered.
-    let locked = use_context::<super::recipe::Locked>().0;
+    //
+    // Handed down rather than read from context, so that locking the recipe takes effect at
+    // once: a context value is provided once and would still say "unlocked" after the toggle.
+    locked: bool,
+) -> Element {
     let add = rsx! {
         Link {
             to: Route::AddToRecipe { recipe, kind },
