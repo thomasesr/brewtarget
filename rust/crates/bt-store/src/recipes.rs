@@ -290,6 +290,69 @@ pub async fn create(store: &Store, new: &NewRecipe) -> Result<Recipe, StoreError
     load(store, id).await?.ok_or_else(|| StoreError::Invalid(format!("recipe {id} vanished after being stored")))
 }
 
+/// Copy a recipe.
+///
+/// Ported from `Recipe`'s copy constructor (`Recipe.cpp:2424`), which is careful about what it
+/// does and does not duplicate.  The additions are deep-copied, because they belong to the
+/// recipe; the style, equipment, mash, boil, fermentation and waters are *referred to*, not
+/// duplicated -- "we do want to refer to the same style as the Recipe we're copying", and the
+/// same for each of the others.  The date becomes today, since "when you copy a recipe, you
+/// typically want the copy to have today's date".
+///
+/// The brew logs come too, as they do in the C++: an `OwnedSet` copy is a deep copy, and the
+/// brew logs are one of the sets the recipe owns.
+///
+/// The copy is not locked and has no ancestor, neither being something the copy constructor
+/// carries over.  Its name is the next in the series: "Best Bitter" copies to "Best Bitter (1)".
+pub async fn copy(store: &Store, id: i32, today: NaiveDate) -> Result<Recipe, StoreError> {
+    let original = load(store, id).await?.ok_or_else(|| StoreError::Invalid(format!("no recipe with id {id}")))?;
+
+    let taken: Vec<String> = tables::recipe::list(store)
+        .await?
+        .into_iter()
+        .filter(|row| !row.deleted.unwrap_or(false))
+        .filter_map(|row| row.name)
+        .collect();
+    let name = bt_model::naming::unused_name(original.row.name.as_deref().unwrap_or_default(), &taken);
+
+    let row = RecipeRow {
+        id: 0,
+        name: Some(name),
+        date: Some(today),
+        locked: None,
+        ancestor_id: None,
+        ..original.row.clone()
+    };
+    let new_id = tables::recipe::insert(store, &row).await?;
+
+    // The four sets of additions, each pointed at the new recipe.  `id: 0` so the database
+    // assigns a key rather than the copy fighting the original for one.
+    for addition in &original.fermentables {
+        let copied = FermentableInRecipeRow { id: 0, recipe_id: Some(new_id), ..addition.addition.clone() };
+        tables::fermentable_in_recipe::insert(store, &copied).await?;
+    }
+    for addition in &original.hops {
+        let copied = HopInRecipeRow { id: 0, recipe_id: Some(new_id), ..addition.addition.clone() };
+        tables::hop_in_recipe::insert(store, &copied).await?;
+    }
+    for addition in &original.miscs {
+        let copied = MiscInRecipeRow { id: 0, recipe_id: Some(new_id), ..addition.addition.clone() };
+        tables::misc_in_recipe::insert(store, &copied).await?;
+    }
+    for addition in &original.yeasts {
+        let copied = YeastInRecipeRow { id: 0, recipe_id: Some(new_id), ..addition.addition.clone() };
+        tables::yeast_in_recipe::insert(store, &copied).await?;
+    }
+    for log in &original.brew_logs {
+        let copied = BrewLogRow { id: 0, recipe_id: Some(new_id), ..log.clone() };
+        tables::brew_log::insert(store, &copied).await?;
+    }
+
+    load(store, new_id)
+        .await?
+        .ok_or_else(|| StoreError::Invalid(format!("recipe {new_id} vanished after being stored")))
+}
+
 /// Brew a recipe: start a brew log for it, and take what it uses out of stock.
 ///
 /// Ported from `MainWindow::brewItHelper`, which is two steps -- `createBrewLog` then

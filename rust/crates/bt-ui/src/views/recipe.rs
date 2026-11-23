@@ -149,6 +149,7 @@ fn Loaded(recipe: Recipe) -> Element {
             if !recipe.is_locked() {
                 Link { to: Route::Scale { id: recipe.id() }, class: "bt-link bt-scale", "Scale recipe" }
             }
+            Copy { id: recipe.id() }
             Lock { row: recipe.row.clone() }
             // The fields the Recipe tab of `ui/mainWindow.ui` shows, in its order.  "Target"
             // and "Calculated" sit under a "Batch Size" heading there, which is why two
@@ -283,6 +284,44 @@ fn Lock(row: bt_model::tables::RecipeRow) -> Element {
         }
         if locked {
             span { class: "bt-locked", title: "This recipe is locked", "🔒 Locked" }
+        }
+        if let Some(message) = problem() {
+            span { class: "bt-error", role: "alert", "{message}" }
+        }
+    }
+}
+
+/// Copying a recipe.
+///
+/// `actionCopySelected`.  A copy is where a variation starts: same grain bill, one thing
+/// changed.  It opens on the copy, since that is the one about to be edited.
+#[component]
+fn Copy(id: i32) -> Element {
+    let navigator = use_navigator();
+    let client = use_context::<Client>();
+    let mut working = use_signal(|| false);
+    let mut problem = use_signal(|| Option::<String>::None);
+
+    let copy = move |_| {
+        let client = client.clone();
+        working.set(true);
+        spawn(async move {
+            match client.copy_recipe(id).await {
+                Ok(copy) => {
+                    working.set(false);
+                    navigator.push(Route::Recipe { id: copy.id() });
+                }
+                Err(error) => {
+                    working.set(false);
+                    problem.set(Some(error.to_string()));
+                }
+            }
+        });
+    };
+
+    rsx! {
+        button { r#type: "button", class: "bt-link bt-scale", disabled: working(), onclick: copy,
+            if working() { "Copying…" } else { "Copy" }
         }
         if let Some(message) = problem() {
             span { class: "bt-error", role: "alert", "{message}" }

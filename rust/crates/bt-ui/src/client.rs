@@ -359,6 +359,11 @@ impl Client {
         self.send(reqwest::Method::POST, &format!("/recipes/{id}/brew"), &serde_json::Value::Null).await
     }
 
+    /// Copy a recipe, with its ingredients and its brew logs.
+    pub async fn copy_recipe(&self, id: i32) -> Result<Recipe, ApiError> {
+        self.send(reqwest::Method::POST, &format!("/recipes/{id}/copy"), &serde_json::Value::Null).await
+    }
+
     /// Create a recipe, with the boil and fermentation every recipe is assumed to have.
     ///
     /// Not `create_recipe`, which stores a bare `recipe` row: a recipe made that way has no

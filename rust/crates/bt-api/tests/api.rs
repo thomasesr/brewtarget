@@ -93,9 +93,10 @@ async fn the_api_describes_itself() {
     assert!(paths.contains_key("/api/recipes/{id}"));
     // Brewing is a route of its own: it writes a brew log *and* the stock uses it caused.
     assert!(paths.contains_key("/api/recipes/{id}/brew"));
+    assert!(paths.contains_key("/api/recipes/{id}/copy"));
     // One group per table (list and read), plus the recipe, inventory, usage, transfer and
     // preference routes written by hand.
-    assert_eq!(paths.len(), 39 * 2 + 6 + 3 + 1 + 2 + 1, "one group per table, plus the hand-written routes");
+    assert_eq!(paths.len(), 39 * 2 + 7 + 3 + 1 + 2 + 1, "one group per table, plus the hand-written routes");
 
     // The schemas the routes mention are described, not left as bare objects.
     let schemas = document["components"]["schemas"].as_object().expect("the schemas");

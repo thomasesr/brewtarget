@@ -660,3 +660,64 @@ async fn brewing_reports_what_the_cupboard_could_not_cover() {
     assert_eq!(uses.len(), 1);
     assert!((uses[0].quantity_used.unwrap() - 0.01).abs() < 1e-12);
 }
+
+/// Copying a recipe duplicates what it owns and shares what it refers to.
+///
+/// The distinction is the whole of `Recipe`'s copy constructor: the additions belong to the
+/// recipe and are deep-copied; the style, equipment and the three schedules are referred to,
+/// because two recipes can share a mash profile and duplicating one per copy would fill the
+/// catalogue with near-identical entries.
+#[tokio::test]
+async fn copying_a_recipe_duplicates_what_it_owns_and_shares_what_it_refers_to() {
+    use bt_model::recipe::NewRecipe;
+    use bt_model::tables::{BrewLogRow, HopInRecipeRow};
+    use chrono::NaiveDate;
+
+    let store = fresh_store("copy-recipe").await;
+    let today = NaiveDate::from_ymd_opt(2026, 3, 14).expect("a date");
+
+    let hop_id = tables::hop::insert(&store, &a_hop()).await.expect("insert the hop");
+    let original = bt_store::recipes::create(&store, &NewRecipe::named("Best Bitter")).await.expect("create");
+    tables::hop_in_recipe::insert(
+        &store,
+        &HopInRecipeRow {
+            recipe_id: Some(original.id()),
+            hop_id: Some(hop_id),
+            quantity: Some(0.03),
+            unit: Some("kilograms".to_owned()),
+            ..Default::default()
+        },
+    )
+    .await
+    .expect("add a hop");
+    tables::brew_log::insert(
+        &store,
+        &BrewLogRow { recipe_id: Some(original.id()), name: Some("First go".to_owned()), ..Default::default() },
+    )
+    .await
+    .expect("a brew log");
+
+    let original = bt_store::recipes::load(&store, original.id()).await.expect("load").expect("there");
+    let copy = bt_store::recipes::copy(&store, original.id(), today).await.expect("copy");
+
+    assert_ne!(copy.id(), original.id());
+    assert_eq!(copy.row.name.as_deref(), Some("Best Bitter (1)"), "the next name in the series");
+    assert_eq!(copy.row.date, Some(today), "a copy is dated today, not when the original was written");
+    assert_eq!(copy.row.ancestor_id, None, "a copy is not a revision of what it was copied from");
+
+    // Shared, not duplicated.
+    assert_eq!(copy.row.boil_id, original.row.boil_id, "the boil is referred to");
+    assert_eq!(copy.row.fermentation_id, original.row.fermentation_id);
+    assert_eq!(tables::boil::list(&store).await.expect("the boils").len(), 1, "no second boil was made");
+
+    // Owned, so duplicated.
+    assert_eq!(copy.hops.len(), 1);
+    assert_ne!(copy.hops[0].addition.id, original.hops[0].addition.id, "a new row, not the same one");
+    assert_eq!(copy.hops[0].addition.hop_id, Some(hop_id), "pointing at the same hop in the catalogue");
+    assert_eq!(copy.brew_logs.len(), 1, "an OwnedSet copy is a deep copy, brew logs included");
+    assert_ne!(copy.brew_logs[0].id, original.brew_logs[0].id);
+
+    // And copying the copy counts up rather than nesting brackets.
+    let second = bt_store::recipes::copy(&store, copy.id(), today).await.expect("copy again");
+    assert_eq!(second.row.name.as_deref(), Some("Best Bitter (2)"));
+}

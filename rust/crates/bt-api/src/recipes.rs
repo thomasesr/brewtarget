@@ -31,6 +31,7 @@ pub fn routes() -> Router<AppState> {
         .route("/{id}/calculated", get(calculated))
         .route("/{id}/brewday", get(brewday))
         .route("/{id}/brew", post(brew))
+        .route("/{id}/copy", post(copy))
 }
 
 async fn load(state: &AppState, id: i32) -> ApiResult<Recipe> {
@@ -204,10 +205,29 @@ async fn brew(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<J
     Ok(Json(bt_store::recipes::brew(state.store(), id, &log, today).await?))
 }
 
+#[utoipa::path(
+    post, path = "/api/recipes/{id}/copy", tag = "recipes",
+    params(("id" = i32, Path, description = "The key of the recipe to copy")),
+    responses(
+        (status = 200, description = "The copy, in full", body = Recipe),
+        (status = 404, description = "No recipe with that key", body = ErrorBody),
+    ),
+)]
+/// Copy a recipe, with its ingredients and its brew logs.
+///
+/// The style, equipment and the three schedules are referred to by the copy rather than
+/// duplicated, as they are by `Recipe`'s copy constructor: two recipes can share a mash profile,
+/// and duplicating one on every copy would fill the catalogue with near-identical entries.
+async fn copy(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<Recipe>> {
+    load(&state, id).await?;
+    let today = chrono::Local::now().date_naive();
+    Ok(Json(bt_store::recipes::copy(state.store(), id, today).await?))
+}
+
 /// The recipe routes, for the API description.
 #[derive(utoipa::OpenApi)]
 #[openapi(
-    paths(full, calculated, brewday, create, remove, brew),
+    paths(full, calculated, brewday, create, remove, brew, copy),
     components(schemas(Brewday, BrewdayStep, NewRecipe, Brewed, bt_model::stock::Unaccounted))
 )]
 pub struct RecipeApi;

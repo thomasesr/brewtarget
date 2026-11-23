@@ -26,6 +26,7 @@ pub mod boil;
 pub mod folder;
 pub mod generated;
 pub mod hop_addition;
+pub mod naming;
 pub mod recipe;
 pub mod stock;
 
