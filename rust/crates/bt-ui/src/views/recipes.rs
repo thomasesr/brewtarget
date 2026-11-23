@@ -96,7 +96,12 @@ pub fn Recipes() -> Element {
                     (
                         row.id,
                         vec![
-                            text(row.name.as_deref()),
+                            // The lock is part of what a recipe is, so it is visible before it
+                            // is opened rather than only once the buttons turn out to be gone.
+                            match row.locked {
+                                Some(true) => format!("🔒 {}", text(row.name.as_deref())),
+                                _ => text(row.name.as_deref()),
+                            },
                             text(row.brewer.as_deref()),
                             row.style_id
                                 .and_then(|id| style_names.get(&id))

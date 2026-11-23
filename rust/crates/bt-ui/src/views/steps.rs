@@ -439,6 +439,11 @@ pub fn StepEditor(recipe: i32, kind: StepKind, editing: super::editor::Editing) 
         let client = client.clone();
         async move {
             let full = client.recipe(recipe).await?;
+            // Checked before anything is written: a locked recipe must not gain a schedule it
+            // did not have, which is what the next few lines would otherwise do to it.
+            if full.is_locked() {
+                return Ok(None);
+            }
             let next_number = kind.count_in(&full) as i32 + 1;
             let owner = match kind.owner_of(&full) {
                 Some(owner) => owner,
@@ -461,7 +466,7 @@ pub fn StepEditor(recipe: i32, kind: StepKind, editing: super::editor::Editing) 
                     owner
                 }
             };
-            Ok::<_, crate::ApiError>((owner, next_number))
+            Ok::<_, crate::ApiError>(Some((owner, next_number)))
         }
     });
 
@@ -469,7 +474,10 @@ pub fn StepEditor(recipe: i32, kind: StepKind, editing: super::editor::Editing) 
     match &*prepared.read_unchecked() {
         None => rsx! { super::table::Loading {} },
         Some(Err(error)) => rsx! { super::table::Failed { message: error.to_string() } },
-        Some(Ok((owner, next_number))) => {
+        Some(Ok(None)) => rsx! {
+            super::recipe::LockedNotice { id: recipe }
+        },
+        Some(Ok(Some((owner, next_number)))) => {
             let mut fixed = vec![(kind.owner_column().to_owned(), json!(owner))];
             // Only for a new step: an existing one keeps the number it has, which is how the
             // steps stay in the order the brewer put them in.

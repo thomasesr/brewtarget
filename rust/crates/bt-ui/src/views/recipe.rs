@@ -320,3 +320,19 @@ fn Copy(id: i32) -> Element {
         }
     }
 }
+
+/// What a screen shows instead of an editor when the recipe is locked.
+///
+/// The tabs do not offer the way in, but an address is an address: someone who kept a link, or
+/// who locked the recipe in another tab, can still arrive here.  Saying why, with the way back
+/// and the way to undo it, beats an editor that saves into a recipe meant to be left alone.
+#[component]
+pub fn LockedNotice(id: i32) -> Element {
+    rsx! {
+        Link { to: Route::Recipe { id }, class: "bt-link bt-back", "← Recipe" }
+        h2 { "This recipe is locked" }
+        p { class: "bt-note",
+            "A locked recipe has been brewed and is being kept as a record, so what it was brewed to cannot be changed. Unlock it on the recipe to edit it."
+        }
+    }
+}

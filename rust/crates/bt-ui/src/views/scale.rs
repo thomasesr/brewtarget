@@ -46,6 +46,8 @@ pub fn Scale(id: i32) -> Element {
     match &*recipe.read_unchecked() {
         None => rsx! { Loading {} },
         Some(Err(error)) => rsx! { Failed { message: error.to_string() } },
+        // Scaling rewrites every addition, which is the whole of what a lock forbids.
+        Some(Ok(recipe)) if recipe.is_locked() => rsx! { super::recipe::LockedNotice { id } },
         Some(Ok(recipe)) => rsx! { ScaleForm { id, recipe: recipe.clone() } },
     }
 }

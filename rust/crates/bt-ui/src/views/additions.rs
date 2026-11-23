@@ -249,6 +249,19 @@ pub fn AdditionEditor(recipe: i32, kind: super::Addable, editing: super::editor:
     let navigator = use_navigator();
     let back = crate::route::Route::Recipe { id: recipe };
 
+    // The recipe is fetched for one bit of it: whether it is locked.  The tabs do not offer the
+    // way here when it is, but the address still works.
+    let client = use_context::<Client>();
+    let locked = use_resource(move || {
+        let client = client.clone();
+        async move { client.recipe(recipe).await.map(|full| full.is_locked()).unwrap_or(false) }
+    });
+    if locked.read_unchecked().unwrap_or(false) {
+        return rsx! {
+            super::recipe::LockedNotice { id: recipe }
+        };
+    }
+
     rsx! {
         Link { to: back.clone(), class: "bt-link bt-back", "← Recipe" }
         h2 {
