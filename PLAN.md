@@ -543,15 +543,18 @@ Still deferred, unchanged: undo/redo (§9b), i18n (§9b), and the Options tabs t
 configure the server rather than the application -- database engine and logging -- which
 are environment variables in this design and not a screen.
 
-Items 1 to 4 are done. Brewing writes a brew log and the stock uses it caused, reporting
+Items 1 to 6 are done. Brewing writes a brew log and the stock uses it caused, reporting
 what it could not take. Every catalogue and the recipe list sorts by any column and
 narrows to a typed search. A locked recipe refuses the edits `MainWindow::lockRecipe`
 disables, and the lock is a button on the recipe so it can be undone. Copying a recipe
 duplicates its additions and brew logs, refers to the same style, equipment and
-schedules, and counts the name up as `NamedEntity::modifyClashingName` does. Items 5 to 8
+schedules, and counts the name up as `NamedEntity::modifyClashingName` does. Each steps
+tab has the profile picker `mashComboBox` and its siblings give, and can name a recipe's
+own schedule to turn it into a profile. Recipes are filed in folders, made by path as
+`ensurePath` does, with a column and a filter where the Qt tree would be. Items 7 and 8
 are still open.
 
-**Done when:** 5 to 8 are either done or restated here as deliberate omissions with a
+**Done when:** 7 and 8 are either done or restated here as deliberate omissions with a
 reason.
 
 ### Phase 9 — Packaging

@@ -21,6 +21,7 @@
 #![forbid(unsafe_code)]
 
 pub mod error;
+pub mod folders;
 pub mod generated;
 pub mod inventory;
 pub mod openapi;

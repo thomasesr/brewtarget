@@ -62,9 +62,28 @@ pub fn Recipes() -> Element {
     });
     let style_names = styles.read_unchecked().clone().and_then(Result::ok).unwrap_or_default();
 
+    // Where recipes are filed.  The Qt application shows a tree; a column and a filter say the
+    // same thing in a list, and a recipe can be in only one folder either way.
+    let folders = use_resource({
+        let client = use_context::<Client>();
+        move || {
+            let client = client.clone();
+            async move { client.folders("recipe").await.unwrap_or_default() }
+        }
+    });
+    let folder_paths: BTreeMap<i32, String> =
+        folders.read_unchecked().clone().unwrap_or_default().into_iter().map(|f| (f.id, f.path)).collect();
+    let mut folder_filter = use_signal(String::new);
+
     let query = use_signal(String::new);
     let sort = use_signal(|| Option::<Sort>::None);
-    let columns = vec![Column::text("Name"), Column::text("Brewer"), Column::text("Style"), Column::number("Batch")];
+    let columns = vec![
+        Column::text("Name"),
+        Column::text("Brewer"),
+        Column::text("Style"),
+        Column::text("Folder"),
+        Column::number("Batch"),
+    ];
 
     match &*recipes.read_unchecked() {
         None => rsx! { Loading {} },
@@ -84,6 +103,11 @@ pub fn Recipes() -> Element {
                                 .map(String::as_str)
                                 .unwrap_or(NOTHING)
                                 .to_owned(),
+                            row.contained_in_folder_id
+                                .and_then(|id| folder_paths.get(&id))
+                                .map(String::as_str)
+                                .unwrap_or(NOTHING)
+                                .to_owned(),
                             batch_size(row.batch_size),
                         ],
                     )
@@ -100,11 +124,33 @@ pub fn Recipes() -> Element {
                 };
             }
 
-            let shown = sorted(matching(rows, &query()), &columns, sort());
+            let chosen = folder_filter();
+            let in_folder: Vec<(i32, Cells)> = if chosen.is_empty() {
+                rows
+            } else {
+                // A folder's recipes are the ones filed in it or anywhere under it, which is
+                // what clicking a branch of the Qt tree shows.
+                rows.into_iter()
+                    .filter(|(_, cells)| cells[3] == chosen || cells[3].starts_with(&format!("{chosen}/")))
+                    .collect()
+            };
+            let shown = sorted(matching(in_folder, &query()), &columns, sort());
 
             rsx! {
                 div { class: "bt-toolbar",
                     NewRecipeLink {}
+                    if !folder_paths.is_empty() {
+                        select {
+                            class: "bt-folder-filter",
+                            aria_label: "Folder",
+                            value: "{folder_filter()}",
+                            onchange: move |event| folder_filter.set(event.value()),
+                            option { value: "", "Every folder" }
+                            for path in folder_paths.values() {
+                                option { key: "{path}", value: "{path}", "{path}" }
+                            }
+                        }
+                    }
                     Search { query, label: "Search recipes".to_owned() }
                 }
                 if shown.is_empty() {
@@ -125,7 +171,8 @@ pub fn Recipes() -> Element {
                                 }
                                 td { class: "bt-cell", "{cells[1]}" }
                                 td { class: "bt-cell", "{cells[2]}" }
-                                td { class: "bt-number", "{cells[3]}" }
+                                td { class: "bt-cell", "{cells[3]}" }
+                                td { class: "bt-number", "{cells[4]}" }
                             }
                         }
                     }

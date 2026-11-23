@@ -780,3 +780,12 @@ body {
 }
 
 .bt-quiet { color: var(--bt-quiet); }
+
+.bt-folder-filter {
+   border: 1px solid var(--bt-rule);
+   border-radius: 3px;
+   padding: 0.3rem 0.45rem;
+   background: var(--bt-paper);
+   color: inherit;
+   font: inherit;
+}

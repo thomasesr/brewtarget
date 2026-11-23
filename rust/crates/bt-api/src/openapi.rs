@@ -27,6 +27,7 @@ use utoipa::openapi::OpenApi as Document;
     ),
     tags(
         (name = "recipes", description = "Recipes, and what they work out to"),
+        (name = "folders", description = "Where recipes and ingredients are filed"),
         (name = "inventory", description = "What is on hand"),
         (name = "transfer", description = "Whole libraries in and out"),
     ),
@@ -38,6 +39,7 @@ pub fn document() -> Document {
     let mut document = About::openapi();
     document.merge(crate::generated::routes::TableApi::openapi());
     document.merge(crate::recipes::RecipeApi::openapi());
+    document.merge(crate::folders::FolderApi::openapi());
     document.merge(crate::inventory::InventoryApi::openapi());
     document.merge(crate::transfer::TransferApi::openapi());
     document.merge(crate::preferences::PreferencesApi::openapi());

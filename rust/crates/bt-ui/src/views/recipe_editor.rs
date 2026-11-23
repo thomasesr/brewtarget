@@ -314,6 +314,24 @@ fn Editing(recipe: Recipe) -> Element {
     //
     let locked = recipe.is_locked();
 
+    // Where it is filed.  Typed as a path rather than chosen from a list, because filing
+    // something somewhere new is the same act as filing it somewhere that exists -- which is
+    // what `ensurePath` does in the C++.  The existing paths are offered as suggestions.
+    let folders = use_resource({
+        let client = client.clone();
+        move || {
+            let client = client.clone();
+            async move { client.folders("recipe").await.unwrap_or_default() }
+        }
+    });
+    let known = folders.read_unchecked().clone().unwrap_or_default();
+    let mut folder = use_signal(|| {
+        row.contained_in_folder_id
+            .and_then(|id| known.iter().find(|folder| folder.id == id))
+            .map(|folder| folder.path.clone())
+            .unwrap_or_default()
+    });
+
     let save = {
         let client = client.clone();
         let row = row.clone();
@@ -325,6 +343,7 @@ fn Editing(recipe: Recipe) -> Element {
                 problem.set(Some("a recipe needs a name".to_owned()));
                 return;
             }
+            let wanted_folder = folder().trim().to_owned();
             let changed = RecipeRow {
                 name: Some(name().trim().to_owned()),
                 brewer: (!brewer().trim().is_empty()).then(|| brewer().trim().to_owned()),
@@ -345,6 +364,20 @@ fn Editing(recipe: Recipe) -> Element {
             problem.set(None);
             saving.set(true);
             spawn(async move {
+                // The folder has to exist before the recipe can point at it, and making one is
+                // the same call as finding one, so this is always safe to ask for.
+                let mut changed = changed;
+                match wanted_folder.as_str() {
+                    "" => changed.contained_in_folder_id = None,
+                    path => match client.ensure_folder("recipe", path).await {
+                        Ok(folder) => changed.contained_in_folder_id = Some(folder.id),
+                        Err(error) => {
+                            saving.set(false);
+                            problem.set(Some(error.to_string()));
+                            return;
+                        }
+                    },
+                }
                 if let Err(error) = client.update_recipe(id, &changed).await {
                     saving.set(false);
                     problem.set(Some(error.to_string()));
@@ -412,6 +445,22 @@ fn Editing(recipe: Recipe) -> Element {
                     options: kits.clone(),
                     disabled: locked,
                     on_change: move |key| equipment_id.set(key),
+                }
+                div { class: "bt-field",
+                    label { r#for: "recipe-folder", "Folder" }
+                    input {
+                        id: "recipe-folder",
+                        r#type: "text",
+                        list: "recipe-folders",
+                        placeholder: "Ales/Bitters",
+                        value: "{folder()}",
+                        oninput: move |event| folder.set(event.value()),
+                    }
+                    datalist { id: "recipe-folders",
+                        for known in known.iter() {
+                            option { key: "{known.id}", value: "{known.path}" }
+                        }
+                    }
                 }
                 Input {
                     label: "Batch size (L)",

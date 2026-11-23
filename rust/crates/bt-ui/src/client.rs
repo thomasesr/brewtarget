@@ -165,6 +165,17 @@ impl Client {
     }
 }
 
+/// One folder, as the server describes it.
+///
+/// Mirrors `bt_api::folders::Folder`.  Defined here rather than shared because `bt-api` pulls in
+/// `bt-store`, which does not build for a browser.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Folder {
+    pub id: i32,
+    pub name: String,
+    pub path: String,
+}
+
 /// Give a table the four calls every table answers.
 ///
 /// The server generates these routes from the schema; this generates the calls to them from the
@@ -357,6 +368,16 @@ impl Client {
     /// recipe needs, is for the brewer to settle.
     pub async fn brew(&self, id: i32) -> Result<Brewed, ApiError> {
         self.send(reqwest::Method::POST, &format!("/recipes/{id}/brew"), &serde_json::Value::Null).await
+    }
+
+    /// Every folder that things of one kind are filed in, each with its full path.
+    pub async fn folders(&self, entity: &str) -> Result<Vec<Folder>, ApiError> {
+        self.get(&format!("/folders/{entity}")).await
+    }
+
+    /// Make a folder path, or find it if it is already there.
+    pub async fn ensure_folder(&self, entity: &str, path: &str) -> Result<Folder, ApiError> {
+        self.send(reqwest::Method::POST, &format!("/folders/{entity}"), &serde_json::json!({ "path": path })).await
     }
 
     /// Copy a recipe, with its ingredients and its brew logs.

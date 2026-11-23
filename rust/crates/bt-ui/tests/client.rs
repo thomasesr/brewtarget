@@ -1019,3 +1019,44 @@ async fn a_recipe_can_be_pointed_at_another_boil_and_its_own_named() {
         "naming it did not disturb what it says"
     );
 }
+
+/// Filing a recipe in a folder, including one that does not exist yet.
+///
+/// `ensurePath` creates every folder along the way, so filing something under "Ales/Bitters"
+/// does not require making "Ales" first -- which is what lets the interface offer a path as a
+/// typed field rather than a tree to be built a level at a time.
+#[tokio::test]
+async fn a_folder_path_is_made_on_the_way_to_filing_something_in_it() {
+    use bt_model::recipe::NewRecipe;
+
+    let client = serving("folders").await;
+
+    assert!(client.folders("recipe").await.expect("the folders").is_empty(), "a fresh database files nothing");
+
+    let deep = client.ensure_folder("recipe", "Ales/Bitters").await.expect("make the path");
+    assert_eq!(deep.path, "Ales/Bitters");
+    assert_eq!(deep.name, "Bitters");
+
+    // Both levels exist now, not just the one asked for.
+    let folders = client.folders("recipe").await.expect("the folders");
+    let paths: Vec<&str> = folders.iter().map(|folder| folder.path.as_str()).collect();
+    assert!(paths.contains(&"Ales"), "the parent was made too: {paths:?}");
+    assert!(paths.contains(&"Ales/Bitters"));
+
+    // Asking again finds it rather than making a second one.
+    let again = client.ensure_folder("recipe", "Ales/Bitters").await.expect("find the path");
+    assert_eq!(again.id, deep.id);
+    assert_eq!(client.folders("recipe").await.expect("the folders").len(), folders.len());
+
+    // And a recipe can be put in it.
+    let recipe = client.new_recipe(&NewRecipe::named("Filed")).await.expect("create");
+    let mut row = recipe.row.clone();
+    row.contained_in_folder_id = Some(deep.id);
+    client.update_recipe(recipe.id(), &row).await.expect("file it");
+    let stored = client.recipe_row(recipe.id()).await.expect("read it back");
+    assert_eq!(stored.contained_in_folder_id, Some(deep.id));
+
+    // A path with nothing in it is a mistake worth naming rather than a folder called "".
+    let refused = client.ensure_folder("recipe", "  ").await.expect_err("an empty path is refused");
+    assert!(matches!(refused, bt_ui::ApiError::Refused { status: 400, .. }), "{refused:?}");
+}

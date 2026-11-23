@@ -41,6 +41,7 @@ pub fn data_routes() -> Router<AppState> {
     Router::new()
         .merge(crate::generated::routes::table_routes())
         .nest("/recipes", crate::recipes::routes())
+        .nest("/folders", crate::folders::routes())
         .nest("/inventory", crate::inventory::routes())
         .nest("/usage", crate::inventory::usage_routes())
         .nest("/preferences", crate::preferences::routes())
