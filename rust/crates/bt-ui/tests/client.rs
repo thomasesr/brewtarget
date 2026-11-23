@@ -966,3 +966,56 @@ async fn an_ingredient_can_be_taken_out_and_a_mash_step_put_in() {
     assert_eq!(full.mash_steps()[0].name.as_deref(), Some("Saccharification"));
     assert_eq!(full.mash_steps()[0].step_temp_c, Some(66.0));
 }
+
+/// Pointing a recipe at a different schedule, and turning its own into a profile.
+///
+/// The difference between a profile and a recipe's own schedule is only that the profile has a
+/// name, so naming one is what publishes it -- and the aggregate has to follow the recipe's
+/// pointer, or the steps tab would go on showing the schedule it no longer uses.
+#[tokio::test]
+async fn a_recipe_can_be_pointed_at_another_boil_and_its_own_named() {
+    use bt_model::recipe::NewRecipe;
+    use serde_json::{Map, Value, json};
+
+    let client = serving("profiles").await;
+
+    let recipe = client.new_recipe(&NewRecipe::named("Switcher")).await.expect("create");
+    let own = recipe.boil.as_ref().expect("a new recipe has a boil").0.clone();
+    assert_eq!(own.name.as_deref(), Some("Automatically-created Boil for Switcher"));
+
+    // A profile someone built to reuse.
+    let mut profile = Map::new();
+    profile.insert("name".to_owned(), json!("Ninety minutes"));
+    profile.insert("pre_boil_size_l".to_owned(), json!(30.0));
+    let stored = client.post_row("boil", &profile).await.expect("the profile");
+    let profile_id = stored.get("id").and_then(Value::as_i64).expect("a key") as i32;
+
+    let mut row = recipe.row.clone();
+    row.boil_id = Some(profile_id);
+    client.update_recipe(recipe.id(), &row).await.expect("point it at the profile");
+
+    let full = client.recipe(recipe.id()).await.expect("the recipe");
+    let (boil, _) = full.boil.as_ref().expect("still has a boil");
+    assert_eq!(boil.id, profile_id, "the aggregate follows the recipe's pointer");
+    assert_eq!(boil.name.as_deref(), Some("Ninety minutes"));
+    assert_eq!(boil.pre_boil_size_l, Some(30.0));
+
+    // The schedule it used to have is untouched and still there to go back to.
+    let mut back = full.row.clone();
+    back.boil_id = Some(own.id);
+    client.update_recipe(recipe.id(), &back).await.expect("point it back");
+    let full = client.recipe(recipe.id()).await.expect("the recipe again");
+    assert_eq!(full.boil.as_ref().expect("a boil").0.id, own.id);
+
+    // Naming a schedule is what makes it a profile; nothing else about it changes.
+    let mut own_row = client.row("boil", own.id).await.expect("read it back");
+    own_row.insert("name".to_owned(), json!("Switcher's own"));
+    client.put_row("boil", own.id, &own_row).await.expect("name it");
+    let renamed = client.row("boil", own.id).await.expect("read it again");
+    assert_eq!(renamed.get("name").and_then(Value::as_str), Some("Switcher's own"));
+    assert_eq!(
+        renamed.get("pre_boil_size_l").and_then(Value::as_f64),
+        own_row.get("pre_boil_size_l").and_then(Value::as_f64),
+        "naming it did not disturb what it says"
+    );
+}

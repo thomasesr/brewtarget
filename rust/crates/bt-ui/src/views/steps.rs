@@ -183,7 +183,12 @@ pub fn MashSteps(recipe: Recipe) -> Element {
             )
         })
         .collect();
+    let (current, current_name) = match recipe.mash.as_ref() {
+        Some((owner, _)) => (Some(owner.id), owner.name.clone()),
+        None => (None, None),
+    };
     rsx! {
+        ProfileChoice { recipe: recipe.id(), kind: StepKind::Mash, current, current_name }
         StepTable { recipe: recipe.id(), kind: StepKind::Mash, columns, rows }
     }
 }
@@ -221,7 +226,12 @@ pub fn BoilSteps(recipe: Recipe) -> Element {
             )
         })
         .collect();
+    let (current, current_name) = match recipe.boil.as_ref() {
+        Some((owner, _)) => (Some(owner.id), owner.name.clone()),
+        None => (None, None),
+    };
     rsx! {
+        ProfileChoice { recipe: recipe.id(), kind: StepKind::Boil, current, current_name }
         StepTable { recipe: recipe.id(), kind: StepKind::Boil, columns, rows }
     }
 }
@@ -263,7 +273,12 @@ pub fn FermentationSteps(recipe: Recipe) -> Element {
             )
         })
         .collect();
+    let (current, current_name) = match recipe.fermentation.as_ref() {
+        Some((owner, _)) => (Some(owner.id), owner.name.clone()),
+        None => (None, None),
+    };
     rsx! {
+        ProfileChoice { recipe: recipe.id(), kind: StepKind::Fermentation, current, current_name }
         StepTable { recipe: recipe.id(), kind: StepKind::Fermentation, columns, rows }
     }
 }
@@ -435,6 +450,157 @@ pub fn StepEditor(recipe: i32, kind: StepKind, editing: super::editor::Editing) 
                         navigator.push(back.clone());
                     },
                 }
+            }
+        }
+    }
+}
+
+/// Which schedule this recipe uses, and a way to point it at another.
+///
+/// Ported from `mashComboBox` and its two siblings, and `MainWindow::updateRecipeFromSelected`:
+/// a recipe refers to a mash, boil or fermentation, and the same one can be referred to by any
+/// number of recipes.  That is the difference between a *profile*, which is named and meant to
+/// be reused, and a schedule made for one recipe, which is not named and belongs to it alone.
+#[component]
+fn ProfileChoice(recipe: i32, kind: StepKind, current: Option<i32>, current_name: Option<String>) -> Element {
+    let client = use_context::<Client>();
+    // "A locked recipe's mash, boil and fermentation are, in effect, locked too (see
+    // RecipeUtils::lockReason), as is the choice of which mash etc the recipe uses."
+    let locked = use_context::<super::recipe::Locked>().0;
+    let mut refresh = use_context::<super::recipe::Refresh>();
+    let mut problem = use_signal(|| Option::<String>::None);
+    let mut working = use_signal(|| false);
+    let mut naming = use_signal(String::new);
+
+    let profiles = use_resource({
+        let client = client.clone();
+        move || {
+            let client = client.clone();
+            async move {
+                client
+                    .rows(kind.owner_table())
+                    .await
+                    .map(|rows| {
+                        rows.into_iter()
+                            .filter(|row| !row.get("deleted").and_then(Value::as_bool).unwrap_or(false))
+                            .filter_map(|row| {
+                                let id = row.get("id").and_then(Value::as_i64)? as i32;
+                                let name =
+                                    row.get("name").and_then(Value::as_str).unwrap_or_default().trim().to_owned();
+                                // Only the named ones: an unnamed schedule belongs to whichever
+                                // recipe made it, and offering it here would be offering to
+                                // share something that was never meant to be shared.
+                                (!name.is_empty()).then_some((id, name))
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                    .unwrap_or_default()
+            }
+        }
+    });
+    let available = profiles.read_unchecked().clone().unwrap_or_default();
+
+    // Pointing the recipe at a different schedule.
+    let mut choose = {
+        let client = client.clone();
+        move |chosen: Option<i32>| {
+            let client = client.clone();
+            working.set(true);
+            spawn(async move {
+                let outcome = async {
+                    let mut row = client.recipe(recipe).await?.row;
+                    match kind {
+                        StepKind::Mash => row.mash_id = chosen,
+                        StepKind::Boil => row.boil_id = chosen,
+                        StepKind::Fermentation => row.fermentation_id = chosen,
+                    }
+                    client.update_recipe(recipe, &row).await
+                }
+                .await;
+                working.set(false);
+                match outcome {
+                    Ok(_) => refresh.again(),
+                    Err(error) => problem.set(Some(error.to_string())),
+                }
+            });
+        }
+    };
+
+    // Naming this recipe's own schedule, which is what turns it into a profile others can use.
+    let save_as_profile = {
+        let client = client.clone();
+        move |_| {
+            let Some(id) = current else { return };
+            let name = naming().trim().to_owned();
+            if name.is_empty() {
+                problem.set(Some("give the profile a name".to_owned()));
+                return;
+            }
+            let client = client.clone();
+            working.set(true);
+            spawn(async move {
+                let outcome = async {
+                    let mut row = client.row(kind.owner_table(), id).await?;
+                    row.insert("name".to_owned(), json!(name));
+                    client.put_row(kind.owner_table(), id, &row).await
+                }
+                .await;
+                working.set(false);
+                match outcome {
+                    Ok(_) => {
+                        naming.set(String::new());
+                        refresh.again();
+                    }
+                    Err(error) => problem.set(Some(error.to_string())),
+                }
+            });
+        }
+    };
+
+    let named = current_name.as_deref().map(str::trim).filter(|name| !name.is_empty());
+    let id = format!("recipe-{}-profile", kind.slug());
+
+    rsx! {
+        div { class: "bt-profile",
+            label { r#for: "{id}", "{kind.singular()} profile" }
+            if locked {
+                span { class: "bt-quiet", "{named.unwrap_or(\"this recipe's own\")}" }
+            } else {
+                select {
+                    id: "{id}",
+                    disabled: working(),
+                    value: current.map(|key| key.to_string()).unwrap_or_default(),
+                    onchange: move |event| choose(event.value().parse().ok()),
+                    option { value: "", "None" }
+                    // The recipe's own schedule is listed so that switching away from it and
+                    // back is possible without losing which one it was.
+                    if let Some(current) = current
+                        && named.is_none()
+                    {
+                        option { value: "{current}", "This recipe's own" }
+                    }
+                    for (key , name) in available.iter() {
+                        option { key: "{key}", value: "{key}", "{name}" }
+                    }
+                }
+                if current.is_some() && named.is_none() {
+                    // An unnamed schedule becomes a profile by being named, which is the only
+                    // difference between the two.
+                    span { class: "bt-profile-save",
+                        input {
+                            r#type: "text",
+                            placeholder: "Save as profile…",
+                            value: "{naming()}",
+                            oninput: move |event| naming.set(event.value()),
+                        }
+                        button { r#type: "button", class: "bt-secondary", disabled: working(), onclick: save_as_profile,
+                            "Save as profile"
+                        }
+                    }
+                }
+            }
+            if let Some(message) = problem() {
+                span { class: "bt-error", role: "alert", "{message}" }
             }
         }
     }

@@ -744,3 +744,39 @@ body {
    color: var(--bt-quiet);
    white-space: nowrap;
 }
+
+/* Which schedule a recipe uses, above the steps it is made of. */
+.bt-profile {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 0.5rem;
+   margin-bottom: 0.6rem;
+}
+
+.bt-profile label {
+   font-size: 0.75rem;
+   color: var(--bt-quiet);
+   text-transform: uppercase;
+   letter-spacing: 0.05em;
+}
+
+.bt-profile select,
+.bt-profile input {
+   border: 1px solid var(--bt-rule);
+   border-radius: 3px;
+   padding: 0.3rem 0.45rem;
+   background: var(--bt-paper);
+   color: inherit;
+   font: inherit;
+}
+
+/* Pushed away from the picker: naming a schedule is a different act from choosing one. */
+.bt-profile-save {
+   display: flex;
+   align-items: center;
+   gap: 0.4rem;
+   margin-left: auto;
+}
+
+.bt-quiet { color: var(--bt-quiet); }
