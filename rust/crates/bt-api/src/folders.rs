@@ -56,8 +56,14 @@ async fn tree(State(state): State<AppState>, Path(entity): Path<String>) -> ApiR
     let tree = bt_store::folders::load_tree(state.store(), &entity)
         .await
         .map_err(|error| ApiError::BadRequest(error.to_string()))?;
+    //
+    // Deleted folders are left out of the listing but not out of the tree: `load_tree` reads
+    // every row because a folder still in use may sit under one that was deleted, and dropping
+    // the parent would leave the child with no path at all.
+    //
     let mut folders: Vec<Folder> = tree
         .iter()
+        .filter(|node| !node.deleted)
         .map(|node| Folder { id: node.id, name: node.name.clone(), path: tree.full_path(node.id).unwrap_or_default() })
         .collect();
     // By path, so the list reads as a tree without the interface having to rebuild one.

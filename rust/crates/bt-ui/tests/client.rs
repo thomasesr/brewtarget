@@ -1059,4 +1059,12 @@ async fn a_folder_path_is_made_on_the_way_to_filing_something_in_it() {
     // A path with nothing in it is a mistake worth naming rather than a folder called "".
     let refused = client.ensure_folder("recipe", "  ").await.expect_err("an empty path is refused");
     assert!(matches!(refused, bt_ui::ApiError::Refused { status: 400, .. }), "{refused:?}");
+
+    // A deleted folder stops being offered.  It stays in the tree, because a folder still in
+    // use can sit under a deleted one and would otherwise lose its path, but it is not listed.
+    client.delete_row("folder_for_recipe", deep.id).await.expect("delete the folder");
+    let paths: Vec<String> =
+        client.folders("recipe").await.expect("the folders").into_iter().map(|folder| folder.path).collect();
+    assert!(!paths.contains(&"Ales/Bitters".to_owned()), "a deleted folder is not offered: {paths:?}");
+    assert!(paths.contains(&"Ales".to_owned()), "its parent is untouched");
 }
