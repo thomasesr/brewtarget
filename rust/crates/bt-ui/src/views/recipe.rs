@@ -102,6 +102,13 @@ impl Refresh {
     }
 }
 
+/// Whether the recipe on screen is locked, for the tabs that must not offer to change it.
+///
+/// `MainWindow::lockRecipe` disables the ingredient tables and their add, edit and remove
+/// buttons; the tabs read this rather than being handed it through four layers of props.
+#[derive(Clone, Copy)]
+pub struct Locked(pub bool);
+
 #[component]
 pub fn RecipeView(id: i32) -> Element {
     let client = use_context::<Client>();
@@ -126,6 +133,7 @@ pub fn RecipeView(id: i32) -> Element {
 fn Loaded(recipe: Recipe) -> Element {
     let mut view = use_signal(|| View::Recipe);
     let open_view = view();
+    use_context_provider(|| Locked(recipe.is_locked()));
     let mut tab = use_signal(|| Tab::Fermentables);
     let open = tab();
 
@@ -138,7 +146,10 @@ fn Loaded(recipe: Recipe) -> Element {
             Link { to: Route::Recipes {}, class: "bt-link bt-back", "← Recipes" }
             h2 { "{text(recipe.row.name.as_deref())}" }
             Link { to: Route::EditRecipe { id: recipe.id() }, class: "bt-link bt-scale", "Edit recipe" }
-            Link { to: Route::Scale { id: recipe.id() }, class: "bt-link bt-scale", "Scale recipe" }
+            if !recipe.is_locked() {
+                Link { to: Route::Scale { id: recipe.id() }, class: "bt-link bt-scale", "Scale recipe" }
+            }
+            Lock { row: recipe.row.clone() }
             // The fields the Recipe tab of `ui/mainWindow.ui` shows, in its order.  "Target"
             // and "Calculated" sit under a "Batch Size" heading there, which is why two
             // volumes can share such short names without being ambiguous.
@@ -232,4 +243,49 @@ fn litres(value: Option<f64>) -> String {
 /// A length of time in minutes.
 fn minutes(value: f64) -> String {
     format!("{value:.0} min")
+}
+
+/// The lock on a recipe.
+///
+/// Ported from `checkBox_locked` and `MainWindow::lockRecipe`.  A locked recipe is one that has
+/// been brewed and is being kept as a record, so changing it would rewrite history.  The lock
+/// itself stays available: it is how you get back to editing, and a lock you cannot undo is a
+/// trap rather than a safeguard.
+#[component]
+fn Lock(row: bt_model::tables::RecipeRow) -> Element {
+    let client = use_context::<Client>();
+    let mut refresh = use_context::<Refresh>();
+    let mut working = use_signal(|| false);
+    let mut problem = use_signal(|| Option::<String>::None);
+    let locked = row.locked.unwrap_or(false);
+
+    let toggle = move |_| {
+        let client = client.clone();
+        let changed = bt_model::tables::RecipeRow { locked: Some(!locked), ..row.clone() };
+        working.set(true);
+        spawn(async move {
+            match client.update_recipe(changed.id, &changed).await {
+                Ok(_) => {
+                    working.set(false);
+                    refresh.again();
+                }
+                Err(error) => {
+                    working.set(false);
+                    problem.set(Some(error.to_string()));
+                }
+            }
+        });
+    };
+
+    rsx! {
+        button { r#type: "button", class: "bt-link bt-scale", disabled: working(), onclick: toggle,
+            if locked { "Unlock" } else { "Lock" }
+        }
+        if locked {
+            span { class: "bt-locked", title: "This recipe is locked", "🔒 Locked" }
+        }
+        if let Some(message) = problem() {
+            span { class: "bt-error", role: "alert", "{message}" }
+        }
+    }
 }

@@ -274,9 +274,13 @@ pub fn FermentationSteps(recipe: Recipe) -> Element {
 /// recipe, and the brewer is here to change them.
 #[component]
 fn StepTable(recipe: i32, kind: StepKind, columns: Vec<Column>, rows: Vec<(i32, Cells)>) -> Element {
+    // "A locked recipe's mash, boil and fermentation are, in effect, locked too."
+    let locked = use_context::<super::recipe::Locked>().0;
     rsx! {
-        div { class: "bt-toolbar",
-            Link { to: Route::NewStep { recipe, kind }, class: "bt-primary bt-add", "Add {kind.singular()}" }
+        if !locked {
+            div { class: "bt-toolbar",
+                Link { to: Route::NewStep { recipe, kind }, class: "bt-primary bt-add", "Add {kind.singular()}" }
+            }
         }
         if rows.is_empty() {
             p { class: "bt-empty", "No steps yet." }
@@ -287,7 +291,9 @@ fn StepTable(recipe: i32, kind: StepKind, columns: Vec<Column>, rows: Vec<(i32, 
                         for column in columns.iter() {
                             th { class: column.class(), "{column.header}" }
                         }
-                        th { class: "bt-cell", span { class: "bt-hidden", "Edit" } }
+                        if !locked {
+                            th { class: "bt-cell", span { class: "bt-hidden", "Edit" } }
+                        }
                     }
                 }
                 tbody {
@@ -296,9 +302,11 @@ fn StepTable(recipe: i32, kind: StepKind, columns: Vec<Column>, rows: Vec<(i32, 
                             for (column, cell) in columns.iter().zip(cells) {
                                 td { class: column.class(), "{cell}" }
                             }
-                            td { class: "bt-cell bt-row-actions",
-                                Link { to: Route::EditStep { recipe, kind, id: *id }, class: "bt-link", "Edit" }
-                                RemoveStep { kind, id: *id }
+                            if !locked {
+                                td { class: "bt-cell bt-row-actions",
+                                    Link { to: Route::EditStep { recipe, kind, id: *id }, class: "bt-link", "Edit" }
+                                    RemoveStep { kind, id: *id }
+                                }
                             }
                         }
                     }

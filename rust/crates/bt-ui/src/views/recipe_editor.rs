@@ -35,7 +35,13 @@ fn typed(value: Option<f64>) -> String {
 
 /// One labelled input, held as text so a half-typed number is a state the form can be in.
 #[component]
-fn Input(label: &'static str, field: String, on_change: EventHandler<String>, r#type: &'static str) -> Element {
+fn Input(
+    label: &'static str,
+    field: String,
+    on_change: EventHandler<String>,
+    r#type: &'static str,
+    #[props(default)] disabled: bool,
+) -> Element {
     let id = format!("recipe-{}", label.replace(' ', "-").to_lowercase());
     rsx! {
         div { class: "bt-field",
@@ -45,6 +51,7 @@ fn Input(label: &'static str, field: String, on_change: EventHandler<String>, r#
                 r#type,
                 step: "any",
                 value: "{field}",
+                disabled,
                 oninput: move |event| on_change.call(event.value()),
             }
         }
@@ -58,6 +65,7 @@ fn Choice(
     chosen: Option<i32>,
     options: Vec<(i32, String)>,
     on_change: EventHandler<Option<i32>>,
+    #[props(default)] disabled: bool,
 ) -> Element {
     let id = format!("recipe-{}", label.replace(' ', "-").to_lowercase());
     let current = chosen.map(|key| key.to_string()).unwrap_or_default();
@@ -67,6 +75,7 @@ fn Choice(
             select {
                 id: "{id}",
                 value: "{current}",
+                disabled,
                 onchange: move |event| on_change.call(event.value().parse().ok()),
                 option { value: "", "–" }
                 for (key, name) in options.iter() {
@@ -297,6 +306,13 @@ fn Editing(recipe: Recipe) -> Element {
     let mut saving = use_signal(|| false);
     // Deleting a recipe takes its brew logs with it, so it asks first.
     let mut confirming = use_signal(|| false);
+    //
+    // `MainWindow::lockRecipe` disables the style, the equipment, the batch size and the
+    // efficiency, and stops the recipe being deleted.  It deliberately leaves the name alone --
+    // "if you are defining an inheritance tree, you may want to remove strings from the
+    // ancestral names" -- and so does this.
+    //
+    let locked = recipe.is_locked();
 
     let save = {
         let client = client.clone();
@@ -387,18 +403,21 @@ fn Editing(recipe: Recipe) -> Element {
                     label: "Style",
                     chosen: style_id(),
                     options: styles.clone(),
+                    disabled: locked,
                     on_change: move |key| style_id.set(key),
                 }
                 Choice {
                     label: "Equipment",
                     chosen: equipment_id(),
                     options: kits.clone(),
+                    disabled: locked,
                     on_change: move |key| equipment_id.set(key),
                 }
                 Input {
                     label: "Batch size (L)",
                     field: batch_size(),
                     r#type: "number",
+                    disabled: locked,
                     on_change: move |v| batch_size.set(v),
                 }
                 if boil.is_some() {
@@ -413,6 +432,7 @@ fn Editing(recipe: Recipe) -> Element {
                     label: "Efficiency (%)",
                     field: efficiency(),
                     r#type: "number",
+                    disabled: locked,
                     on_change: move |v| efficiency.set(v),
                 }
             }
@@ -444,7 +464,9 @@ fn Editing(recipe: Recipe) -> Element {
                     },
                     "Cancel"
                 }
-                if confirming() {
+                if locked {
+                    // "locked recipes cannot be deleted"
+                } else if confirming() {
                     span { class: "bt-confirm",
                         "Delete this recipe, its ingredients and its brew logs?"
                         button {

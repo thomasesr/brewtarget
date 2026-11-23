@@ -62,6 +62,142 @@ impl Column {
 /// A row, already turned into the text that will be shown.
 pub type Cells = Vec<String>;
 
+/// Which column a table is ordered by, and which way round.
+///
+/// `QSortFilterProxyModel` in the Qt application, which every table there is wrapped in.  A
+/// catalogue of four hundred hops is not usable as a fixed list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Sort {
+    pub column: usize,
+    pub descending: bool,
+}
+
+impl Sort {
+    /// Clicking a heading sorts by it, and clicking the same heading again turns it round.
+    fn toggled(self, column: usize) -> Self {
+        if self.column == column {
+            Self { column, descending: !self.descending }
+        } else {
+            Self { column, descending: false }
+        }
+    }
+}
+
+/// The number a cell starts with, where it is one.
+///
+/// Cells arrive as text, already formatted -- "19.9 L", "3.5%", "–".  Sorting that as text puts
+/// 100 before 99, so a column of quantities is read back as a number far enough to compare it.
+/// A cell with no number in it sorts after every cell that has one, which is where a dash
+/// belongs: "not known" is not "zero".
+fn leading_number(cell: &str) -> Option<f64> {
+    let trimmed = cell.trim_start();
+    let end = trimmed
+        .char_indices()
+        .take_while(|(index, character)| {
+            character.is_ascii_digit() || *character == '.' || ((*character == '-' || *character == '+') && *index == 0)
+        })
+        .count();
+    trimmed[..end].parse().ok()
+}
+
+/// Put the rows in the order asked for.
+pub fn sorted(mut rows: Vec<(i32, Cells)>, columns: &[Column], sort: Option<Sort>) -> Vec<(i32, Cells)> {
+    let Some(sort) = sort else {
+        return rows;
+    };
+    let numeric = columns.get(sort.column).is_some_and(|column| column.align == Align::End);
+    rows.sort_by(|left, right| {
+        let (left, right) = (
+            left.1.get(sort.column).map(String::as_str).unwrap_or_default(),
+            right.1.get(sort.column).map(String::as_str).unwrap_or_default(),
+        );
+        let ordering = if numeric {
+            match (leading_number(left), leading_number(right)) {
+                (Some(left), Some(right)) => left.partial_cmp(&right).unwrap_or(std::cmp::Ordering::Equal),
+                (Some(_), None) => std::cmp::Ordering::Less,
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+                (None, None) => std::cmp::Ordering::Equal,
+            }
+        } else {
+            left.to_lowercase().cmp(&right.to_lowercase())
+        };
+        if sort.descending { ordering.reverse() } else { ordering }
+    });
+    rows
+}
+
+/// Keep the rows with the typed text somewhere in them.
+///
+/// Across every column rather than one chosen one: someone typing "saaz" wants the Saaz
+/// whichever column it turns out to be in, and someone typing "czech" is searching by origin
+/// without having thought of it as a column.
+pub fn matching(rows: Vec<(i32, Cells)>, query: &str) -> Vec<(i32, Cells)> {
+    let query = query.trim().to_lowercase();
+    if query.is_empty() {
+        return rows;
+    }
+    rows.into_iter().filter(|(_, cells)| cells.iter().any(|cell| cell.to_lowercase().contains(&query))).collect()
+}
+
+/// A box to narrow a table down with.
+#[component]
+pub fn Search(query: Signal<String>, label: String) -> Element {
+    rsx! {
+        div { class: "bt-search",
+            label { r#for: "bt-search-box", class: "bt-hidden", "{label}" }
+            input {
+                id: "bt-search-box",
+                r#type: "search",
+                placeholder: "{label}",
+                value: "{query()}",
+                oninput: move |event| query.set(event.value()),
+            }
+        }
+    }
+}
+
+/// The heading row, where each heading is the control that sorts by it.
+#[component]
+pub fn SortableHeadings(columns: Vec<Column>, sort: Signal<Option<Sort>>, trailing: bool) -> Element {
+    let chosen = sort();
+    rsx! {
+        tr {
+            for (index , column) in columns.iter().enumerate() {
+                th {
+                    key: "{index}",
+                    class: column.class(),
+                    aria_sort: match chosen {
+                        Some(chosen) if chosen.column == index => {
+                            if chosen.descending { "descending" } else { "ascending" }
+                        }
+                        _ => "none",
+                    },
+                    button {
+                        r#type: "button",
+                        class: "bt-sort",
+                        onclick: move |_| {
+                            let next = chosen
+                                .map(|chosen| chosen.toggled(index))
+                                .unwrap_or(Sort { column: index, descending: false });
+                            sort.set(Some(next));
+                        },
+                        "{column.header}"
+                        match chosen {
+                            Some(chosen) if chosen.column == index => {
+                                if chosen.descending { " ▾" } else { " ▴" }
+                            }
+                            _ => "",
+                        }
+                    }
+                }
+            }
+            if trailing {
+                th { class: "bt-cell", span { class: "bt-hidden", "Edit" } }
+            }
+        }
+    }
+}
+
 /// Show a table of cells, or say there are none.
 ///
 /// Plain: no links, no way in.  The ingredient tabs on a recipe use this, because an addition
@@ -100,6 +236,8 @@ pub fn DataTable(columns: Vec<Column>, rows: Vec<Cells>) -> Element {
 /// than something each of the ten catalogues has to remember to add.
 #[component]
 pub fn CatalogueTable(which: super::Which, columns: Vec<Column>, rows: Vec<(i32, Cells)>) -> Element {
+    let query = use_signal(String::new);
+    let sort = use_signal(|| Option::<Sort>::None);
     let add = rsx! {
         Link { to: Route::NewEntry { which }, class: "bt-primary bt-add", "New {which.singular()}" }
     };
@@ -113,19 +251,22 @@ pub fn CatalogueTable(which: super::Which, columns: Vec<Column>, rows: Vec<(i32,
         };
     }
 
+    let shown = sorted(matching(rows, &query()), &columns, sort());
+
     rsx! {
-        div { class: "bt-toolbar", {add} }
+        div { class: "bt-toolbar",
+            {add}
+            Search { query, label: format!("Search {}", which.title().to_lowercase()) }
+        }
+        if shown.is_empty() {
+            p { class: "bt-empty", "Nothing matches “{query()}”." }
+        }
         table { class: "bt-table",
             thead {
-                tr {
-                    for column in columns.iter() {
-                        th { class: column.class(), "{column.header}" }
-                    }
-                    th { class: "bt-cell", span { class: "bt-hidden", "Edit" } }
-                }
+                SortableHeadings { columns: columns.clone(), sort, trailing: true }
             }
             tbody {
-                for (id, cells) in rows.iter() {
+                for (id, cells) in shown.iter() {
                     tr { key: "{id}",
                         for (column, cell) in columns.iter().zip(cells) {
                             td { class: column.class(), "{cell}" }

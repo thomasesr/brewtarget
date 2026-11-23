@@ -239,6 +239,9 @@ pub fn AdditionEditor(recipe: i32, kind: super::Addable, editing: super::editor:
 /// The additions of one kind, with a way into each and a way to add one.
 #[component]
 fn AdditionTable(recipe: i32, kind: super::Addable, columns: Vec<Column>, rows: Vec<(i32, Cells)>) -> Element {
+    // A locked recipe has been brewed and kept as a record.  `MainWindow::lockRecipe` disables
+    // the table and its add, edit and remove buttons; here they are simply not offered.
+    let locked = use_context::<super::recipe::Locked>().0;
     let add = rsx! {
         Link {
             to: Route::AddToRecipe { recipe, kind },
@@ -248,7 +251,9 @@ fn AdditionTable(recipe: i32, kind: super::Addable, columns: Vec<Column>, rows: 
     };
 
     rsx! {
-        div { class: "bt-toolbar", {add} }
+        if !locked {
+            div { class: "bt-toolbar", {add} }
+        }
         if rows.is_empty() {
             p { class: "bt-empty", "Nothing added yet." }
         } else {
@@ -258,7 +263,9 @@ fn AdditionTable(recipe: i32, kind: super::Addable, columns: Vec<Column>, rows: 
                         for column in columns.iter() {
                             th { class: column.class(), "{column.header}" }
                         }
-                        th { class: "bt-cell", span { class: "bt-hidden", "Edit" } }
+                        if !locked {
+                            th { class: "bt-cell", span { class: "bt-hidden", "Edit" } }
+                        }
                     }
                 }
                 tbody {
@@ -267,13 +274,15 @@ fn AdditionTable(recipe: i32, kind: super::Addable, columns: Vec<Column>, rows: 
                             for (column, cell) in columns.iter().zip(cells) {
                                 td { class: column.class(), "{cell}" }
                             }
-                            td { class: "bt-cell bt-row-actions",
-                                Link {
-                                    to: Route::EditAddition { recipe, kind, id: *id },
-                                    class: "bt-link",
-                                    "Edit"
+                            if !locked {
+                                td { class: "bt-cell bt-row-actions",
+                                    Link {
+                                        to: Route::EditAddition { recipe, kind, id: *id },
+                                        class: "bt-link",
+                                        "Edit"
+                                    }
+                                    Remove { kind, id: *id, what: cells.first().cloned().unwrap_or_default() }
                                 }
-                                Remove { kind, id: *id, what: cells.first().cloned().unwrap_or_default() }
                             }
                         }
                     }
