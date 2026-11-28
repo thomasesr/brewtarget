@@ -29,6 +29,8 @@ use crate::Client;
 enum Tab {
     Units,
     Formulas,
+    Snapshots,
+    Appearance,
 }
 
 /// The physical quantities worth offering a choice for, in the order the dialog has them.
@@ -89,7 +91,13 @@ pub fn Options() -> Element {
     rsx! {
         h2 { "Options" }
         div { class: "bt-tabs", role: "tablist",
-            for (entry, title) in [(Tab::Units, "Units && Precision"), (Tab::Formulas, "Formulas")] {
+            for (entry, title) in [
+                (Tab::Units, "Units && Precision"),
+                (Tab::Formulas, "Formulas"),
+                (Tab::Snapshots, "Snapshots"),
+                (Tab::Appearance, "Appearance"),
+            ]
+            {
                 button {
                     key: "{title}",
                     r#type: "button",
@@ -150,6 +158,28 @@ pub fn Options() -> Element {
                     div { class: "bt-fields",
                         Percentage { label: "Mash Hop (%)", field: "mash_hop_pct", chosen }
                         Percentage { label: "First Wort (%)", field: "first_wort_hop_pct", chosen }
+                    }
+                },
+                Tab::Snapshots => rsx! {
+                    p { class: "bt-note",
+                        "Snapshots are the previous versions of a recipe.  Automatic snapshots freeze
+                         a brewed recipe before its first change; the list can show or hide them."
+                    }
+                    div { class: "bt-fields",
+                        Boolean { label: "Enable Automatic Snapshots", field: "versioning", chosen }
+                        Boolean { label: "Deleting a recipe also deletes its snapshots", field: "delete_snapshots", chosen }
+                        Boolean { label: "Show snapshots by default", field: "show_snapshots", chosen }
+                    }
+                },
+                Tab::Appearance => rsx! {
+                    p { class: "bt-note",
+                        "How the interface looks.  The theme is the widget styling; the mode is
+                         whether the palette follows the system, or is forced light or dark."
+                    }
+                    div { class: "bt-fields",
+                        ThemeChoice { label: "Theme", field: "theme", options: vec!["modern", "classic"], chosen }
+                        ThemeChoice { label: "Mode", field: "mode", options: vec!["system", "light", "dark"], chosen }
+                        ScaleChoice { chosen }
                     }
                 },
             }
@@ -230,6 +260,113 @@ fn Choice(
     }
 }
 
+/// Set the scale: live on the page, and into the form so Save keeps it.
+fn set_scale(client: &Client, state: crate::theme::ThemeState, mut chosen: Signal<Map<String, Value>>, value: f64) {
+    let value = value.clamp(crate::theme::MIN_SCALE, crate::theme::MAX_SCALE);
+    state.set_scale(client, value);
+    let mut all = chosen();
+    all.insert("scale".to_owned(), json!(value));
+    chosen.set(all);
+}
+
+/// How large the classic frame is drawn.  A slider to find the size by eye and a box to type an
+/// exact one, both setting the same figure, applied live like the theme and the mode.
+///
+/// Only the classic theme honours it -- the modern one lays itself out to the window -- so the
+/// control says so, and is disabled, when the modern theme is chosen.
+#[component]
+fn ScaleChoice(chosen: Signal<Map<String, Value>>) -> Element {
+    let client = use_context::<Client>();
+    let state = use_context::<crate::theme::ThemeState>();
+    let classic = state.theme() == "classic";
+    let current = chosen().get("scale").and_then(Value::as_f64).unwrap_or(1.0);
+
+    // One for each of the three controls, since a closure that owns the client cannot be shared.
+    let (slid, typed, reset) = (client.clone(), client.clone(), client);
+
+    rsx! {
+        div { class: "bt-field",
+            label { r#for: "scale", "Scale" }
+            div { class: "bt-scale",
+                input {
+                    r#type: "range",
+                    id: "scale",
+                    min: "{crate::theme::MIN_SCALE}",
+                    max: "{crate::theme::MAX_SCALE}",
+                    step: "0.05",
+                    value: "{current}",
+                    disabled: !classic,
+                    oninput: move |event| {
+                        if let Ok(value) = event.value().parse::<f64>() { set_scale(&slid, state, chosen, value) }
+                    },
+                }
+                input {
+                    r#type: "number",
+                    class: "bt-scale-number",
+                    aria_label: "Scale",
+                    min: "{crate::theme::MIN_SCALE}",
+                    max: "{crate::theme::MAX_SCALE}",
+                    step: "0.05",
+                    value: "{current}",
+                    disabled: !classic,
+                    oninput: move |event| {
+                        if let Ok(value) = event.value().parse::<f64>() { set_scale(&typed, state, chosen, value) }
+                    },
+                }
+                button {
+                    r#type: "button",
+                    class: "bt-secondary",
+                    disabled: !classic,
+                    onclick: move |_| set_scale(&reset, state, chosen, 1.0),
+                    "Reset"
+                }
+            }
+        }
+        if !classic {
+            p { class: "bt-note", "The scale applies to the classic theme.  The modern one lays itself out to the window." }
+        }
+    }
+}
+
+/// The theme or mode choice, applied live (so the frame switches without a reload) as well as
+/// saved with the rest.
+#[component]
+fn ThemeChoice(
+    label: &'static str,
+    field: &'static str,
+    options: Vec<&'static str>,
+    chosen: Signal<Map<String, Value>>,
+) -> Element {
+    let client = use_context::<Client>();
+    let state = use_context::<crate::theme::ThemeState>();
+    let mut chosen = chosen;
+    let current = chosen().get(field).and_then(Value::as_str).unwrap_or_default().to_owned();
+    rsx! {
+        div { class: "bt-field",
+            label { r#for: "{field}", "{label}" }
+            select {
+                id: "{field}",
+                value: "{current}",
+                onchange: move |event| {
+                    let value = event.value();
+                    // Apply it now, not only when Save is pressed.
+                    match field {
+                        "theme" => state.set_theme(&client, &value),
+                        "mode" => state.set_mode(&client, &value),
+                        _ => {}
+                    }
+                    let mut all = chosen();
+                    all.insert(field.to_owned(), json!(value));
+                    chosen.set(all);
+                },
+                for option in options.iter() {
+                    option { key: "{option}", value: "{option}", "{readable(option)}" }
+                }
+            }
+        }
+    }
+}
+
 /// A percentage someone types in.
 #[component]
 fn Percentage(label: &'static str, field: &'static str, chosen: Signal<Map<String, Value>>) -> Element {
@@ -249,6 +386,28 @@ fn Percentage(label: &'static str, field: &'static str, chosen: Signal<Map<Strin
                         all.insert(field.to_owned(), json!(value));
                         chosen.set(all);
                     }
+                },
+            }
+        }
+    }
+}
+
+/// A true-or-false choice someone ticks.
+#[component]
+fn Boolean(label: &'static str, field: &'static str, chosen: Signal<Map<String, Value>>) -> Element {
+    let mut chosen = chosen;
+    let current = chosen().get(field).and_then(Value::as_bool).unwrap_or(false);
+    rsx! {
+        div { class: "bt-field",
+            label { r#for: "{field}", "{label}" }
+            input {
+                id: "{field}",
+                r#type: "checkbox",
+                checked: current,
+                onchange: move |event| {
+                    let mut all = chosen();
+                    all.insert(field.to_owned(), json!(event.value() == "true"));
+                    chosen.set(all);
                 },
             }
         }

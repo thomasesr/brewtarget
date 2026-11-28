@@ -539,6 +539,20 @@ of the recipe and the inventory, not only the brew day sheet. Database backup an
 restore, which library export and import overlap but do not replace. Multi-select and
 bulk delete. Drag and drop of an ingredient into a recipe.
 
+The two calculators are done: the misnamed "Hydrometer Correction" is now "Hydrometer"
+(`HydrometerTool`), and `AlcoholTool` is added with its advanced temperature-correction
+mode.  `OgCorrectionTool` is done too, as a recipe-reached "Correct OG" screen, and
+`RecipeFormatter` as a "Copy" dialog that emits plain text or BBCode.  A full-recipe
+page prints through the browser (`/recipes/{id}/print`), the inventory has a Print
+button, and the catalogues and recipe list tick rows and delete them together, as the
+Qt tree's extended selection does.  Item 8 closes with two deliberate omissions:
+**database backup/restore** -- the BeerJSON/BeerXML/.beer export and import already save
+and restore the data, and a raw SQLite-file copy would not generalise to the PostgreSQL
+and MariaDB backends (which need `pg_dump`/`mysqldump`), so that is deployment tooling
+rather than an in-application screen -- and **drag and drop of an ingredient into a
+recipe** -- the Add button on each ingredient tab already covers it, and a cross-screen
+drag is a large feature for little more.
+
 Still deferred, unchanged: undo/redo (§9b), i18n (§9b), and the Options tabs that
 configure the server rather than the application -- database engine and logging -- which
 are environment variables in this design and not a screen.
@@ -546,16 +560,177 @@ are environment variables in this design and not a screen.
 Items 1 to 6 are done. Brewing writes a brew log and the stock uses it caused, reporting
 what it could not take. Every catalogue and the recipe list sorts by any column and
 narrows to a typed search. A locked recipe refuses the edits `MainWindow::lockRecipe`
-disables, and the lock is a button on the recipe so it can be undone. Copying a recipe
+disables, and the lock is a button on the recipe so it can be undone — and the lock is
+enforced on the server, not only hidden in the interface: `bt-api` refuses to write, delete
+or add to a locked recipe, and to touch the rows it owns, with the one exception that a
+locked recipe may be written to unlock it. Copying a recipe
 duplicates its additions and brew logs, refers to the same style, equipment and
 schedules, and counts the name up as `NamedEntity::modifyClashingName` does. Each steps
 tab has the profile picker `mashComboBox` and its siblings give, and can name a recipe's
 own schedule to turn it into a profile. Recipes are filed in folders, made by path as
-`ensurePath` does, with a column and a filter where the Qt tree would be. Items 7 and 8
-are still open.
+`ensurePath` does, with a column and a filter where the Qt tree would be.
+
+Item 7 is done. With automatic snapshots enabled, the first change to a brewed recipe spawns a
+snapshot first — a deep copy the recipe then descends from, with the brew log moved onto the
+copy — enforced on the server (`bt-api` version guard) rather than left to the interface, and a
+"Take a snapshot" button does the same by hand. The recipe screen gains a Versions tab listing
+the older and newer ends of the chain (`/recipes/{id}/ancestors` and `/descendants`). The Options
+screen gains a Snapshots tab (automatic, what deleting does, show by default), and the recipe
+list hides superseded versions unless they are shown.  Automatic snapshotting also covers the
+mash, boil and fermentation *steps*: editing a step versions every recipe using that profile.
 
 **Done when:** 7 and 8 are either done or restated here as deliberate omissions with a
 reason.
+
+### Phase 8d — Theming, the desktop look, and mobile
+
+The interface has two presentations over one codebase: the **modern** theme (a responsive
+browser SPA) and the **classic** theme (a faithful Brewtarget desktop replica, which will be
+the eventual desktop application's default).  They share the brewing logic, the form data and
+the field controls; only the layout and the navigation presentation differ.  Trees and the
+dialog system are shared features used by both themes.
+
+#### The two switches
+
+Two independent preferences, applied as attributes on `<html>`: `theme` (`modern` | `classic`)
+and `mode` (`system` | `light` | `dark`).  The header carries a sun/moon toggle for the mode;
+Options gains an Appearance tab for both.  The classic palette is Qt Fusion (gray window, white
+fields, `#308cc6` selection blue, beveled buttons, sunken inputs, boxed tabs), with a dark
+variant.
+
+#### What differs, and what is reused
+
+- **Reused unchanged:** `bt-model`/`bt-calc`, the client, the editor's `Vec<Page>` form data
+  and its `Field` controls, the recipe view's `View`/`Tab` structure, the style rulers.
+- **CSS-only:** colours, fonts, button/input/tab/group/table bevels, the Fusion palette.
+- **Rust-level:** the `Shell` branches on the theme (`ModernShell` vs `ClassicShell`); editors,
+  tools, inventory and options open as **modal dialogs** in classic rather than routes; a
+  **`FolderTree`** component (folders nested by `parent_id`, items filed under them, recipes
+  additionally nesting brew logs and ancestors); a **menu bar + toolbar** (classic only).
+
+#### Phases
+
+1. **Editor refactor (foundation).** Split `editor.rs` into the shared form data
+   (`Vec<Page>`) and field controls, and the modern layout renderer, so a classic renderer can
+   lay the same pages out later.
+2. **`FolderTree` (shared).** A generic expand/collapse tree, wired into the modern recipes
+   screen — the folder tree that lets a large library be managed, in both themes.
+3. **Dialog system.** A `Dialog` overlay and a `DialogHost` context; theme-aware "open" that
+   opens a dialog in classic and navigates in modern.
+4. **Classic Shell.** Menu bar + toolbar + the left vertical-tab strip (Recipes, Styles,
+   Equipment, Mash, Boil, Fermentation, Fermentables, Hops, Miscs, Yeasts, Water — each a
+   `FolderTree`) + the recipe pane reusing the existing tabs.
+5. **Classic editor dialogs.** West tabs + `QGroupBox` + `QFormLayout`, reusing the shared
+   `Field` controls; all edit/new actions in classic open these dialogs.
+6. **Tools / inventory / options / brew-log as dialogs** + the full Qt menu wiring.
+7. **Fusion fidelity polish** (bevels, focus rects, selection, splitter, west-tab look).
+
+Noted: the Edit menu stays placeholder (undo/redo is deferred, §9b); `QGroupBox` fidelity
+depends on introducing a boxed-group wrapper in the classic renderer rather than the shared
+markup.
+
+#### The menu bar is an emulation
+
+A browser has no native menu bar, so the classic theme emulates the Qt one in the DOM.  It is a
+state-driven `MenuBar` (a `Signal` tracking which top-level menu is open), not native
+`<details>`/`<summary>` elements: click a top-level item to open its dropdown, hover a sibling to
+switch, click-away or Escape to close.  File and Tools are wired (dialog/navigation actions);
+Edit, Recipe and Help are present but disabled until their actions land.  The theme and mode
+selectors in Options apply live — they call `ThemeState::set_theme`/`set_mode` on change rather
+than only on Save — so the shell switches without a reload.
+
+### Phase 8e — Icons and logo
+
+The Qt application's icons live in `images/` (registered in `resources.qrc`, referenced by
+`ui/mainWindow.ui` and the C++ as `:/images/…`).  The port reuses them verbatim: they are copied
+into `bt-ui/assets/icons/` and referenced through Dioxus's `asset!`, which bundles and hashes them
+the way `brewtarget.css` already is.  A `views/icon.rs` module holds the lookups so icon paths are
+named, not scattered.
+
+- **Logo/wordmark:** `title.svg` (the wide wordmark) sits above the classic tree strip, mirroring
+  Qt's `label_Brewtarget`; `brewtarget.svg` (the mark) sits beside the modern header title and is
+  also the browser favicon (`document::Link { rel: "icon" }`).
+- **Tree tabs (classic):** `brewtarget.svg` (Recipes), `smallStyle`, `smallKettle` (Equipment),
+  `iconMash`, `iconBoil`, `iconFermentation`, `smallBarley` (Fermentables), `smallHop`,
+  `smallQuestion` (Miscs), `smallYeast`, `smallWater`.
+- **Folder nodes** (both themes): `folder.png` (16×16).
+- **Menu/toolbar (classic):** New recipe `smallPlus`, Inventory `iconInventory`, Options
+  `preferences-other.png`; the seven tools and Timers take their Qt icons (`smallWater`,
+  `refractometer`, `hydrometer`, `iconAlcoholPct`, `bubbles`, `yeastVial`, `convert`, `clock`).
+  The disabled Recipe/Help entries carry their icons (`play`, `kbruch`, `iconGravityCorrection`,
+  `edit-copy`, `clipboard`, `help-contents`) for visual parity.
+- **Tools index/calculators** (both themes): the same seven tool icons.
+
+The icons are coloured SVGs (fixed fills), so they read the same in light and dark mode rather
+than recolouring with the theme — deliberately faithful to Qt.
+
+### Phase 8f — Toolbar, splitters and the tree columns
+
+Three Qt-fidelity gaps closed after the icon pass:
+
+- **Toolbar (classic)** is now the Qt icon bar rather than a lone "New recipe" button: new, delete,
+  copy-recipe-text, the ten catalogue sections, inventory, the seven tools plus timers, and brew —
+  each an icon button with a tooltip, separated as `toolBar` separates them.  Delete removes the
+  recipe open in the pane, with a two-step confirm.
+- **Delete recipe** was added to the recipe view's header (with the same two-step confirm), since
+  it previously lived only in the editor dialog.
+- **Menu bar** is corrected to the Qt order and contents — File, Edit, View, Tools, About — with a
+  View menu listing the catalogue sections and inventory, Options moved into Edit, and the stray
+  top-level "Recipe" menu dropped.
+- **Draggable splitter** between the tree strip and the pane: a drag handle resizes the strip
+  (160–600 px), mirroring `splitter_vertical`.  The two recipe-internal splitters are deferred.
+- **Tree columns.** The classic tree is now multi-column like the Qt `QTreeView`, with a sticky
+  header and click-to-sort headings.  Recipes show Name, Snapshots, Date Created, Style; each
+  catalogue shows its own columns (batch sizes, type, % alpha, category, water ions, …) from
+  `src/trees/TreeNode.cpp`.  The Snapshots count is walked client-side from `recipe_rows`
+  (`ancestor_id` chains), and style names come from the styles table.  A few computed Qt columns
+  (mash total water/time, boil time) are shown as their stored columns for now.
+- **Resizable columns.** Each heading carries the divider `QHeaderView` has at its right edge:
+  dragging it sets that column's width, and the width is kept in the browser's own storage so it
+  survives a reload, as `StockManagerBase::saveUiState` keeps the Qt header's state in
+  `QSettings`.  Before anything is dragged the name column is sized to the longest name, which is
+  `TreeViewBase`'s `resizeColumnToContents(0)`.  The sorted heading now shows which way it sorts
+  (▴/▾), and a row's indentation moved inside the name column so that every other column lines up
+  with its heading however deep the row is.  The whole width of a heading sorts, not only the word
+  in it, as clicking a `QHeaderView` section does.
+- **Scale.** Options gains a scale slider and box on its Appearance tab: the classic frame is sized
+  in `rem` throughout, so one root font size draws it larger or smaller, the way Qt's application
+  font does.  It is a preference like the theme and the mode, applies live, and runs from 0.7 to
+  2.0.  The modern theme lays itself out to the window and ignores it; the tree's column widths are
+  kept at their natural size and drawn scaled, so a scaled-up frame does not clip them.
+- **The colour ruler is a window, not a block.** `MainWindow` gives the colour slider a transparent
+  brush and a thick black pen, so the style's range reads as a pane of glass held over the beer
+  colours; ours painted `StyleRangeWidget`'s dark green over them instead.  The range is now that
+  outline, the marker is the half-height white tick `setMarkerBrush` gives it, and every ruler
+  gains the white-to-clear sheen `paintEvent` lays over the lot.
+
+### Phase 8g — The tree's right-click menu
+
+`CommonContextMenus` is one menu shared by every Qt tree and catalogue, and `TreeViewBase::doContextMenu`
+decides what in it is greyed out from what is under the cursor.  Both halves are ported in
+`views/context.rs`: a `New` submenu (the thing itself, a folder, and -- for the four ingredients --
+a stock purchase), then `Add to recipe` or `Set for recipe` against the recipe open in the pane,
+then `Edit`, `Copy`, `Delete`, `Rename`, `Show stock purchases`, import and export, and for recipes
+a `Snapshots` submenu and `Brew It!`.  Right-clicking empty space still opens it, which is what
+`showContextMenu` is careful to allow: "that, eg, can make it hard to create folders at root level".
+
+Folders can be made, renamed and deleted from it.  A folder's path is rebuilt from its name and its
+parent, so renaming one row renames every path beneath it.  `Copy` on a catalogue row is the C++
+copy constructor's behaviour -- every column but the key, and `NamedEntity::modifyClashingName`'s
+next name in the series, which `bt_model::naming::unused_name` already works out for recipes.
+
+The menu is checked by driving a real browser against the test deployment, not by reading the
+markup: a stylesheet that silently landed inside the `@media print` block left every rule inert on
+screen, which no amount of reading the source would have shown.
+
+Four entries are deliberately not ported, each for a stated reason in the module: **Merge selected**
+(the C++ itself calls it an edge case for people migrating from old versions, and it needs a
+server-side merge nothing else wants), **Detach Recipe** (breaking a recipe out of its ancestry is
+exactly what the API's version guard exists to prevent), **export of the selection** (`/api/export`
+writes the whole library, so the entry opens the import/export screen rather than claiming to export
+only what is ticked), and **the brew log menu** (`Brew again`, `Change date` -- our tree files
+recipes in folders but does not nest their brew logs under them, and the recipe's own Brew Log tab
+has both).
 
 ### Phase 9 — Packaging
 

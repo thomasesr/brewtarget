@@ -36,6 +36,13 @@ struct Ruler {
     background: Option<String>,
     /// A word to show under the value, where the C++ floats one over the marker.
     caption: Option<&'static str>,
+    /// Whether the style's range is drawn as a window rather than as a filled band.
+    ///
+    /// `MainWindow` gives the colour slider a transparent brush and a thick black pen
+    /// (`setPreferredRangeBrush(QColor(0,0,0,0))`, `setPreferredRangePen`), so the range reads as
+    /// a pane of glass held over the beer colours rather than a block painted on top of them.
+    /// The other sliders keep `StyleRangeWidget`'s filled dark green.
+    window: bool,
 }
 
 /// Where a value lies across a range, clamped so an out-of-range value sits on the edge.
@@ -123,6 +130,7 @@ fn specs(recipe: &Recipe, figures: &Calculated) -> Vec<Ruler> {
             ticks: ticks(1.000, 1.120, 0.010),
             background: None,
             caption: None,
+            window: false,
         },
         Ruler {
             label: "FG",
@@ -132,6 +140,7 @@ fn specs(recipe: &Recipe, figures: &Calculated) -> Vec<Ruler> {
             ticks: ticks(1.000, 1.030, 0.010),
             background: None,
             caption: None,
+            window: false,
         },
         Ruler {
             label: "ABV",
@@ -141,6 +150,7 @@ fn specs(recipe: &Recipe, figures: &Calculated) -> Vec<Ruler> {
             ticks: ticks(0.0, 15.0, 1.0),
             background: None,
             caption: None,
+            window: false,
         },
         Ruler {
             label: "Bitterness (IBU)",
@@ -150,6 +160,7 @@ fn specs(recipe: &Recipe, figures: &Calculated) -> Vec<Ruler> {
             ticks: ticks(0.0, 120.0, 10.0),
             background: None,
             caption: None,
+            window: false,
         },
         Ruler {
             label: "Color",
@@ -159,6 +170,7 @@ fn specs(recipe: &Recipe, figures: &Calculated) -> Vec<Ruler> {
             ticks: ticks(0.0, 50.0, 10.0),
             background: Some(color_gradient()),
             caption: None,
+            window: true,
         },
         Ruler {
             label: "IBU/GU",
@@ -168,6 +180,7 @@ fn specs(recipe: &Recipe, figures: &Calculated) -> Vec<Ruler> {
             ticks: Vec::new(),
             background: Some(ibu_gu_gradient()),
             caption: Some(ibu_gu_caption(ibu_gu)),
+            window: false,
         },
     ]
 }
@@ -193,9 +206,22 @@ fn RulerRow(ruler: Ruler) -> Element {
     rsx! {
         div { class: "bt-ruler",
             span { class: "bt-ruler-label", "{ruler.label}" }
+            // Painted in the order `RangedSlider::paintEvent` paints them: the background, then
+            // the style's range, the marker, the glassy sheen, and the ticks on top of the lot.
             div {
                 class: "bt-ruler-track",
                 style: "background: {ruler.background.as_deref().unwrap_or_default()}",
+                if let Some((left, right)) = ruler.band {
+                    div {
+                        class: if ruler.window { "bt-ruler-band bt-window" } else { "bt-ruler-band" },
+                        style: "left: {left * 100.0:.3}%; width: {(right - left) * 100.0:.3}%",
+                    }
+                }
+                div {
+                    class: if ruler.window { "bt-ruler-marker bt-half" } else { "bt-ruler-marker" },
+                    style: "left: {marker}",
+                }
+                div { class: "bt-ruler-glass" }
                 for tick in ruler.ticks.iter() {
                     div {
                         key: "{tick:.5}",
@@ -203,13 +229,6 @@ fn RulerRow(ruler: Ruler) -> Element {
                         style: "left: {tick * 100.0:.3}%",
                     }
                 }
-                if let Some((left, right)) = ruler.band {
-                    div {
-                        class: "bt-ruler-band",
-                        style: "left: {left * 100.0:.3}%; width: {(right - left) * 100.0:.3}%",
-                    }
-                }
-                div { class: "bt-ruler-marker", style: "left: {marker}" }
             }
             div { class: "bt-ruler-value",
                 span { class: "bt-ruler-number", "{ruler.value_text}" }

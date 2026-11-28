@@ -32,6 +32,9 @@ pub fn Inventory() -> Element {
 
     rsx! {
         h2 { "Inventory" }
+        div { class: "bt-print-toolbar",
+            button { r#type: "button", class: "bt-primary", onclick: |_| super::print::print_page(), "Print" }
+        }
         div { class: "bt-tabs", role: "tablist",
             for entry in StockKind::ALL {
                 button {
@@ -81,41 +84,43 @@ fn Holdings(kind: StockKind) -> Element {
                 div { class: "bt-toolbar",
                     Link { to: Route::Buy { kind }, class: "bt-primary", "Record a purchase" }
                 }
-                table { class: "bt-table",
-                    thead {
-                        tr {
-                            th { class: "bt-cell", "Name" }
-                            th { class: "bt-number", "On Hand" }
-                            th { class: "bt-cell", "Lots" }
-                            th { class: "bt-cell", span { class: "bt-hidden", "Actions" } }
+                div { class: "bt-table-scroll",
+                    table { class: "bt-table",
+                        thead {
+                            tr {
+                                th { class: "bt-cell", "Name" }
+                                th { class: "bt-number", "On Hand" }
+                                th { class: "bt-cell", "Lots" }
+                                th { class: "bt-cell", span { class: "bt-hidden", "Actions" } }
+                            }
                         }
-                    }
-                    tbody {
-                        for holding in rows.iter() {
-                            tr { key: "{ingredient_of(holding)}",
-                                td { class: "bt-cell", "{name_of(holding)}" }
-                                td { class: "bt-number",
-                                    "{number(holding.get(\"quantity\").and_then(Value::as_f64), 3)} {unit_of(holding)}"
-                                }
-                                td { class: "bt-cell",
-                                    ul { class: "bt-lots",
-                                        for (purchase, remaining, supplier) in lots_of(holding).iter().map(|lot| (lot_purchase(lot), lot_remaining(lot), lot_supplier(lot))) {
-                                            li { key: "{purchase}",
-                                                span { "{remaining} {supplier}" }
-                                                Link {
-                                                    to: Route::Use { kind, purchase },
-                                                    class: "bt-link",
-                                                    "Use"
+                        tbody {
+                            for holding in rows.iter() {
+                                tr { key: "{ingredient_of(holding)}",
+                                    td { class: "bt-cell", "{name_of(holding)}" }
+                                    td { class: "bt-number",
+                                        "{number(holding.get(\"quantity\").and_then(Value::as_f64), 3)} {unit_of(holding)}"
+                                    }
+                                    td { class: "bt-cell",
+                                        ul { class: "bt-lots",
+                                            for (purchase, remaining, supplier) in lots_of(holding).iter().map(|lot| (lot_purchase(lot), lot_remaining(lot), lot_supplier(lot))) {
+                                                li { key: "{purchase}",
+                                                    span { "{remaining} {supplier}" }
+                                                    Link {
+                                                        to: Route::Use { kind, purchase },
+                                                        class: "bt-link",
+                                                        "Use"
+                                                    }
                                                 }
                                             }
                                         }
                                     }
-                                }
-                                td { class: "bt-cell",
-                                    Link {
-                                        to: Route::BuyFor { kind, ingredient: ingredient_of(holding) },
-                                        class: "bt-link",
-                                        "Buy"
+                                    td { class: "bt-cell",
+                                        Link {
+                                            to: Route::BuyFor { kind, ingredient: ingredient_of(holding) },
+                                            class: "bt-link",
+                                            "Buy"
+                                        }
                                     }
                                 }
                             }

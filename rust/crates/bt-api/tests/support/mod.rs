@@ -45,7 +45,7 @@ pub async fn app(label: &str) -> axum::Router {
     std::fs::File::create(&path).expect("create the database file");
     let store = Store::connect(&format!("sqlite://{}", path.display())).await.expect("connect");
     store.prepare(&Namespace::Default).await.expect("prepare");
-    api().with_state(AppState::new(store, repository().join("data")))
+    api(AppState::new(store, repository().join("data")))
 }
 
 /// A request body that is JSON.

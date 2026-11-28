@@ -36,10 +36,12 @@ macro_rules! catalogue {
         #[component]
         pub fn $component(which: super::Which) -> Element {
             let client = use_context::<Client>();
+            let refresh = use_signal(|| 0u32);
             let rows = use_resource({
                 let client = client.clone();
                 move || {
                     let client = client.clone();
+                    refresh();
                     async move { client.$fetch().await }
                 }
             });
@@ -92,7 +94,7 @@ macro_rules! catalogue {
                             (row.id, cells)
                         })
                         .collect();
-                    rsx! { CatalogueTable { which, columns, rows } }
+                    rsx! { CatalogueTable { which, columns, rows, refresh } }
                 }
             }
         }

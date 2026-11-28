@@ -38,7 +38,7 @@ async fn serving(label: &str) -> Client {
     let state = std::env::temp_dir().join(format!("bt-ui-state-{label}"));
     let _ = std::fs::remove_dir_all(&state);
     std::fs::create_dir_all(&state).expect("a state directory");
-    let app = api().with_state(AppState::with_state_directory(store, data, state));
+    let app = api(AppState::with_state_directory(store, data, state));
 
     let listener = tokio::net::TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0))).await.expect("bind");
     let address = listener.local_addr().expect("the address it got");
@@ -61,7 +61,7 @@ async fn serving_with_content(label: &str) -> Client {
     let state = std::env::temp_dir().join(format!("bt-ui-state-{label}"));
     let _ = std::fs::remove_dir_all(&state);
     std::fs::create_dir_all(&state).expect("a state directory");
-    let app = api().with_state(AppState::with_state_directory(store, data, state));
+    let app = api(AppState::with_state_directory(store, data, state));
 
     let listener = tokio::net::TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0))).await.expect("bind");
     let address = listener.local_addr().expect("the address it got");
@@ -1067,4 +1067,130 @@ async fn a_folder_path_is_made_on_the_way_to_filing_something_in_it() {
         client.folders("recipe").await.expect("the folders").into_iter().map(|folder| folder.path).collect();
     assert!(!paths.contains(&"Ales/Bitters".to_owned()), "a deleted folder is not offered: {paths:?}");
     assert!(paths.contains(&"Ales".to_owned()), "its parent is untouched");
+}
+
+/// A locked recipe is a record: the server refuses to change it, to change anything it owns, or
+/// to delete it, until it is unlocked.  Hiding the buttons in the interface is not enough -- the
+/// request itself has to be refused.
+#[tokio::test]
+async fn a_locked_recipe_cannot_be_changed_or_deleted() {
+    use bt_model::recipe::NewRecipe;
+    use serde_json::{Map, Value, json};
+
+    let client = serving_with_content("locked").await;
+    let recipe = client.new_recipe(&NewRecipe::named("Locked")).await.expect("create");
+    let id = recipe.id();
+
+    let mut lock = recipe.row.clone();
+    lock.locked = Some(true);
+    client.update_recipe(id, &lock).await.expect("lock it");
+
+    // Its own row cannot be written while locked...
+    let mut changed = recipe.row.clone();
+    changed.batch_size = Some(999.0);
+    let refused = client.update_recipe(id, &changed).await.expect_err("editing is refused");
+    assert!(matches!(refused, bt_ui::ApiError::Refused { status: 409, .. }), "{refused:?}");
+
+    // ...its ingredients cannot be added...
+    let hop = client.hops().await.expect("the hops").into_iter().next().expect("a hop");
+    let mut addition = Map::new();
+    addition.insert("recipe_id".to_owned(), json!(id));
+    addition.insert("hop_id".to_owned(), json!(hop.id));
+    addition.insert("quantity".to_owned(), json!(0.03));
+    addition.insert("unit".to_owned(), json!("kilograms"));
+    let refused = client.post_row("hop_in_recipe", &addition).await.expect_err("adding is refused");
+    assert!(matches!(refused, bt_ui::ApiError::Refused { status: 409, .. }), "{refused:?}");
+
+    // ...and it cannot be deleted.
+    let refused = client.remove_recipe(id).await.expect_err("deleting is refused");
+    assert!(matches!(refused, bt_ui::ApiError::Refused { status: 409, .. }), "{refused:?}");
+
+    // Unlocking opens it back up: only the unlock itself is allowed on a locked recipe.
+    let mut unlock = recipe.row.clone();
+    unlock.locked = Some(false);
+    client.update_recipe(id, &unlock).await.expect("unlock it");
+
+    let stored = client.post_row("hop_in_recipe", &addition).await.expect("adding now works");
+    let addition_id = stored.get("id").and_then(Value::as_i64).expect("a key") as i32;
+    client.delete_row("hop_in_recipe", addition_id).await.expect("removing now works");
+    client.remove_recipe(id).await.expect("deleting now works");
+}
+
+/// With versioning on, the first change to a brewed recipe first snapshots it: a deep copy the
+/// recipe then descends from, with the brew log moved onto the snapshot.
+#[tokio::test]
+async fn editing_a_brewed_recipe_snapshots_it_first() {
+    use bt_model::recipe::NewRecipe;
+    use serde_json::json;
+
+    let client = serving_with_content("versioning").await;
+
+    let mut prefs = client.preferences().await.expect("the preferences");
+    prefs.insert("versioning".to_owned(), json!(true));
+    client.set_preferences(&prefs).await.expect("turn versioning on");
+
+    let recipe = client.new_recipe(&NewRecipe::named("Versioned")).await.expect("create");
+    let id = recipe.id();
+
+    // Brewing is what makes a recipe a record that versioning protects.
+    client.brew(id).await.expect("brew it");
+    assert_eq!(client.recipe(id).await.expect("the recipe").brew_logs.len(), 1, "brewing starts a log");
+
+    // Editing it now should first snapshot it, even though the client sent the row without an
+    // ancestor -- the server rewrites it.
+    let mut edited = recipe.row.clone();
+    edited.batch_size = Some(999.0);
+    client.update_recipe(id, &edited).await.expect("edit it");
+
+    let full = client.recipe(id).await.expect("the recipe again");
+    let ancestor = full.row.ancestor_id.expect("the edit spawned a snapshot");
+    assert_ne!(ancestor, id);
+
+    let snapshot = client.recipe(ancestor).await.expect("the snapshot");
+    assert_eq!(snapshot.brew_logs.len(), 1, "the log moved onto the snapshot");
+    assert!(full.brew_logs.is_empty(), "and off the edited recipe");
+
+    let ancestors = client.ancestors(id).await.expect("the ancestors");
+    assert_eq!(ancestors.len(), 1);
+    assert_eq!(ancestors[0].id, ancestor);
+
+    let descendants = client.descendants(ancestor).await.expect("the descendants");
+    assert_eq!(descendants.len(), 1);
+    assert_eq!(descendants[0].id, id);
+}
+
+/// Editing a mash, boil or fermentation *step* versions the recipe that uses the profile, since a
+/// step is not owned by the recipe directly but by the profile it belongs to.
+#[tokio::test]
+async fn editing_a_step_snapshots_the_recipes_using_its_profile() {
+    use bt_model::recipe::NewRecipe;
+    use serde_json::{Map, Value, json};
+
+    let client = serving("versioning-steps").await;
+
+    let mut prefs = client.preferences().await.expect("preferences");
+    prefs.insert("versioning".to_owned(), json!(true));
+    client.set_preferences(&prefs).await.expect("turn versioning on");
+
+    let recipe = client.new_recipe(&NewRecipe::named("Step Versioned")).await.expect("create");
+    let id = recipe.id();
+
+    // Give it a mash, then brew it, which is what makes versioning protect it.
+    let mash = client.post_row("mash", &Map::new()).await.expect("a mash");
+    let mash_id = mash.get("id").and_then(Value::as_i64).expect("a key") as i32;
+    let mut row = recipe.row.clone();
+    row.mash_id = Some(mash_id);
+    client.update_recipe(id, &row).await.expect("point the recipe at the mash");
+    client.brew(id).await.expect("brew it");
+
+    // Adding a step to the mash edits the recipe's schedule, so it snapshots the recipe first.
+    let mut step = Map::new();
+    step.insert("mash_id".to_owned(), json!(mash_id));
+    step.insert("step_number".to_owned(), json!(1));
+    step.insert("name".to_owned(), json!("Saccharification"));
+    client.post_row("mash_step", &step).await.expect("add a step");
+
+    let full = client.recipe(id).await.expect("the recipe");
+    let ancestor = full.row.ancestor_id.expect("the step edit spawned a snapshot");
+    assert_ne!(ancestor, id);
 }

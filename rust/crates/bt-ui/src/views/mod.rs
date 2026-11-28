@@ -12,14 +12,22 @@
 pub mod additions;
 pub mod brewday;
 pub mod brewlog;
+pub mod catalogue_index;
 pub mod catalogues;
+pub mod classic;
+pub mod context;
+pub mod dialog;
 pub mod editor;
 pub mod extras;
 pub mod format;
+pub mod icon;
 pub mod inventory;
+pub mod og_correction;
 pub mod options;
+pub mod print;
 pub mod recipe;
 pub mod recipe_editor;
+pub mod recipe_format;
 pub mod recipes;
 pub mod rulers;
 pub mod scale;
@@ -28,7 +36,10 @@ pub mod stock;
 pub mod table;
 pub mod timers;
 pub mod tools;
+pub mod tools_index;
 pub mod transfer;
+pub mod tree;
+pub mod versions;
 pub mod water;
 
 use std::collections::BTreeMap;
@@ -38,6 +49,22 @@ use std::str::FromStr;
 use dioxus::prelude::*;
 
 use crate::route::Route;
+
+/// Marks a subtree as a document rather than a screen.
+///
+/// The print sheet renders the recipe screen's own tables, because they are the same tables --
+/// but a sheet of paper has nothing to press.  Provided by the page that is a document; the
+/// tables below ask for it and leave out their add, edit and remove actions when it is there,
+/// exactly as they do for a locked recipe.  Those actions reach for a `Refresh` handle that only
+/// the recipe screen provides, so leaving them out is also what keeps the sheet from asking for
+/// a context that is not there.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct ReadOnly;
+
+/// Whether what is being rendered is a document rather than a screen.
+pub fn read_only() -> bool {
+    try_consume_context::<ReadOnly>().is_some()
+}
 
 /// Which kind of thing a recipe has additions of.
 ///
@@ -265,7 +292,23 @@ pub fn by_ingredient(holdings: &[serde_json::Map<String, serde_json::Value>]) ->
 /// address names.
 #[component]
 pub fn Shell() -> Element {
+    let state = use_context::<crate::theme::ThemeState>();
+
+    rsx! {
+        dialog::DialogHost {
+            if state.theme() == "classic" {
+                classic::ClassicShell {}
+            } else {
+                ModernShell {}
+            }
+        }
+    }
+}
+
+#[component]
+fn ModernShell() -> Element {
     let route = use_route::<Route>();
+    let mut drawer_open = use_signal(|| false);
 
     // A recipe being looked at still belongs under Recipes.
     let on_recipes = matches!(route, Route::Home {} | Route::Recipes {} | Route::Recipe { .. });
@@ -273,16 +316,31 @@ pub fn Shell() -> Element {
         Route::Catalogue { which } => Some(which),
         _ => None,
     };
+    // The bottom bar's "Ingredients" also covers the catalogues themselves.
+    let on_ingredients = matches!(route, Route::Ingredients {} | Route::Catalogue { .. });
+    let on_tools = matches!(route, Route::ToolsIndex {} | Route::Tools { .. });
 
     rsx! {
         header { class: "bt-header",
+            button { class: "bt-icon bt-menu", aria_label: "Menu", onclick: move |_| drawer_open.set(true), "☰" }
             h1 {
-                Link { to: Route::Recipes {}, class: "bt-title", "Brewtarget" }
+                Link { to: Route::Recipes {}, class: "bt-title",
+                    img { class: "bt-header-logo", src: "{icon::logo()}", alt: "" }
+                    "Brewtarget"
+                }
+            }
+            div { class: "bt-header-actions",
+                crate::theme::ModeToggle {}
             }
         }
         div { class: "bt-catalogue",
-            nav { class: "bt-nav", aria_label: "Sections",
+            nav {
+                class: if drawer_open() { "bt-nav bt-open" } else { "bt-nav" },
+                aria_label: "Sections",
+                button { class: "bt-nav-close", onclick: move |_| drawer_open.set(false), "×" }
                 ul {
+                    // Any tap on the list navigates, so it closes the drawer too.
+                    onclick: move |_| drawer_open.set(false),
                     li {
                         Link {
                             to: Route::Recipes {},
@@ -342,6 +400,35 @@ pub fn Shell() -> Element {
                 }
             }
             section { class: "bt-pane", Outlet::<Route> {} }
+        }
+        if drawer_open() {
+            div { class: "bt-backdrop", onclick: move |_| drawer_open.set(false) }
+        }
+        nav { class: "bt-tabbar", aria_label: "Main",
+            Link { to: Route::Recipes {}, class: if on_recipes { "bt-tab-item bt-chosen" } else { "bt-tab-item" },
+                span { class: "bt-tab-glyph", "🍺" }
+                span { "Recipes" }
+            }
+            Link { to: Route::Ingredients {}, class: if on_ingredients { "bt-tab-item bt-chosen" } else { "bt-tab-item" },
+                span { class: "bt-tab-glyph", "🧾" }
+                span { "Ingredients" }
+            }
+            Link { to: Route::Inventory {}, class: if matches!(route, Route::Inventory {}) { "bt-tab-item bt-chosen" } else { "bt-tab-item" },
+                span { class: "bt-tab-glyph", "📦" }
+                span { "Inventory" }
+            }
+            Link { to: Route::ToolsIndex {}, class: if on_tools { "bt-tab-item bt-chosen" } else { "bt-tab-item" },
+                span { class: "bt-tab-glyph", "🧮" }
+                span { "Tools" }
+            }
+            Link { to: Route::Transfer {}, class: if matches!(route, Route::Transfer {}) { "bt-tab-item bt-chosen" } else { "bt-tab-item" },
+                span { class: "bt-tab-glyph", "⇅" }
+                span { "Transfer" }
+            }
+            Link { to: Route::Options {}, class: if matches!(route, Route::Options {}) { "bt-tab-item bt-chosen" } else { "bt-tab-item" },
+                span { class: "bt-tab-glyph", "⚙" }
+                span { "Options" }
+            }
         }
     }
 }

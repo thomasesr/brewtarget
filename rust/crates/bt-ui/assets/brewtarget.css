@@ -23,11 +23,24 @@
    --bt-quiet: #6d6358;
    --bt-alarm: #a32a1e;
    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-   color-scheme: light dark;
+   color-scheme: light;
 }
 
+/* Forced dark, whichever the operating system prefers. */
+:root[data-mode="dark"] {
+   --bt-ink: #ece5db;
+   --bt-paper: #1b1714;
+   --bt-rule: #3a332c;
+   --bt-wort: #d79a4e;
+   --bt-wort-pale: #2e2419;
+   --bt-quiet: #9b9084;
+   --bt-alarm: #e2705f;
+   color-scheme: dark;
+}
+
+/* System mode, when the operating system prefers dark. */
 @media (prefers-color-scheme: dark) {
-   :root {
+   :root:not([data-mode]) {
       --bt-ink: #ece5db;
       --bt-paper: #1b1714;
       --bt-rule: #3a332c;
@@ -35,6 +48,7 @@
       --bt-wort-pale: #2e2419;
       --bt-quiet: #9b9084;
       --bt-alarm: #e2705f;
+      color-scheme: dark;
    }
 }
 
@@ -47,6 +61,10 @@ body {
 }
 
 .bt-header {
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
+   gap: 1rem;
    padding: 0.75rem 1.25rem;
    border-bottom: 1px solid var(--bt-rule);
 }
@@ -58,17 +76,33 @@ body {
    letter-spacing: 0.01em;
 }
 
+.bt-header-actions {
+   display: flex;
+   align-items: center;
+   gap: 0.4rem;
+}
+
+/* A button with no label of its own, just a glyph: the theme toggle and the menu button. */
+.bt-icon {
+   border: 0;
+   background: none;
+   color: var(--bt-ink);
+   font: inherit;
+   font-size: 1.15rem;
+   line-height: 1;
+   padding: 0.3rem 0.45rem;
+   border-radius: 4px;
+   cursor: pointer;
+}
+
+.bt-icon:hover { background: var(--bt-wort-pale); }
+
 /* The catalogue list beside the table it chooses.  One column on a narrow screen. */
 .bt-catalogue {
    display: grid;
    grid-template-columns: minmax(12rem, 16rem) 1fr;
    align-items: start;
    min-height: calc(100vh - 3.25rem);
-}
-
-@media (max-width: 48rem) {
-   .bt-catalogue { grid-template-columns: 1fr; }
-   .bt-nav { border-right: none; border-bottom: 1px solid var(--bt-rule); }
 }
 
 .bt-nav {
@@ -100,6 +134,102 @@ body {
    font-weight: 600;
 }
 
+/* The list an index page -- ingredients and profiles, or the tools -- is made of. */
+.bt-index { list-style: none; margin: 0; padding: 0; }
+
+.bt-index-item {
+   display: block;
+   padding: 0.7rem 0.75rem;
+   border-bottom: 1px solid var(--bt-rule);
+   color: var(--bt-ink);
+   text-decoration: none;
+}
+
+.bt-index-item:hover { background: var(--bt-wort-pale); }
+
+/* The mobile chrome: hidden on a wide screen, shown on a narrow one. */
+.bt-menu,
+.bt-nav-close,
+.bt-tabbar,
+.bt-backdrop { display: none; }
+
+@media (max-width: 48rem) {
+   .bt-menu { display: block; }
+
+   .bt-catalogue { grid-template-columns: 1fr; }
+
+   /* The section list slides in from the left rather than sitting beside the pane. */
+   .bt-nav {
+      position: fixed;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: min(18rem, 85vw);
+      height: auto;
+      z-index: 40;
+      padding-top: 0.5rem;
+      background: var(--bt-paper);
+      border-right: 1px solid var(--bt-rule);
+      box-shadow: 2px 0 8px rgba(0, 0, 0, 0.15);
+      transform: translateX(-100%);
+      transition: transform 0.2s ease;
+      overflow-y: auto;
+   }
+
+   .bt-nav.bt-open { transform: translateX(0); }
+
+   .bt-nav-close {
+      display: block;
+      margin: 0 0 0.25rem 0.75rem;
+      border: 0;
+      background: none;
+      color: var(--bt-quiet);
+      font: inherit;
+      font-size: 1.25rem;
+      cursor: pointer;
+   }
+
+   .bt-backdrop {
+      display: block;
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      background: rgba(0, 0, 0, 0.45);
+   }
+
+   /* The bottom bar: the primary destinations, one tap each. */
+   .bt-tabbar {
+      display: flex;
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 20;
+      background: var(--bt-paper);
+      border-top: 1px solid var(--bt-rule);
+   }
+
+   .bt-tabbar .bt-tab-item {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.1rem;
+      padding: 0.4rem 0.2rem 0.5rem;
+      font-size: 0.6875rem;
+      color: var(--bt-quiet);
+      text-decoration: none;
+      text-align: center;
+   }
+
+   .bt-tabbar .bt-tab-item .bt-tab-glyph { font-size: 1.25rem; line-height: 1; }
+
+   .bt-tabbar .bt-tab-item.bt-chosen { color: var(--bt-wort); font-weight: 600; }
+
+   /* Room for the bottom bar, and full-width fields on a small screen. */
+   .bt-pane { padding-bottom: 4.5rem; }
+}
+
 .bt-pane { padding: 1rem 1.25rem 3rem; min-width: 0; }
 
 .bt-pane h2 {
@@ -112,6 +242,8 @@ body {
 }
 
 /* A wide table scrolls inside its own pane rather than pushing the page sideways. */
+.bt-table-scroll { overflow-x: auto; }
+
 .bt-table {
    width: 100%;
    border-collapse: collapse;
@@ -160,6 +292,157 @@ body {
    color: var(--bt-alarm);
 }
 
+/* ---- Folder tree -------------------------------------------------------- */
+
+.bt-tree {
+   margin: 0;
+   padding: 0.25rem 0;
+   /*
+    * The columns are pixel widths, so the tree is as wide as they add up to and whatever
+    * scrolls it -- the classic strip, or the page -- scrolls sideways.  Deliberately not a
+    * scroll box of its own: that would be the sticky header's scroll ancestor, and the header
+    * would then scroll out of sight with the rows.
+    */
+   min-width: max-content;
+   /*
+    * ...and as tall as what holds it, so that the empty space below the last row is still part
+    * of the tree.  A `QTreeView` fills its panel, and right-clicking the blank part of it opens
+    * the same menu -- which is the only way to make a folder when the tree is empty.
+    */
+   min-height: 100%;
+}
+
+.bt-tree-header,
+.bt-tree-row {
+   display: flex;
+   align-items: center;
+   gap: 0.15rem;
+   /* The columns are given widths in pixels, so a narrow strip scrolls rather than squashing. */
+   min-width: max-content;
+}
+
+.bt-tree-header {
+   padding: 0.1rem 0.5rem 0.1rem 0.2rem;
+   border-bottom: 1px solid var(--bt-rule);
+   font-size: 0.8rem;
+   color: var(--bt-quiet);
+   position: sticky;
+   top: 0;
+   z-index: 1;
+   background: var(--bt-paper);
+}
+
+.bt-tree-row {
+   padding: 0.1rem 0.5rem 0.1rem 0.2rem;
+   border-radius: 3px;
+}
+.bt-tree-row:hover { background: var(--bt-hover); }
+
+.bt-tree-toggle {
+   width: 1.2rem;
+   height: 1.2rem;
+   padding: 0;
+   border: none;
+   background: none;
+   color: var(--bt-quiet);
+   cursor: pointer;
+   flex: 0 0 auto;
+   font-size: 0.7rem;
+}
+
+/*
+ * Every column is a fixed, draggable width.  `position: relative` is what the divider at the
+ * right edge is placed against.
+ */
+.bt-tree-name,
+.bt-tree-cell {
+   position: relative;
+   flex: 0 0 auto;
+   min-width: 0;
+   overflow: hidden;
+   text-overflow: ellipsis;
+   white-space: nowrap;
+   text-align: left;
+}
+
+.bt-tree-name {
+   display: flex;
+   align-items: center;
+   gap: 0.15rem;
+}
+
+/*
+ * A heading fills its column, so the whole width of it sorts and not only the word -- which is
+ * what clicking a `QHeaderView` section does.
+ */
+.bt-tree-header .bt-tree-name,
+.bt-tree-header .bt-tree-cell {
+   display: flex;
+   align-items: stretch;
+   user-select: none;
+}
+
+.bt-tree-cell.bt-number { text-align: right; }
+.bt-tree-header .bt-tree-cell.bt-number .bt-tree-heading { justify-content: flex-end; }
+
+/* A heading: a button, because clicking it sorts. */
+.bt-tree-heading {
+   flex: 1 1 auto;
+   align-self: stretch;
+   min-width: 0;
+   overflow: hidden;
+   text-overflow: ellipsis;
+   white-space: nowrap;
+   display: flex;
+   align-items: center;
+   gap: 0.15rem;
+   border: none;
+   background: none;
+   color: var(--bt-quiet);
+   cursor: pointer;
+   font: inherit;
+   text-align: inherit;
+   /* Room at the right for the divider, so the text is never under it. */
+   padding: 0.15rem 0.6rem 0.15rem 0.25rem;
+}
+.bt-tree-heading:hover { color: var(--bt-text); }
+
+.bt-sort {
+   font-size: 0.7em;
+   flex: 0 0 auto;
+}
+
+/* The divider between two headings, dragged to set the column's width. */
+.bt-grip {
+   /* Sits above the heading's right edge, so the rest of the heading is left to sort. */
+   position: absolute;
+   top: 0;
+   right: 0;
+   width: 6px;
+   height: 100%;
+   cursor: col-resize;
+   /* Half a pixel of rule, so the grip reads as the separator it is. */
+   border-right: 1px solid var(--bt-rule);
+   touch-action: none;
+}
+.bt-grip:hover { background: var(--bt-wort-pale); }
+
+.bt-tree-item {
+   /* Shrinkable, so a long name is cut with an ellipsis rather than pushing past its column. */
+   flex: 0 1 auto;
+   min-width: 0;
+   padding: 0.15rem 0.25rem;
+   color: var(--bt-text);
+   text-decoration: none;
+   white-space: nowrap;
+   overflow: hidden;
+   text-overflow: ellipsis;
+   display: inline-flex;
+   align-items: center;
+   gap: 0.3rem;
+}
+a.bt-tree-item:hover { text-decoration: underline; }
+
 /* ---- Recipes ------------------------------------------------------------ */
 
 /*
@@ -182,8 +465,14 @@ body {
 
 .bt-recipe-header h2 { margin: 0 0 0.5rem; font-size: 1.25rem; }
 
-/* The scale link sits on the title row, not under the facts. */
-.bt-scale { display: inline-block; margin-bottom: 0.5rem; }
+/* The actions on a recipe, spaced out and wrapping on a narrow screen. */
+.bt-recipe-actions {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 0.4rem 1.1rem;
+   margin-bottom: 0.5rem;
+}
 
 /* The facts about a recipe: brewer, style, equipment, batch, boil, efficiency. */
 .bt-facts {
@@ -280,6 +569,16 @@ body {
    gap: 0.75rem;
    margin-bottom: 0.6rem;
 }
+
+/* The toolbar above the printable recipe, with the way back and the Print button. */
+.bt-print-toolbar {
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
+   margin-bottom: 0.75rem;
+}
+
+.bt-print-header h1 { margin: 0 0 0.5rem; font-size: 1.4rem; }
 
 .bt-primary,
 .bt-secondary {
@@ -439,6 +738,18 @@ body {
 
 .bt-ions { gap: 0.25rem 1.25rem; }
 
+/* A recipe's version history: the older and newer versions, one link each. */
+.bt-versions { list-style: none; margin: 0.25rem 0 0; padding: 0; }
+
+.bt-versions li {
+   display: flex;
+   gap: 0.5rem;
+   align-items: baseline;
+   padding: 0.2rem 0;
+}
+
+.bt-quiet { color: var(--bt-quiet); font-size: 0.8125rem; }
+
 /*
  * The style rulers: each recipe figure as a marker against the range its style allows.  A
  * hand-painted widget (`RangedSlider`) in the Qt application, CSS here.  The green and the
@@ -479,6 +790,26 @@ body {
    background: rgb(0, 127, 0);
 }
 
+/*
+ * The colour ruler's range: a pane of glass held over the beer colours rather than a block
+ * painted on top of them.  `MainWindow` draws it with a transparent brush and a 3px round-capped
+ * black pen; a border on a box with no background is the same picture.
+ */
+.bt-ruler-band.bt-window {
+   background: none;
+   border: 3px solid rgba(0, 0, 0, 0.85);
+   border-radius: 4px;
+   box-sizing: border-box;
+}
+
+/* The white-to-clear sheen `paintEvent` lays over every slider to suggest glass. */
+.bt-ruler-glass {
+   position: absolute;
+   inset: 0;
+   pointer-events: none;
+   background: linear-gradient(to bottom, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0));
+}
+
 .bt-ruler-tick {
    position: absolute;
    top: 0;
@@ -494,6 +825,22 @@ body {
    width: 2px;
    background: #fff;
    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+
+/*
+ * The colour ruler's marker is a half-height white tick (`setMarkerBrush` with a top-half
+ * gradient), so that the glass pane below it is not cut in two by a full-height line.
+ */
+.bt-ruler-marker.bt-half {
+   width: 4px;
+   box-shadow: none;
+   background: linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 1) 0%,
+      rgba(255, 255, 255, 1) 49%,
+      rgba(255, 255, 255, 0) 50%,
+      rgba(255, 255, 255, 0) 100%
+   );
 }
 
 .bt-ruler-value {
@@ -526,10 +873,17 @@ body {
 
 /* The brew day sheet is meant to be printed and carried to the kettle. */
 @media print {
-   .bt-nav, .bt-header, .bt-tabs, .bt-toolbar, .bt-back { display: none !important; }
+   .bt-nav, .bt-header, .bt-tabs, .bt-toolbar, .bt-back, .bt-print-toolbar { display: none !important; }
+   /* The classic frame's chrome is a window, not a document: print what is in the pane. */
+   .bt-menubar, .bt-tree-strip, .bt-splitter, .bt-drag-overlay { display: none !important; }
+   .bt-classic, .bt-classic-body { display: block; height: auto; }
+   .bt-classic-pane { overflow: visible; padding: 0; background: #fff; }
    .bt-catalogue { display: block; }
    .bt-pane { padding: 0; }
    body { background: #fff; color: #000; }
+   /* The full-recipe page prints as one continuous document. */
+   .bt-print-header h1 { margin: 0 0 0.5rem; }
+   .bt-table th { position: static; }
 }
 
 /* ---- Tools -------------------------------------------------------------- */
@@ -603,6 +957,54 @@ body {
    z-index: 1000;
 }
 
+/* The modal dialog: a window over a dimmed screen, opened instead of navigating. */
+.bt-dialog-backdrop {
+   position: fixed;
+   inset: 0;
+   background: rgba(0, 0, 0, 0.45);
+   z-index: 1000;
+}
+
+.bt-dialog {
+   position: fixed;
+   top: 50%;
+   left: 50%;
+   transform: translate(-50%, -50%);
+   z-index: 1001;
+   display: flex;
+   flex-direction: column;
+   width: min(48rem, calc(100vw - 2rem));
+   max-height: calc(100vh - 2rem);
+   background: var(--bt-paper);
+   color: var(--bt-ink);
+   border: 1px solid var(--bt-rule);
+   border-radius: 8px;
+   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+}
+
+.bt-dialog-title {
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
+   gap: 1rem;
+   padding: 0.6rem 0.8rem;
+   border-bottom: 1px solid var(--bt-rule);
+   font-weight: 600;
+}
+
+.bt-dialog-close {
+   border: none;
+   background: none;
+   color: var(--bt-quiet);
+   font-size: 1.2rem;
+   line-height: 1;
+   cursor: pointer;
+   padding: 0.1rem 0.4rem;
+}
+.bt-dialog-close:hover { color: var(--bt-text); }
+
+.bt-dialog-body { padding: 1rem; overflow: auto; }
+
 .bt-alarm-card {
    background: var(--bt-paper);
    color: var(--bt-ink);
@@ -620,6 +1022,34 @@ body {
 .bt-alarm-stop {
    font-size: 1.1rem;
    padding: 0.6rem 1.5rem;
+}
+
+/* The copy-recipe dialog: a scrollable, monospace block of text or BBCode. */
+.bt-format-card {
+   background: var(--bt-paper);
+   color: var(--bt-ink);
+   border: 1px solid var(--bt-rule);
+   border-radius: 8px;
+   padding: 1rem 1.25rem;
+   width: min(40rem, 100%);
+   max-height: 85vh;
+   overflow: auto;
+}
+
+.bt-format-card h2 { margin: 0 0 0.5rem; font-size: 1.1rem; }
+
+.bt-format-area {
+   width: 100%;
+   min-height: 16rem;
+   margin: 0.75rem 0;
+   padding: 0.5rem;
+   border: 1px solid var(--bt-rule);
+   border-radius: 3px;
+   background: var(--bt-paper);
+   color: var(--bt-ink);
+   font-family: ui-monospace, monospace;
+   font-size: 0.8125rem;
+   white-space: pre;
 }
 
 /* ---- Brew logs ---------------------------------------------------------- */
@@ -788,4 +1218,649 @@ body {
    background: var(--bt-paper);
    color: inherit;
    font: inherit;
+}
+
+/* ---- Classic Qt Fusion theme -------------------------------------------- */
+
+/*
+ * A faithful Qt Fusion replica: neutral gray window, white fields, raised beveled buttons,
+ * sunken inputs, boxed tabs and a blue selection highlight.  Overrides the modern theme's
+ * colours and the look of the widgets without touching the markup.
+ */
+
+/*
+ * How large the classic frame is drawn.  Everything in it is sized in `rem`, so scaling the root
+ * font size scales the whole thing -- text, padding, icons and all -- the way Qt's own
+ * application font size does.  The modern theme is responsive and is left alone.
+ */
+:root[data-theme="classic"] {
+   font-size: calc(100% * var(--bt-scale, 1));
+   --bt-ink: #000000;
+   --bt-paper: #efefef;
+   --bt-rule: #c0c0c0;
+   --bt-wort: #308cc6;
+   --bt-wort-pale: #d6e8f6;
+   --bt-quiet: #5a5a5a;
+   --bt-alarm: #c0392b;
+   --bt-base: #ffffff;
+   --bt-border: #9d9d9d;
+   color-scheme: light;
+}
+
+:root[data-theme="classic"][data-mode="dark"] {
+   --bt-ink: #eff0f1;
+   --bt-paper: #31363b;
+   --bt-rule: #565d63;
+   --bt-wort: #3daee9;
+   --bt-wort-pale: #26303a;
+   --bt-quiet: #b1b6bb;
+   --bt-alarm: #e07a70;
+   --bt-base: #232629;
+   --bt-border: #565d63;
+   color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+   :root[data-theme="classic"]:not([data-mode]) {
+      --bt-ink: #eff0f1;
+      --bt-paper: #31363b;
+      --bt-rule: #565d63;
+      --bt-wort: #3daee9;
+      --bt-wort-pale: #26303a;
+      --bt-quiet: #b1b6bb;
+      --bt-alarm: #e07a70;
+      --bt-base: #232629;
+      --bt-border: #565d63;
+      color-scheme: dark;
+   }
+}
+
+/* The shell. */
+:root[data-theme="classic"] .bt-header { background: #e3e3e3; }
+:root[data-theme="classic"][data-mode="dark"] .bt-header { background: #272b30; }
+@media (prefers-color-scheme: dark) {
+   :root[data-theme="classic"]:not([data-mode]) .bt-header { background: #272b30; }
+}
+
+/* Buttons: raised, with a pressed (sunken) state. */
+:root[data-theme="classic"] .bt-primary,
+:root[data-theme="classic"] .bt-secondary,
+:root[data-theme="classic"] .bt-danger,
+:root[data-theme="classic"] .bt-add {
+   border: 1px solid var(--bt-border);
+   border-radius: 3px;
+   background: linear-gradient(var(--bt-base), #e2e2e2);
+   color: var(--bt-ink);
+   box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.6), inset -1px -1px 0 rgba(0, 0, 0, 0.12);
+   padding: 0.3rem 0.9rem;
+}
+
+:root[data-theme="classic"] .bt-primary:active,
+:root[data-theme="classic"] .bt-secondary:active,
+:root[data-theme="classic"] .bt-danger:active {
+   background: #d5d5d5;
+   box-shadow: inset 1px 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+:root[data-theme="classic"] .bt-primary {
+   background: linear-gradient(#4da3d1, #2a82b8);
+   border-color: #256d99;
+   color: #fff;
+   box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.35), inset -1px -1px 0 rgba(0, 0, 0, 0.2);
+}
+
+:root[data-theme="classic"] .bt-danger {
+   color: var(--bt-alarm);
+}
+
+:root[data-theme="classic"] .bt-link { color: var(--bt-wort); }
+
+/* The bevel reads too bright on the dark palette, so tone it down there. */
+:root[data-theme="classic"][data-mode="dark"] .bt-primary,
+:root[data-theme="classic"][data-mode="dark"] .bt-secondary,
+:root[data-theme="classic"][data-mode="dark"] .bt-danger,
+:root[data-theme="classic"][data-mode="dark"] .bt-add {
+   box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.12), inset -1px -1px 0 rgba(0, 0, 0, 0.3);
+}
+@media (prefers-color-scheme: dark) {
+   :root[data-theme="classic"]:not([data-mode]) .bt-primary,
+   :root[data-theme="classic"]:not([data-mode]) .bt-secondary,
+   :root[data-theme="classic"]:not([data-mode]) .bt-danger,
+   :root[data-theme="classic"]:not([data-mode]) .bt-add {
+      box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.12), inset -1px -1px 0 rgba(0, 0, 0, 0.3);
+   }
+}
+
+/* Inputs: white, sunken. */
+:root[data-theme="classic"] .bt-field input,
+:root[data-theme="classic"] .bt-field select,
+:root[data-theme="classic"] .bt-field textarea,
+:root[data-theme="classic"] .bt-search input {
+   background: var(--bt-base);
+   border: 1px solid var(--bt-border);
+   border-radius: 0;
+   color: var(--bt-ink);
+   box-shadow: inset 1px 1px 2px rgba(0, 0, 0, 0.12);
+}
+
+:root[data-theme="classic"] .bt-field input:focus-visible,
+:root[data-theme="classic"] .bt-field select:focus-visible,
+:root[data-theme="classic"] .bt-field textarea:focus-visible {
+   outline: 1px dotted var(--bt-wort);
+   outline-offset: -1px;
+   box-shadow: none;
+}
+
+/* A group heading reads like a QGroupBox title. */
+:root[data-theme="classic"] .bt-group {
+   color: var(--bt-ink);
+   border-bottom: 0;
+   padding: 0;
+   font-weight: 600;
+}
+
+/* Tabs: folder-style, the active one joined to its pane. */
+:root[data-theme="classic"] .bt-tabs { border-bottom: 1px solid var(--bt-border); }
+
+:root[data-theme="classic"] .bt-tab {
+   border: 1px solid var(--bt-border);
+   border-bottom: none;
+   border-radius: 3px 3px 0 0;
+   margin-right: 2px;
+   color: var(--bt-ink);
+}
+
+:root[data-theme="classic"] .bt-tab.bt-chosen {
+   background: var(--bt-base);
+   margin-bottom: -1px;
+   padding-bottom: 0.55rem;
+   color: var(--bt-ink);
+}
+
+/* Tables: gray header with gridlines. */
+:root[data-theme="classic"] .bt-table th {
+   background: #e3e3e3;
+   color: var(--bt-ink);
+   border: 1px solid var(--bt-rule);
+   position: static;
+}
+
+:root[data-theme="classic"] .bt-table td {
+   background: var(--bt-base);
+   border: 1px solid #e6e6e6;
+}
+
+:root[data-theme="classic"] .bt-table tbody tr:hover { background: var(--bt-wort-pale); }
+
+/* Selection and nav. */
+:root[data-theme="classic"] .bt-nav-item.bt-chosen {
+   background: var(--bt-wort);
+   color: #fff;
+   box-shadow: none;
+}
+
+:root[data-theme="classic"] .bt-nav-item:hover { background: var(--bt-wort-pale); }
+
+/* Facts and figures keep their structure but on the gray background. */
+:root[data-theme="classic"] .bt-figure,
+:root[data-theme="classic"] .bt-fact { background: var(--bt-base); }
+
+/* ---- Classic shell layout ---------------------------------------------- */
+
+:root[data-theme="classic"] .bt-classic {
+   display: flex;
+   flex-direction: column;
+   height: 100vh;
+   background: var(--bt-paper);
+   color: var(--bt-ink);
+}
+
+/* Menu bar, emulated: a browser has no native menu bar. */
+:root[data-theme="classic"] .bt-menubar {
+   display: flex;
+   position: relative;
+   z-index: 500;
+   background: var(--bt-paper);
+   border-bottom: 1px solid var(--bt-border);
+   padding: 0 0.25rem;
+}
+:root[data-theme="classic"] .bt-menubar-menu { position: relative; }
+
+:root[data-theme="classic"] .bt-menubar-item {
+   border: none;
+   background: none;
+   color: var(--bt-ink);
+   font: inherit;
+   padding: 0.3rem 0.6rem;
+   cursor: default;
+}
+:root[data-theme="classic"] .bt-menubar-item:hover,
+:root[data-theme="classic"] .bt-menubar-item.bt-open {
+   background: var(--bt-wort);
+   color: #fff;
+}
+
+:root[data-theme="classic"] .bt-menu-panel {
+   position: absolute;
+   top: 100%;
+   left: 0;
+   min-width: 12rem;
+   background: var(--bt-base);
+   border: 1px solid var(--bt-border);
+   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+   display: flex;
+   flex-direction: column;
+   padding: 0.15rem 0;
+}
+
+:root[data-theme="classic"] .bt-menu-item {
+   padding: 0.35rem 0.8rem;
+   border: none;
+   background: none;
+   color: var(--bt-ink);
+   text-decoration: none;
+   text-align: left;
+   font: inherit;
+   cursor: pointer;
+}
+:root[data-theme="classic"] .bt-menu-item:hover { background: var(--bt-wort); color: #fff; }
+:root[data-theme="classic"] .bt-menu-item.bt-disabled { color: var(--bt-quiet); cursor: default; }
+:root[data-theme="classic"] .bt-menu-item.bt-disabled:hover { background: none; color: var(--bt-quiet); }
+
+:root[data-theme="classic"] .bt-menu-backdrop {
+   position: fixed;
+   inset: 0;
+   z-index: 400;
+   background: transparent;
+}
+
+/* Toolbar. */
+:root[data-theme="classic"] .bt-toolbar {
+   display: flex;
+   justify-content: flex-start;
+   gap: 0.25rem;
+   padding: 0.25rem;
+   margin-bottom: 0;
+   background: var(--bt-paper);
+   border-bottom: 1px solid var(--bt-border);
+}
+:root[data-theme="classic"] .bt-toolbtn {
+   display: inline-flex;
+   align-items: center;
+   justify-content: center;
+   width: 2rem;
+   height: 2rem;
+   padding: 0;
+   border: 1px solid transparent;
+   border-radius: 3px;
+   background: none;
+   color: var(--bt-ink);
+   cursor: pointer;
+}
+:root[data-theme="classic"] .bt-toolbtn:hover { background: var(--bt-wort-pale); }
+:root[data-theme="classic"] .bt-toolbtn:disabled { opacity: 0.4; cursor: default; }
+
+:root[data-theme="classic"] .bt-toolsep {
+   width: 1px;
+   align-self: stretch;
+   margin: 0.25rem;
+   background: var(--bt-border);
+}
+
+/* Body: the tree strip and the pane it leaves room for. */
+:root[data-theme="classic"] .bt-classic-body {
+   flex: 1;
+   display: flex;
+   min-height: 0;
+}
+
+:root[data-theme="classic"] .bt-tree-strip {
+   display: flex;
+   flex-direction: column;
+   border-right: 1px solid var(--bt-border);
+   background: var(--bt-paper);
+   width: 22rem;
+   flex: 0 0 auto;
+}
+
+/* The draggable divider between the tree strip and the pane. */
+:root[data-theme="classic"] .bt-splitter {
+   width: 5px;
+   flex: 0 0 auto;
+   cursor: col-resize;
+   background: var(--bt-paper);
+   border-left: 1px solid var(--bt-border);
+   border-right: 1px solid var(--bt-border);
+}
+:root[data-theme="classic"] .bt-splitter:hover { background: var(--bt-wort-pale); }
+
+/* The scale control: a slider to find the size by eye, a box to type an exact one. */
+.bt-scale {
+   display: flex;
+   align-items: center;
+   gap: 0.5rem;
+}
+.bt-scale input[type="range"] { flex: 1 1 8rem; min-width: 0; }
+.bt-scale-number { flex: 0 0 5rem; }
+.bt-scale input:disabled,
+.bt-scale button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ---- The tree's right-click menu ---------------------------------------- */
+
+/*
+ * A `QMenu`, as Fusion draws one: a one-pixel frame round the window colour, tight rows with a
+ * gutter down the left where Qt puts an icon or a tick, a full-width blue bar under the pointer,
+ * and hairline separators.  Not a stack of web buttons.
+ */
+
+/* The sheet behind it, so a click anywhere puts it away -- what a `QMenu` does by grabbing the
+ * mouse while it is up. */
+.bt-context-backdrop {
+   position: fixed;
+   inset: 0;
+   z-index: 1200;
+}
+
+.bt-context {
+   position: fixed;
+   /*
+    * Where the click was, but never off the edge: `min()` keeps the panel on screen without
+    * anything having to measure it.
+    */
+   left: min(var(--bt-menu-x, 0px), calc(100vw - 15rem));
+   top: min(var(--bt-menu-y, 0px), calc(100vh - 12rem));
+   /*
+    * However tall the menu turns out to be, it stops at the bottom of the window and scrolls
+    * the rest, as a `QMenu` too tall for its screen does.  The clamp above cannot know the
+    * height; this does not need to.
+    */
+   max-height: calc(100vh - min(var(--bt-menu-y, 0px), calc(100vh - 12rem)) - 0.5rem);
+   overflow-y: auto;
+   z-index: 1201;
+   min-width: 11rem;
+   padding: 2px;
+   background: var(--bt-paper);
+   border: 1px solid var(--bt-border, var(--bt-rule));
+   border-radius: 2px;
+   box-shadow: 2px 3px 8px rgba(0, 0, 0, 0.3);
+   font-size: 0.8125rem;
+   line-height: 1.2;
+   /* A menu is not a document: dragging a selection across it is not a thing anyone wants. */
+   user-select: none;
+}
+
+.bt-context-item {
+   display: flex;
+   align-items: center;
+   width: 100%;
+   /* The left gutter is where Qt draws an icon or a tick; nothing of ours fills it yet, but the
+    * text lines up where a Qt menu's text lines up. */
+   padding: 3px 1.25rem 3px 1.75rem;
+   border: none;
+   border-radius: 0;
+   background: none;
+   color: var(--bt-text, var(--bt-ink));
+   font: inherit;
+   text-align: left;
+   white-space: nowrap;
+   cursor: default;
+}
+.bt-context-item:hover:not(:disabled),
+.bt-context-item:focus-visible:not(:disabled) {
+   background: var(--bt-wort);
+   color: #fff;
+   outline: none;
+}
+.bt-context-item:disabled {
+   color: var(--bt-quiet);
+   opacity: 0.7;
+}
+
+/* A hairline, inset from the frame, as `QMenu`'s separators are. */
+.bt-context-rule {
+   height: 1px;
+   margin: 3px 2px;
+   background: var(--bt-rule);
+}
+
+/* A submenu opens on hover and sits against its parent row, as a `QMenu`'s does. */
+.bt-context-sub { position: relative; }
+.bt-context-more .bt-context-arrow {
+   margin-left: auto;
+   padding-left: 1rem;
+   font-size: 0.7em;
+   color: var(--bt-quiet);
+}
+.bt-context-sub > .bt-context-panel {
+   display: none;
+   position: absolute;
+   /* A submenu hangs off its row, so the panel's own clamp does not apply to it. */
+   max-height: 80vh;
+   left: 100%;
+   top: -3px;
+   right: auto;
+   bottom: auto;
+}
+.bt-context-sub:hover > .bt-context-panel,
+.bt-context-sub:focus-within > .bt-context-panel { display: block; }
+.bt-context-sub:hover > .bt-context-more { background: var(--bt-wort); color: #fff; }
+.bt-context-sub:hover > .bt-context-more .bt-context-arrow { color: inherit; }
+
+/* The box that asks for a folder name, or for a new name. */
+.bt-context-ask {
+   display: flex;
+   flex-direction: column;
+   gap: 0.3rem;
+   padding: 0.4rem 0.6rem;
+}
+.bt-context-ask label { font-size: 0.75rem; color: var(--bt-quiet); }
+.bt-context-ask input { min-width: 12rem; }
+
+.bt-context-problem {
+   margin: 0;
+   padding: 0.35rem 0.6rem;
+   color: var(--bt-alarm);
+   font-size: 0.75rem;
+   white-space: normal;
+   max-width: 18rem;
+}
+
+/*
+ * In the classic theme the menu is Fusion's: a sharper frame, the selection blue, and the
+ * window colour behind it rather than the modern theme's paper.
+ */
+:root[data-theme="classic"] .bt-context {
+   border-radius: 0;
+   border-color: #767676;
+   box-shadow: 1px 2px 6px rgba(0, 0, 0, 0.35);
+}
+:root[data-theme="classic"][data-mode="dark"] .bt-context { border-color: #5c6066; }
+
+.bt-drag-overlay {
+   position: fixed;
+   inset: 0;
+   z-index: 1000;
+   cursor: col-resize;
+   user-select: none;
+   touch-action: none;
+   display: none;
+}
+.bt-drag-overlay.bt-dragging { display: block; }
+
+:root[data-theme="classic"] .bt-strip-body {
+   /*
+    * Fills what is left of the strip below the wordmark.  Without this it is only as tall as
+    * the rows in it, and the blank part of the sidebar belongs to nothing -- which is where
+    * right-clicking to make a folder has to work.
+    */
+   flex: 1;
+   display: flex;
+   min-height: 0;
+}
+
+:root[data-theme="classic"] .bt-strip-tabs {
+   display: flex;
+   flex-direction: column;
+   gap: 2px;
+   padding: 3px 2px;
+   border-right: 1px solid var(--bt-border);
+   flex: 0 0 auto;
+}
+:root[data-theme="classic"] .bt-strip-tab {
+   display: inline-flex;
+   align-items: center;
+   justify-content: center;
+   width: 2rem;
+   height: 2rem;
+   border: 1px solid transparent;
+   border-radius: 3px;
+   background: var(--bt-paper);
+   cursor: pointer;
+   padding: 0;
+}
+:root[data-theme="classic"] .bt-strip-tab:hover { background: var(--bt-wort-pale); }
+:root[data-theme="classic"] .bt-strip-tab.bt-chosen {
+   background: var(--bt-wort-pale);
+   box-shadow: inset 2px 0 0 var(--bt-wort);
+}
+
+:root[data-theme="classic"] .bt-strip-tree {
+   flex: 1;
+   overflow: auto;
+   padding: 0.25rem;
+}
+
+:root[data-theme="classic"] .bt-classic-pane {
+   flex: 1;
+   min-width: 0;
+   overflow: auto;
+   background: var(--bt-base);
+   padding: 0.75rem;
+}
+
+/* ---- Classic editor dialog --------------------------------------------- */
+
+:root[data-theme="classic"] .bt-editor-classic {
+   display: flex;
+   min-height: 0;
+}
+
+:root[data-theme="classic"] .bt-west-tabs {
+   display: flex;
+   flex-direction: column;
+   border-right: 1px solid var(--bt-border);
+   min-width: 8.5rem;
+   flex: 0 0 auto;
+}
+:root[data-theme="classic"] .bt-west-tab {
+   border: 1px solid var(--bt-border);
+   border-right: none;
+   border-radius: 3px 0 0 3px;
+   margin: 2px 0;
+   padding: 0.4rem 0.6rem;
+   background: var(--bt-paper);
+   color: var(--bt-ink);
+   text-align: left;
+   cursor: pointer;
+   white-space: nowrap;
+}
+:root[data-theme="classic"] .bt-west-tab.bt-chosen {
+   background: var(--bt-base);
+   border-right-color: var(--bt-base);
+   margin-right: -1px;
+   font-weight: 600;
+}
+
+:root[data-theme="classic"] .bt-editor-page {
+   flex: 1;
+   min-width: 0;
+   padding: 0.5rem 0.75rem;
+   overflow: auto;
+}
+
+/* A boxed group of fields, as QGroupBox draws it. */
+:root[data-theme="classic"] .bt-groupbox {
+   border: 1px solid var(--bt-border);
+   border-radius: 3px;
+   margin: 0 0 0.75rem;
+   padding: 0.5rem 0.75rem 0.75rem;
+}
+:root[data-theme="classic"] .bt-groupbox legend {
+   padding: 0 0.3rem;
+   font-weight: 600;
+   color: var(--bt-ink);
+}
+
+/* A form row: the label on the left, the control on the right. */
+:root[data-theme="classic"] .bt-form-row {
+   display: flex;
+   align-items: center;
+   gap: 0.75rem;
+   margin: 0.25rem 0;
+}
+:root[data-theme="classic"] .bt-form-label {
+   flex: 0 0 11rem;
+   text-align: right;
+   color: var(--bt-ink);
+}
+:root[data-theme="classic"] .bt-form-row input,
+:root[data-theme="classic"] .bt-form-row select,
+:root[data-theme="classic"] .bt-form-row textarea {
+   flex: 1;
+   min-width: 0;
+   border: 1px solid var(--bt-border);
+   border-radius: 3px;
+   padding: 0.25rem 0.4rem;
+   background: var(--bt-base);
+   color: var(--bt-ink);
+   font: inherit;
+   box-shadow: inset 1px 1px 2px rgba(0, 0, 0, 0.12);
+}
+:root[data-theme="classic"] .bt-form-row input:focus-visible,
+:root[data-theme="classic"] .bt-form-row select:focus-visible,
+:root[data-theme="classic"] .bt-form-row textarea:focus-visible {
+   outline: 1px dotted var(--bt-wort);
+   outline-offset: -1px;
+   box-shadow: none;
+}
+
+/* ---- Icons -------------------------------------------------------------- */
+
+.bt-icon-img {
+   display: inline-block;
+   object-fit: contain;
+   flex: 0 0 auto;
+}
+
+/* The modern header logo, beside the title. */
+.bt-header-logo {
+   height: 1.5rem;
+   margin-right: 0.4rem;
+   vertical-align: -0.4em;
+}
+
+/* The wordmark above the classic tree strip. */
+.bt-strip-wordmark {
+   display: block;
+   height: 2rem;
+   margin: 0.5rem auto 0.25rem;
+}
+
+/* A folder in a tree. */
+.bt-tree-folder {
+   width: 1rem;
+   height: 1rem;
+   margin-right: 0.35rem;
+   vertical-align: middle;
+}
+
+/* Icon and label sit on one row. */
+.bt-strip-tab,
+.bt-menu-item,
+.bt-toolbtn,
+.bt-index-item,
+.bt-tool-heading {
+   display: inline-flex;
+   align-items: center;
+   gap: 0.35rem;
 }

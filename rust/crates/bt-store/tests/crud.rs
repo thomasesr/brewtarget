@@ -337,7 +337,7 @@ async fn deleting_a_recipe_removes_what_it_owns_but_keeps_named_profiles() {
     .await
     .expect("instruction");
 
-    bt_store::recipes::delete(&store, recipe_id).await.expect("delete");
+    bt_store::recipes::delete(&store, recipe_id, false).await.expect("delete");
 
     assert!(tables::recipe::get(&store, recipe_id).await.expect("get").is_none());
     assert!(tables::hop_in_recipe::list(&store).await.expect("list").is_empty(), "additions go with the recipe");
@@ -348,7 +348,7 @@ async fn deleting_a_recipe_removes_what_it_owns_but_keeps_named_profiles() {
     assert!(tables::boil_step::list(&store).await.expect("list").is_empty(), "and takes its steps with it");
 
     // Deleting something that is not there is not an error.
-    bt_store::recipes::delete(&store, recipe_id).await.expect("second delete");
+    bt_store::recipes::delete(&store, recipe_id, false).await.expect("second delete");
 }
 
 /// An unnamed profile shared by two recipes survives the first of them being deleted.
@@ -372,10 +372,10 @@ async fn an_unnamed_profile_still_in_use_is_left_alone() {
         );
     }
 
-    bt_store::recipes::delete(&store, ids[0]).await.expect("delete the first");
+    bt_store::recipes::delete(&store, ids[0], false).await.expect("delete the first");
     assert!(tables::boil::get(&store, shared_boil).await.expect("get").is_some(), "the second recipe still uses it");
 
-    bt_store::recipes::delete(&store, ids[1]).await.expect("delete the second");
+    bt_store::recipes::delete(&store, ids[1], false).await.expect("delete the second");
     assert!(tables::boil::get(&store, shared_boil).await.expect("get").is_none(), "now nothing uses it");
 }
 
@@ -493,7 +493,7 @@ async fn a_new_recipe_arrives_with_a_boil_and_a_fermentation() {
     // the same names, so it is what happens here.
     assert_eq!(boil.name.as_deref(), Some("Automatically-created Boil for Best Bitter"));
     let boil_id = boil.id;
-    bt_store::recipes::delete(&store, recipe.id()).await.expect("delete");
+    bt_store::recipes::delete(&store, recipe.id(), false).await.expect("delete");
     assert!(bt_store::recipes::load(&store, recipe.id()).await.expect("look").is_none(), "the recipe is gone");
     assert!(tables::boil::get(&store, boil_id).await.expect("look").is_some(), "a named profile is kept");
 }

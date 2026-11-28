@@ -21,6 +21,7 @@
 
 pub mod client;
 pub mod route;
+pub mod theme;
 pub mod views;
 
 pub use client::{ApiError, Client};
@@ -36,10 +37,11 @@ pub fn App() -> Element {
 
     rsx! {
         document::Link { rel: "stylesheet", href: asset!("/assets/brewtarget.css") }
+        document::Link { rel: "icon", href: asset!("/assets/icons/brewtarget.svg") }
         main { class: "bt-app",
-            // Every screen has its own address, so the Back button, a reload and a link
-            // someone was sent all work.  See `route`.
-            Router::<Route> {}
+            // The theme provider fetches the brewer's choice, applies it to the page, and
+            // renders the router under it so every screen can reach the choice.
+            theme::ThemeProvider {}
         }
     }
 }

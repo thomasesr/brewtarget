@@ -324,9 +324,18 @@ pub async fn copy(store: &Store, id: i32, today: NaiveDate) -> Result<Recipe, St
         ..original.row.clone()
     };
     let new_id = tables::recipe::insert(store, &row).await?;
+    copy_additions(store, &original, new_id, true).await?;
 
-    // The four sets of additions, each pointed at the new recipe.  `id: 0` so the database
-    // assigns a key rather than the copy fighting the original for one.
+    load(store, new_id)
+        .await?
+        .ok_or_else(|| StoreError::Invalid(format!("recipe {new_id} vanished after being stored")))
+}
+
+/// Copy a recipe's additions, and -- where asked -- its brew logs, onto a new recipe row.
+///
+/// The additions are deep-copied because they belong to the recipe; `id: 0` lets the database
+/// assign a key rather than the copy fighting the original for one.
+async fn copy_additions(store: &Store, original: &Recipe, new_id: i32, brew_logs: bool) -> Result<(), StoreError> {
     for addition in &original.fermentables {
         let copied = FermentableInRecipeRow { id: 0, recipe_id: Some(new_id), ..addition.addition.clone() };
         tables::fermentable_in_recipe::insert(store, &copied).await?;
@@ -343,14 +352,95 @@ pub async fn copy(store: &Store, id: i32, today: NaiveDate) -> Result<Recipe, St
         let copied = YeastInRecipeRow { id: 0, recipe_id: Some(new_id), ..addition.addition.clone() };
         tables::yeast_in_recipe::insert(store, &copied).await?;
     }
-    for log in &original.brew_logs {
-        let copied = BrewLogRow { id: 0, recipe_id: Some(new_id), ..log.clone() };
-        tables::brew_log::insert(store, &copied).await?;
+    if brew_logs {
+        for log in &original.brew_logs {
+            let copied = BrewLogRow { id: 0, recipe_id: Some(new_id), ..log.clone() };
+            tables::brew_log::insert(store, &copied).await?;
+        }
     }
+    Ok(())
+}
 
-    load(store, new_id)
-        .await?
-        .ok_or_else(|| StoreError::Invalid(format!("recipe {new_id} vanished after being stored")))
+/// Take a snapshot of a recipe: the previous version it can be compared with, and later
+/// descended from.
+///
+/// Ported from `RecipeUtils::prepareForPropertyChange`.  The recipe is deep-copied, but its brew
+/// logs are *moved* rather than copied -- they record what was actually brewed, which is the
+/// snapshot's state, not the recipe's next one.  The copy becomes the recipe's ancestor, so the
+/// recipe now descends from what it used to be.
+///
+/// Returns the snapshot's key.
+pub async fn snapshot(store: &Store, recipe_id: i32, today: NaiveDate) -> Result<i32, StoreError> {
+    let original =
+        load(store, recipe_id).await?.ok_or_else(|| StoreError::Invalid(format!("no recipe with id {recipe_id}")))?;
+
+    // Same name, today's date, unlocked and ancestor-less, exactly as the copy constructor makes
+    // it: the snapshot is a leaf of the version chain.
+    let row = RecipeRow {
+        id: 0,
+        name: original.row.name.clone(),
+        date: Some(today),
+        locked: None,
+        ancestor_id: None,
+        ..original.row.clone()
+    };
+    let snapshot_id = tables::recipe::insert(store, &row).await?;
+    copy_additions(store, &original, snapshot_id, false).await?;
+
+    // Move the brew logs onto the snapshot, then point the recipe at it.
+    for log in &original.brew_logs {
+        let mut moved = log.clone();
+        moved.recipe_id = Some(snapshot_id);
+        tables::brew_log::update(store, &moved).await?;
+    }
+    let mut edited = original.row.clone();
+    edited.ancestor_id = Some(snapshot_id);
+    tables::recipe::update(store, &edited).await?;
+
+    Ok(snapshot_id)
+}
+
+/// The recipes a recipe descends from, oldest first, by walking `ancestor_id`.
+///
+/// Ported from `Recipe::ancestors`, which stops at a recipe that is its own ancestor or has none.
+pub async fn ancestors(store: &Store, recipe_id: i32) -> Result<Vec<RecipeRow>, StoreError> {
+    let mut chain = Vec::new();
+    let mut current = recipe_id;
+    // A cycle cannot loop forever because each step moves to a different key, and the database
+    // has finitely many recipes; the self-ancestor and null cases both end the walk.
+    while let Some(recipe) = tables::recipe::get(store, current).await? {
+        let Some(ancestor) = recipe.ancestor_id.filter(|ancestor| *ancestor != current) else {
+            break;
+        };
+        let Some(previous) = tables::recipe::get(store, ancestor).await? else {
+            break;
+        };
+        chain.push(previous);
+        current = ancestor;
+    }
+    Ok(chain)
+}
+
+/// The recipes that descend from a recipe: the snapshots newer versions were cut from it as.
+pub async fn descendants(store: &Store, recipe_id: i32) -> Result<Vec<RecipeRow>, StoreError> {
+    let sql = store.placeholders("SELECT * FROM recipe WHERE ancestor_id = ? AND (deleted IS NULL OR deleted = FALSE)");
+    Ok(dispatch!(store, |pool| { sqlx::query_as::<_, RecipeRow>(&sql).bind(recipe_id).fetch_all(pool).await? }))
+}
+
+/// The recipes that have been superseded -- that some other, newer recipe descends from.  These
+/// are the "snapshots" the recipe list hides unless asked to show them.
+pub async fn superseded(store: &Store) -> Result<std::collections::BTreeSet<i32>, StoreError> {
+    let sql = store.placeholders(
+        "SELECT DISTINCT ancestor_id FROM recipe WHERE ancestor_id IS NOT NULL AND ancestor_id <> id AND (deleted IS NULL OR deleted = FALSE)",
+    );
+    Ok(dispatch!(store, |pool| { sqlx::query_scalar::<_, i32>(&sql).fetch_all(pool).await? }).into_iter().collect())
+}
+
+/// The recipes the list shows: not deleted, and not superseded when snapshots are hidden.
+pub async fn list(store: &Store, show_snapshots: bool) -> Result<Vec<RecipeRow>, StoreError> {
+    let rows = tables::recipe::list(store).await?;
+    let superseded = if show_snapshots { std::collections::BTreeSet::new() } else { superseded(store).await? };
+    Ok(rows.into_iter().filter(|row| !row.deleted.unwrap_or(false) && !superseded.contains(&row.id)).collect())
 }
 
 /// Brew a recipe: start a brew log for it, and take what it uses out of stock.
@@ -390,21 +480,34 @@ pub async fn brew(store: &Store, recipe_id: i32, log: &BrewLogRow, today: NaiveD
 /// recipes.  The exception is an unnamed one used by no other recipe, which was created for this
 /// recipe alone and would otherwise be left behind as an orphan.
 ///
+/// When `cascade_ancestors` is set, the recipe's ancestors (its snapshots, the older versions it
+/// descends from) are deleted too, which is the "Deletes all the snapshots too" option.
+///
 /// The order matters: the recipe row has to go before the mash can, or the foreign key still
 /// pointing at it would refuse the delete.  That is why the C++ splits this into two steps too.
-pub async fn delete(store: &Store, id: i32) -> Result<(), StoreError> {
+pub async fn delete(store: &Store, id: i32, cascade_ancestors: bool) -> Result<(), StoreError> {
+    // The ancestors are collected first, while the chain is still intact, and deleted after the
+    // recipe itself so the ancestor pointers between them do not matter.
+    let ancestors = if cascade_ancestors {
+        ancestors(store, id).await?.into_iter().map(|row| row.id).collect::<Vec<_>>()
+    } else {
+        Vec::new()
+    };
+
+    delete_one(store, id).await?;
+    for ancestor in ancestors {
+        delete_one(store, ancestor).await?;
+    }
+    Ok(())
+}
+
+/// Delete one recipe and everything it owns, leaving its ancestors alone.
+async fn delete_one(store: &Store, id: i32) -> Result<(), StoreError> {
     let Some(recipe) = tables::recipe::get(store, id).await? else {
         return Ok(());
     };
 
-    for (table, column) in [
-        ("fermentable_in_recipe", "recipe_id"),
-        ("hop_in_recipe", "recipe_id"),
-        ("misc_in_recipe", "recipe_id"),
-        ("yeast_in_recipe", "recipe_id"),
-        ("brew_log", "recipe_id"),
-        ("instruction", "recipe_id"),
-    ] {
+    for (table, column) in OWNED_BY_RECIPE {
         delete_children(store, table, column, id).await?;
     }
 
@@ -455,4 +558,95 @@ async fn fermentation_name(store: &Store, id: Option<i32>) -> Result<Option<Stri
         Some(id) => tables::fermentation::get(store, id).await?.and_then(|row| row.name),
         None => None,
     })
+}
+
+/// The tables a recipe owns outright, and the column each names its recipe in.
+///
+/// These are the rows `delete` removes outright and the ones a locked recipe must not gain, lose
+/// or change.  `recipe_id` is the same column in each, but it is kept per-table so the list reads
+/// as the ownership it is rather than as a coincidence of naming.
+pub const OWNED_BY_RECIPE: [(&str, &str); 6] = [
+    ("fermentable_in_recipe", "recipe_id"),
+    ("hop_in_recipe", "recipe_id"),
+    ("misc_in_recipe", "recipe_id"),
+    ("yeast_in_recipe", "recipe_id"),
+    ("brew_log", "recipe_id"),
+    ("instruction", "recipe_id"),
+];
+
+/// Whether a recipe is locked against editing.
+pub async fn is_locked(store: &Store, recipe_id: i32) -> Result<bool, StoreError> {
+    Ok(tables::recipe::get(store, recipe_id).await?.is_some_and(|row| row.locked.unwrap_or(false)))
+}
+
+/// The recipe a row of one of the owned tables belongs to, by the row's key.
+///
+/// `None` when the table is not one a recipe owns, or the row names no recipe.  The table name is
+/// checked against [`OWNED_BY_RECIPE`] before it reaches the SQL, because it is interpolated.
+pub async fn owning_recipe(store: &Store, table: &str, id: i32) -> Result<Option<i32>, StoreError> {
+    let Some((_, column)) = OWNED_BY_RECIPE.iter().find(|(name, _)| *name == table) else {
+        return Ok(None);
+    };
+    let sql = store.placeholders(&format!("SELECT {column} FROM {table} WHERE id = ?"));
+    Ok(dispatch!(store, |pool| { sqlx::query_scalar::<_, i32>(&sql).bind(id).fetch_optional(pool).await? }))
+}
+
+/// Whether a recipe should be snapshotted before it is next changed: it has been brewed (has brew
+/// logs), has not already spawned a version (no descendants), and is not locked.
+///
+/// Ported from `RecipeUtils::prepareForPropertyChange`, which skips exactly these cases.
+pub async fn needs_snapshot(store: &Store, recipe_id: i32) -> Result<bool, StoreError> {
+    let Some(recipe) = tables::recipe::get(store, recipe_id).await? else {
+        return Ok(false);
+    };
+    if recipe.locked.unwrap_or(false) {
+        return Ok(false);
+    }
+    let has_brew_logs = {
+        let sql = store
+            .placeholders("SELECT COUNT(*) FROM brew_log WHERE recipe_id = ? AND (deleted IS NULL OR deleted = FALSE)");
+        dispatch!(store, |pool| { sqlx::query_scalar::<_, i64>(&sql).bind(recipe_id).fetch_one(pool).await? }) > 0
+    };
+    if !has_brew_logs {
+        return Ok(false);
+    }
+    let has_descendants = {
+        let sql = store
+            .placeholders("SELECT COUNT(*) FROM recipe WHERE ancestor_id = ? AND (deleted IS NULL OR deleted = FALSE)");
+        dispatch!(store, |pool| { sqlx::query_scalar::<_, i64>(&sql).bind(recipe_id).fetch_one(pool).await? }) > 0
+    };
+    Ok(!has_descendants)
+}
+
+/// The profile a mash, boil or fermentation step belongs to, by the step's key.
+pub async fn step_owner(store: &Store, table: &str, id: i32) -> Result<Option<i32>, StoreError> {
+    let Some(column) = step_owner_column(table) else {
+        return Ok(None);
+    };
+    let sql = store.placeholders(&format!("SELECT {column} FROM {table} WHERE id = ?"));
+    Ok(dispatch!(store, |pool| { sqlx::query_scalar::<_, i32>(&sql).bind(id).fetch_optional(pool).await? }))
+}
+
+/// The recipes that use the profile a mash, boil or fermentation step belongs to.
+///
+/// A step is not owned by a recipe directly -- its profile is, and a profile may be used by
+/// several recipes -- so editing a step can version more than one recipe.
+pub async fn recipes_using_profile(store: &Store, table: &str, owner_id: i32) -> Result<Vec<i32>, StoreError> {
+    let Some(recipe_column) = step_owner_column(table) else {
+        return Ok(Vec::new());
+    };
+    let sql = store.placeholders(&format!(
+        "SELECT id FROM recipe WHERE {recipe_column} = ? AND (deleted IS NULL OR deleted = FALSE)"
+    ));
+    Ok(dispatch!(store, |pool| { sqlx::query_scalar::<_, i32>(&sql).bind(owner_id).fetch_all(pool).await? }))
+}
+
+/// The column a step table names its profile in, and the matching column on `recipe`.
+fn step_owner_column(table: &str) -> Option<&'static str> {
+    match table {
+        "mash_step" => Some("mash_id"),
+        "boil_step" => Some("boil_id"),
+        "fermentation_step" => Some("fermentation_id"),
+        _ => None,
+    }
 }

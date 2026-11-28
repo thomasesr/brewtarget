@@ -19,9 +19,10 @@
 use bt_model::recipe::Recipe;
 use dioxus::prelude::*;
 
+use super::dialog::{DialogKind, Open};
 use super::format::{NOTHING, number, percent, text};
 use super::table::{Failed, Loading};
-use super::{additions, brewday, brewlog, extras, rulers, steps, water};
+use super::{additions, brewday, brewlog, extras, recipe_format, rulers, steps, versions, water};
 use crate::Client;
 use crate::route::Route;
 
@@ -36,10 +37,11 @@ enum View {
     Water,
     Brewday,
     BrewLog,
+    Versions,
 }
 
 impl View {
-    const ALL: [Self; 5] = [Self::Recipe, Self::Extras, Self::Water, Self::Brewday, Self::BrewLog];
+    const ALL: [Self; 6] = [Self::Recipe, Self::Extras, Self::Water, Self::Brewday, Self::BrewLog, Self::Versions];
 
     fn title(self) -> &'static str {
         match self {
@@ -48,6 +50,7 @@ impl View {
             Self::Water => "Water",
             Self::Brewday => "Brewday",
             Self::BrewLog => "Brew Log",
+            Self::Versions => "Versions",
         }
     }
 }
@@ -100,6 +103,13 @@ impl Refresh {
     pub fn again(&mut self) {
         self.0 += 1;
     }
+
+    /// A handle attached to nothing, for a page that renders the recipe screen's tables as a
+    /// document.  Nothing below such a page changes the recipe, so nothing asks for it to be
+    /// fetched again -- but the handle has to be there to be asked for.
+    pub fn detached(counter: Signal<u32>) -> Self {
+        Self(counter)
+    }
 }
 
 #[component]
@@ -137,12 +147,20 @@ fn Loaded(recipe: Recipe) -> Element {
         header { class: "bt-recipe-header",
             Link { to: Route::Recipes {}, class: "bt-link bt-back", "← Recipes" }
             h2 { "{text(recipe.row.name.as_deref())}" }
-            Link { to: Route::EditRecipe { id: recipe.id() }, class: "bt-link bt-scale", "Edit recipe" }
-            if !recipe.is_locked() {
-                Link { to: Route::Scale { id: recipe.id() }, class: "bt-link bt-scale", "Scale recipe" }
+            div { class: "bt-recipe-actions",
+                Open { kind: DialogKind::Recipe { id: Some(recipe.id()) }, route: Route::EditRecipe { id: recipe.id() }, class: "bt-link", "Edit recipe" }
+                Link { to: Route::PrintRecipe { id: recipe.id() }, class: "bt-link", "Print" }
+                if !recipe.is_locked() {
+                    Link { to: Route::Scale { id: recipe.id() }, class: "bt-link", "Scale recipe" }
+                    Link { to: Route::OgCorrection { id: recipe.id() }, class: "bt-link", "Correct OG" }
+                }
+                Copy { id: recipe.id() }
+                recipe_format::Formatter { recipe: recipe.clone(), figures: figures.clone() }
+                Lock { row: recipe.row.clone() }
+                if !recipe.is_locked() {
+                    Delete { id: recipe.id() }
+                }
             }
-            Copy { id: recipe.id() }
-            Lock { row: recipe.row.clone() }
             // The fields the Recipe tab of `ui/mainWindow.ui` shows, in its order.  "Target"
             // and "Calculated" sit under a "Batch Size" heading there, which is why two
             // volumes can share such short names without being ambiguous.
@@ -209,6 +227,7 @@ fn Loaded(recipe: Recipe) -> Element {
                 View::Water => rsx! { water::Water { recipe: recipe.clone() } },
                 View::Brewday => rsx! { brewday::Brewday { recipe: recipe.clone(), figures: figures.clone() } },
                 View::BrewLog => rsx! { brewlog::BrewLogs { recipe: recipe.clone() } },
+                View::Versions => rsx! { versions::Versions { id: recipe.id() } },
             }
         }
     }
@@ -271,7 +290,7 @@ fn Lock(row: bt_model::tables::RecipeRow) -> Element {
     };
 
     rsx! {
-        button { r#type: "button", class: "bt-link bt-scale", disabled: working(), onclick: toggle,
+        button { r#type: "button", class: "bt-link", disabled: working(), onclick: toggle,
             if locked { "Unlock" } else { "Lock" }
         }
         if locked {
@@ -312,8 +331,54 @@ fn Copy(id: i32) -> Element {
     };
 
     rsx! {
-        button { r#type: "button", class: "bt-link bt-scale", disabled: working(), onclick: copy,
-            if working() { "Copying…" } else { "Copy" }
+        button { r#type: "button", class: "bt-link", disabled: working(), onclick: copy,
+            if working() { "Duplicating…" } else { "Duplicate" }
+        }
+        if let Some(message) = problem() {
+            span { class: "bt-error", role: "alert", "{message}" }
+        }
+    }
+}
+
+/// Deleting a recipe, asked for twice because it cannot be undone from here.
+#[component]
+fn Delete(id: i32) -> Element {
+    let navigator = use_navigator();
+    let client = use_context::<Client>();
+    let mut confirming = use_signal(|| false);
+    let mut working = use_signal(|| false);
+    let mut problem = use_signal(|| Option::<String>::None);
+
+    let remove = move |_| {
+        if !confirming() {
+            confirming.set(true);
+            return;
+        }
+        let client = client.clone();
+        working.set(true);
+        spawn(async move {
+            match client.remove_recipe(id).await {
+                Ok(()) => {
+                    navigator.push(Route::Recipes {});
+                }
+                Err(error) => {
+                    working.set(false);
+                    confirming.set(false);
+                    problem.set(Some(error.to_string()));
+                }
+            }
+        });
+    };
+
+    rsx! {
+        if confirming() {
+            span { class: "bt-confirm",
+                "Delete this recipe?"
+                button { r#type: "button", class: "bt-danger", disabled: working(), onclick: remove, "Yes, delete" }
+                button { r#type: "button", class: "bt-secondary", onclick: move |_| confirming.set(false), "No" }
+            }
+        } else {
+            button { r#type: "button", class: "bt-link", onclick: remove, "Delete" }
         }
         if let Some(message) = problem() {
             span { class: "bt-error", role: "alert", "{message}" }

@@ -37,6 +37,10 @@ pub enum Route {
         EditRecipe { id: i32 },
         #[route("/recipes/:id/scale")]
         Scale { id: i32 },
+        #[route("/recipes/:id/og-correction")]
+        OgCorrection { id: i32 },
+        #[route("/recipes/:id/print")]
+        PrintRecipe { id: i32 },
         #[route("/recipes/:id/brewlog")]
         NewBrewLog { id: i32 },
         #[route("/recipes/:id/brewlog/:log")]
@@ -67,6 +71,10 @@ pub enum Route {
         Transfer {},
         #[route("/catalogue/:which")]
         Catalogue { which: views::Which },
+        #[route("/ingredients")]
+        Ingredients {},
+        #[route("/tools")]
+        ToolsIndex {},
         #[route("/catalogue/:which/new")]
         NewEntry { which: views::Which },
         #[route("/catalogue/:which/:id")]
@@ -96,6 +104,16 @@ pub fn Recipe(id: i32) -> Element {
 #[component]
 pub fn Scale(id: i32) -> Element {
     rsx! { views::scale::Scale { id } }
+}
+
+#[component]
+pub fn OgCorrection(id: i32) -> Element {
+    rsx! { views::og_correction::OgCorrection { id } }
+}
+
+#[component]
+pub fn PrintRecipe(id: i32) -> Element {
+    rsx! { views::print::PrintRecipe { id } }
 }
 
 #[component]
@@ -131,6 +149,16 @@ pub fn EditBrewLog(id: i32, log: i32) -> Element {
 #[component]
 pub fn Catalogue(which: views::Which) -> Element {
     rsx! { views::catalogues::Catalogue { which } }
+}
+
+#[component]
+pub fn Ingredients() -> Element {
+    rsx! { views::catalogue_index::CatalogueIndex {} }
+}
+
+#[component]
+pub fn ToolsIndex() -> Element {
+    rsx! { views::tools_index::ToolsIndex {} }
 }
 
 #[component]

@@ -24,12 +24,14 @@ pub mod error;
 pub mod folders;
 pub mod generated;
 pub mod inventory;
+pub mod lock;
 pub mod openapi;
 pub mod preferences;
 pub mod recipes;
 pub mod router;
 pub mod state;
 pub mod transfer;
+pub mod version;
 
 pub use error::{ApiError, ApiResult};
 pub use router::{api, router};

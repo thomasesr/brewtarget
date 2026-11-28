@@ -81,8 +81,8 @@ fn play_sound(url: &str) {
     }
 }
 
-/// The alarm that is ringing, held so it can be stopped.  Wasm is single-threaded, so a
-/// thread-local cell is enough; nothing plays off the web.
+// The alarm that is ringing, held so it can be stopped.  Wasm is single-threaded, so a
+// thread-local cell is enough; nothing plays off the web.
 #[cfg(target_arch = "wasm32")]
 thread_local! {
     static ALARM: std::cell::RefCell<Option<web_sys::HtmlAudioElement>> =

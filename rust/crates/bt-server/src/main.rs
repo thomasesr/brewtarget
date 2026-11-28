@@ -55,7 +55,7 @@ async fn main() -> anyhow::Result<()> {
     }
 
     let state = AppState::with_state_directory(store, &config.data_directory, &config.state_directory);
-    let app = api().with_state(state).merge(sounds(&config)).merge(frontend(&config)).layer(TraceLayer::new_for_http());
+    let app = api(state).merge(sounds(&config)).merge(frontend(&config)).layer(TraceLayer::new_for_http());
 
     let address = SocketAddr::new(config.bind, config.port);
     let listener = tokio::net::TcpListener::bind(address).await?;

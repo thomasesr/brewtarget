@@ -7,9 +7,10 @@
 // License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later
 // version.  See <http://www.gnu.org/licenses/>.
 //
-// Ported from ui/{ogCorrectionTool,refractoDialog,pitchDialog,primingDialog,strikeWaterDialog}.ui
+// Ported from src/tools/{AlcoholTool,HydrometerTool,RefractoDialog,PitchDialog,PrimingDialog,
+// StrikeWaterDialog}.cpp
 
-//! The small tools: five calculators that answer one question each.
+//! The small tools: seven calculators that answer one question each.
 //!
 //! In the Qt application these are dialogs off the Tools menu.  Here they are screens, since a
 //! dialog is a desktop idiom and an address is a better one on the web -- a brewer can keep the
@@ -29,17 +30,19 @@ use super::format::NOTHING;
 pub enum Tool {
     StrikeWater,
     Refractometer,
-    HydrometerCorrection,
+    Hydrometer,
+    Alcohol,
     Priming,
     PitchRate,
     UnitConversion,
 }
 
 impl Tool {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::StrikeWater,
         Self::Refractometer,
-        Self::HydrometerCorrection,
+        Self::Hydrometer,
+        Self::Alcohol,
         Self::Priming,
         Self::PitchRate,
         Self::UnitConversion,
@@ -49,7 +52,8 @@ impl Tool {
         match self {
             Self::StrikeWater => "Strike Water",
             Self::Refractometer => "Refractometer",
-            Self::HydrometerCorrection => "Hydrometer Correction",
+            Self::Hydrometer => "Hydrometer",
+            Self::Alcohol => "Alcohol",
             Self::Priming => "Priming",
             Self::PitchRate => "Pitch Rate",
             Self::UnitConversion => "Unit Conversion",
@@ -61,7 +65,8 @@ impl Tool {
         match self {
             Self::StrikeWater => "strike-water",
             Self::Refractometer => "refractometer",
-            Self::HydrometerCorrection => "hydrometer",
+            Self::Hydrometer => "hydrometer",
+            Self::Alcohol => "alcohol",
             Self::Priming => "priming",
             Self::PitchRate => "pitch-rate",
             Self::UnitConversion => "unit-conversion",
@@ -148,12 +153,16 @@ fn answer(value: Option<f64>, precision: usize, suffix: &str) -> String {
 #[component]
 pub fn Tools(tool: Tool) -> Element {
     rsx! {
-        h2 { "{tool.title()}" }
+        h2 { class: "bt-tool-heading",
+            super::icon::Icon { src: super::icon::tool(tool), alt: tool.title(), size: "1.5rem" }
+            "{tool.title()}"
+        }
         div { class: "bt-tool",
             match tool {
                 Tool::StrikeWater => rsx! { StrikeWater {} },
                 Tool::Refractometer => rsx! { Refractometer {} },
-                Tool::HydrometerCorrection => rsx! { HydrometerCorrection {} },
+                Tool::Hydrometer => rsx! { Hydrometer {} },
+                Tool::Alcohol => rsx! { Alcohol {} },
                 Tool::Priming => rsx! { Priming {} },
                 Tool::PitchRate => rsx! { PitchRate {} },
                 Tool::UnitConversion => rsx! { UnitConversion {} },
@@ -256,8 +265,10 @@ fn Refractometer() -> Element {
 }
 
 /// What a hydrometer reading means at a temperature it was not calibrated for.
+///
+/// Ported from `src/tools/HydrometerTool.cpp`.
 #[component]
-fn HydrometerCorrection() -> Element {
+fn Hydrometer() -> Element {
     let measured = Field(use_signal(|| "1.050".to_owned()));
     let reading_temp = Field(use_signal(|| "30".to_owned()));
     let calibration_temp = Field(use_signal(|| "20".to_owned()));
@@ -282,6 +293,71 @@ fn HydrometerCorrection() -> Element {
         }
         dl { class: "bt-derived",
             Answer { label: "Actual SG", value: answer(actual, 4, "") }
+        }
+    }
+}
+
+/// The alcohol a brew has, from its original and final gravities.
+///
+/// Ported from `src/tools/AlcoholTool.cpp`.  The advanced mode temperature-corrects each reading
+/// against the hydrometer's calibration temperature before working out the ABV.
+#[component]
+fn Alcohol() -> Element {
+    let og = Field(use_signal(|| "1.050".to_owned()));
+    let fg = Field(use_signal(|| "1.010".to_owned()));
+    let mut advanced = use_signal(|| false);
+    let og_temp = Field(use_signal(|| "20".to_owned()));
+    let fg_temp = Field(use_signal(|| "20".to_owned()));
+    let calibration = Field(use_signal(|| "20".to_owned()));
+
+    // A reading corrected for temperature, or nothing when the correction cannot be made.
+    let corrected = |reading: Option<f64>, temp: Option<f64>| -> Option<f64> {
+        match (reading, temp, calibration.value()) {
+            (Some(reading), Some(temp), Some(calibration)) if calibration != 0.0 && temp != 0.0 => {
+                Some(bt_calc::algorithms::correct_sg_for_temperature(reading, temp, calibration))
+            }
+            _ => None,
+        }
+    };
+
+    let (og_used, fg_used) = match (og.value(), fg.value()) {
+        (og, fg) if advanced() => (corrected(og, og_temp.value()), corrected(fg, fg_temp.value())),
+        (og, fg) => (og, fg),
+    };
+    let abv = match (og_used, fg_used) {
+        (Some(og), Some(fg)) if og >= fg => Some(bt_calc::algorithms::abv_from_og_and_fg(og, fg)),
+        _ => None,
+    };
+
+    rsx! {
+        p { class: "bt-note",
+            "How much alcohol a brew has, from what its gravity was before and after the yeast
+             worked.  The advanced mode corrects each reading for the temperature it was taken at."
+        }
+        div { class: "bt-fields",
+            Input { label: "Original Gravity (OG)", field: og }
+            Input { label: "Final Gravity (FG)", field: fg }
+            div { class: "bt-field",
+                label { r#for: "alcohol-advanced", "Advanced Mode" }
+                input {
+                    id: "alcohol-advanced",
+                    r#type: "checkbox",
+                    checked: advanced(),
+                    onchange: move |event| advanced.set(event.value() == "true"),
+                }
+            }
+            if advanced() {
+                Input { label: "OG Temperature", field: og_temp, suffix: "°C" }
+                Input { label: "FG Temperature", field: fg_temp, suffix: "°C" }
+                Input { label: "Hydrometer Calibration", field: calibration, suffix: "°C" }
+            }
+        }
+        dl { class: "bt-derived",
+            if advanced() {
+                Answer { label: "Corrected OG", value: answer(og_used, 3, "") }
+                Answer { label: "Corrected FG", value: answer(fg_used, 3, "") }
+            }
+            Answer { label: "ABV", value: answer(abv, 2, "%") }
         }
     }
 }

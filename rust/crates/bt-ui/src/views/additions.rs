@@ -19,11 +19,11 @@ use bt_calc::recipe::Calculated;
 use bt_model::recipe::{Addition, IngredientAmount, Recipe};
 use dioxus::prelude::*;
 
+use super::dialog::{DialogKind, Open};
 use super::format::{NOTHING, color_srm, label, number, percent, text};
 use super::table::{Align, Cells, Column};
 use crate::Client;
 use crate::route::Route;
-
 /// How much of an ingredient an addition calls for, in the unit it was recorded in.
 ///
 /// Amounts are stored as given rather than converted, because the unit chosen is part of what the
@@ -295,9 +295,17 @@ fn AdditionTable(
     // once: a context value is provided once and would still say "unlocked" after the toggle.
     locked: bool,
 ) -> Element {
+    // A printed sheet is a document: it shows the recipe, not the ways to change it.
+    let locked = locked || super::read_only();
     let add = rsx! {
-        Link {
-            to: Route::AddToRecipe { recipe, kind },
+        Open {
+            kind: DialogKind::Editor {
+                title: format!("Add {}", kind.singular()),
+                table: kind.table().to_owned(),
+                editing: super::editor::Editing::New,
+                fixed: vec![("recipe_id".to_owned(), serde_json::Value::from(recipe))],
+            },
+            route: Route::AddToRecipe { recipe, kind },
             class: "bt-primary bt-add",
             "Add {kind.singular()}"
         }
@@ -310,31 +318,39 @@ fn AdditionTable(
         if rows.is_empty() {
             p { class: "bt-empty", "Nothing added yet." }
         } else {
-            table { class: "bt-table",
-                thead {
-                    tr {
-                        for column in columns.iter() {
-                            th { class: column.class(), "{column.header}" }
-                        }
-                        if !locked {
-                            th { class: "bt-cell", span { class: "bt-hidden", "Edit" } }
-                        }
-                    }
-                }
-                tbody {
-                    for (id, cells) in rows.iter() {
-                        tr { key: "{id}",
-                            for (column, cell) in columns.iter().zip(cells) {
-                                td { class: column.class(), "{cell}" }
+            div { class: "bt-table-scroll",
+                table { class: "bt-table",
+                    thead {
+                        tr {
+                            for column in columns.iter() {
+                                th { class: column.class(), "{column.header}" }
                             }
                             if !locked {
-                                td { class: "bt-cell bt-row-actions",
-                                    Link {
-                                        to: Route::EditAddition { recipe, kind, id: *id },
-                                        class: "bt-link",
-                                        "Edit"
+                                th { class: "bt-cell", span { class: "bt-hidden", "Edit" } }
+                            }
+                        }
+                    }
+                    tbody {
+                        for (id, cells) in rows.iter() {
+                            tr { key: "{id}",
+                                for (column, cell) in columns.iter().zip(cells) {
+                                    td { class: column.class(), "{cell}" }
+                                }
+                                if !locked {
+                                    td { class: "bt-cell bt-row-actions",
+                                        Open {
+                                            kind: DialogKind::Editor {
+                                                title: format!("Edit {}", kind.singular()),
+                                                table: kind.table().to_owned(),
+                                                editing: super::editor::Editing::Existing(*id),
+                                                fixed: vec![("recipe_id".to_owned(), serde_json::Value::from(recipe))],
+                                            },
+                                            route: Route::EditAddition { recipe, kind, id: *id },
+                                            class: "bt-link",
+                                            "Edit"
+                                        }
+                                        Remove { kind, id: *id, what: cells.first().cloned().unwrap_or_default() }
                                     }
-                                    Remove { kind, id: *id, what: cells.first().cloned().unwrap_or_default() }
                                 }
                             }
                         }

@@ -63,7 +63,7 @@ async fn connect(url: &str) -> (axum::Router, Store, Namespace) {
     };
     let store = Store::connect(&scoped).await.expect("connect to the namespace");
     store.prepare(&Namespace::Default).await.expect("bring the schema up inside it");
-    let app = api().with_state(AppState::new(store, repository().join("data")));
+    let app = api(AppState::new(store, repository().join("data")));
     (app, administrative, namespace)
 }
 

@@ -24,6 +24,9 @@ pub enum ApiError {
     NotFound(String),
     #[error("{0}")]
     BadRequest(String),
+    /// The request is refused because the recipe it would change is locked.
+    #[error("{0}")]
+    Locked(String),
     #[error(transparent)]
     Store(#[from] bt_store::StoreError),
     #[error(transparent)]
@@ -46,6 +49,7 @@ impl IntoResponse for ApiError {
         let (status, kind, message) = match &self {
             ApiError::NotFound(what) => (StatusCode::NOT_FOUND, "not_found", what.clone()),
             ApiError::BadRequest(why) => (StatusCode::BAD_REQUEST, "bad_request", why.clone()),
+            ApiError::Locked(why) => (StatusCode::CONFLICT, "locked", why.clone()),
             ApiError::Format(error) => (StatusCode::BAD_REQUEST, "bad_request", error.to_string()),
             ApiError::Internal(why) => {
                 // Ours rather than the caller's, so it is logged in full and reported plainly.

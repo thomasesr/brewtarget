@@ -133,7 +133,7 @@ fn use_styles() -> Resource<Vec<(i32, String)>> {
 /// defaults are offered here rather than hidden, because the volumes are the first thing most
 /// brewers change, and a recipe is not much use at somebody else's batch size.
 #[component]
-pub fn New() -> Element {
+pub fn New(#[props(default)] on_done: Option<EventHandler<()>>) -> Element {
     let navigator = use_navigator();
     let client = use_context::<Client>();
     let equipment = use_equipment();
@@ -173,6 +173,9 @@ pub fn New() -> Element {
                 // Straight to the new recipe, which is where the Qt application leaves you.
                 Ok(recipe) => {
                     navigator.push(Route::Recipe { id: recipe.id() });
+                    if let Some(done) = on_done {
+                        done.call(());
+                    }
                 }
                 Err(error) => {
                     saving.set(false);
@@ -183,8 +186,10 @@ pub fn New() -> Element {
     };
 
     rsx! {
-        Link { to: Route::Recipes {}, class: "bt-link bt-back", "← Recipes" }
-        h2 { "New recipe" }
+        if on_done.is_none() {
+            Link { to: Route::Recipes {}, class: "bt-link bt-back", "← Recipes" }
+            h2 { "New recipe" }
+        }
         form { class: "bt-editor", onsubmit: save,
             if let Some(message) = problem() {
                 p { class: "bt-error", role: "alert", "{message}" }
@@ -249,7 +254,12 @@ pub fn New() -> Element {
                     r#type: "button",
                     class: "bt-secondary",
                     onclick: move |_| {
-                        navigator.push(Route::Recipes {});
+                        match on_done {
+                            Some(done) => done.call(()),
+                            None => {
+                                navigator.push(Route::Recipes {});
+                            }
+                        }
                     },
                     "Cancel"
                 }
@@ -263,7 +273,7 @@ pub fn New() -> Element {
 /// The fields the Recipe tab of `ui/mainWindow.ui` puts above the ingredients.  What goes *into*
 /// the recipe is edited on its own tabs; this is the recipe's own description.
 #[component]
-pub fn Edit(id: i32) -> Element {
+pub fn Edit(id: i32, #[props(default)] on_done: Option<EventHandler<()>>) -> Element {
     let client = use_context::<Client>();
     let recipe = use_resource(move || {
         let client = client.clone();
@@ -278,13 +288,13 @@ pub fn Edit(id: i32) -> Element {
             Failed { message: error.to_string() }
         },
         Some(Ok(recipe)) => rsx! {
-            Editing { recipe: recipe.clone() }
+            Editing { recipe: recipe.clone(), on_done }
         },
     }
 }
 
 #[component]
-fn Editing(recipe: Recipe) -> Element {
+fn Editing(recipe: Recipe, #[props(default)] on_done: Option<EventHandler<()>>) -> Element {
     let navigator = use_navigator();
     let client = use_context::<Client>();
     let id = recipe.id();
@@ -391,6 +401,9 @@ fn Editing(recipe: Recipe) -> Element {
                     return;
                 }
                 navigator.push(Route::Recipe { id });
+                if let Some(done) = on_done {
+                    done.call(());
+                }
             });
         }
     };
@@ -402,6 +415,9 @@ fn Editing(recipe: Recipe) -> Element {
             match client.remove_recipe(id).await {
                 Ok(()) => {
                     navigator.push(Route::Recipes {});
+                    if let Some(done) = on_done {
+                        done.call(());
+                    }
                 }
                 Err(error) => {
                     saving.set(false);
@@ -413,8 +429,10 @@ fn Editing(recipe: Recipe) -> Element {
     };
 
     rsx! {
-        Link { to: Route::Recipe { id }, class: "bt-link bt-back", "← Recipe" }
-        h2 { "Edit recipe" }
+        if on_done.is_none() {
+            Link { to: Route::Recipe { id }, class: "bt-link bt-back", "← Recipe" }
+            h2 { "Edit recipe" }
+        }
         form { class: "bt-editor", onsubmit: save,
             if let Some(message) = problem() {
                 p { class: "bt-error", role: "alert", "{message}" }
@@ -509,7 +527,12 @@ fn Editing(recipe: Recipe) -> Element {
                     r#type: "button",
                     class: "bt-secondary",
                     onclick: move |_| {
-                        navigator.push(Route::Recipe { id });
+                        match on_done {
+                            Some(done) => done.call(()),
+                            None => {
+                                navigator.push(Route::Recipe { id });
+                            }
+                        }
                     },
                     "Cancel"
                 }

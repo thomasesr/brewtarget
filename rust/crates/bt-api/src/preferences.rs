@@ -49,6 +49,21 @@ pub struct Preferences {
     pub mash_hop_pct: f64,
     /// ...and of a first wort hop's.
     pub first_wort_hop_pct: f64,
+    /// Whether editing a brewed recipe first snapshots it.  `RecipeUtils::getAutomaticVersioningEnabled`.
+    pub versioning: bool,
+    /// Whether deleting a recipe also deletes its snapshots (descendants).
+    pub delete_snapshots: bool,
+    /// Whether the recipe list shows superseded versions (snapshots) by default.
+    pub show_snapshots: bool,
+    /// Which look the interface has: `modern` or `classic`.
+    pub theme: String,
+    /// Whether the palette follows the system, or is forced light or dark: `system`, `light`, `dark`.
+    pub mode: String,
+    /// How large the classic frame is drawn, as a multiple of its natural size.  The Qt
+    /// application's sizes are fixed to the desktop it was written for; a browser is shown on
+    /// anything from a laptop to a television, so the brewer sets this to suit the screen.  The
+    /// modern theme is responsive and ignores it.
+    pub scale: f64,
 }
 
 impl Default for Preferences {
@@ -62,6 +77,12 @@ impl Default for Preferences {
             // Stored as percentages because that is what the dialog shows.
             mash_hop_pct: ibu.mash_hop_adjustment * 100.0,
             first_wort_hop_pct: ibu.first_wort_hop_adjustment * 100.0,
+            versioning: false,
+            delete_snapshots: false,
+            show_snapshots: false,
+            theme: "modern".to_owned(),
+            mode: "system".to_owned(),
+            scale: 1.0,
         }
     }
 }
@@ -121,6 +142,12 @@ impl Preferences {
         }
         if self.color_formula.parse::<ColorFormula>().is_err() {
             return Err(format!("{:?} is not a colour formula", self.color_formula));
+        }
+        if !matches!(self.theme.as_str(), "modern" | "classic") {
+            return Err(format!("{:?} is not a theme", self.theme));
+        }
+        if !matches!(self.mode.as_str(), "system" | "light" | "dark") {
+            return Err(format!("{:?} is not a mode", self.mode));
         }
         Ok(())
     }

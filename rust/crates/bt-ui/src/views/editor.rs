@@ -124,6 +124,8 @@ pub fn Editor(
     on_done: EventHandler<Option<i32>>,
 ) -> Element {
     let client = use_context::<Client>();
+    // The classic theme lays the same fields out as a Qt dialog; the modern one as a screen.
+    let classic = use_context::<crate::theme::ThemeState>().theme() == "classic";
 
     // How the Qt application arranges this editor: which tabs, which groups, what order,
     // what each field is called there.  A table it has no dialog for -- the recipe
@@ -257,54 +259,108 @@ pub fn Editor(
     };
 
     rsx! {
-        form { class: "bt-editor", onsubmit: save,
+        form { class: if classic { "bt-editor bt-classic-editor" } else { "bt-editor" }, onsubmit: save,
             if let Some(message) = problem() {
                 p { class: "bt-error", role: "alert", "{message}" }
             }
-            if form.len() > 1 {
-                div { class: "bt-tabs", role: "tablist",
+            if classic {
+                div { class: "bt-editor-classic",
+                    if form.len() > 1 {
+                        div { class: "bt-west-tabs", role: "tablist",
+                            for (index, page) in form.iter().enumerate() {
+                                button {
+                                    key: "{page.title}",
+                                    r#type: "button",
+                                    role: "tab",
+                                    class: if index == tab() { "bt-west-tab bt-chosen" } else { "bt-west-tab" },
+                                    aria_selected: "{index == tab()}",
+                                    onclick: move |_| tab.set(index),
+                                    "{page.title}"
+                                }
+                            }
+                        }
+                    }
                     for (index, page) in form.iter().enumerate() {
-                        button {
+                        div {
                             key: "{page.title}",
-                            r#type: "button",
-                            role: "tab",
-                            class: if index == tab() { "bt-tab bt-chosen" } else { "bt-tab" },
-                            aria_selected: "{index == tab()}",
-                            onclick: move |_| tab.set(index),
-                            "{page.title}"
+                            role: "tabpanel",
+                            aria_label: "{page.title}",
+                            class: "bt-editor-page",
+                            hidden: index != tab(),
+                            for section in page.sections() {
+                                fieldset { class: "bt-groupbox",
+                                    if let Some(heading) = section.heading {
+                                        legend { "{heading}" }
+                                    }
+                                    for shown in section.fields.iter().copied() {
+                                        if let Some(field) = shown.editable {
+                                            FormField {
+                                                key: "{field.column}",
+                                                field,
+                                                label: shown.label,
+                                                read_only: shown.read_only,
+                                                value: typed().get(field.column).cloned().unwrap_or_default(),
+                                                choices: choosable()
+                                                    .unwrap_or_default()
+                                                    .of(field.references.unwrap_or_default())
+                                                    .to_vec(),
+                                                on_change: move |text| {
+                                                    typed.write().insert(field.column.to_owned(), text);
+                                                },
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
-            }
-
-            for (index, page) in form.iter().enumerate() {
-                // Every tab stays in the document, hidden rather than removed, so that what
-                // was typed on one survives looking at another before saving.
-                div {
-                    key: "{page.title}",
-                    role: "tabpanel",
-                    aria_label: "{page.title}",
-                    hidden: index != tab(),
-                    for section in page.sections() {
-                        if let Some(heading) = section.heading {
-                            h3 { class: "bt-group", "{heading}" }
+            } else {
+                if form.len() > 1 {
+                    div { class: "bt-tabs", role: "tablist",
+                        for (index, page) in form.iter().enumerate() {
+                            button {
+                                key: "{page.title}",
+                                r#type: "button",
+                                role: "tab",
+                                class: if index == tab() { "bt-tab bt-chosen" } else { "bt-tab" },
+                                aria_selected: "{index == tab()}",
+                                onclick: move |_| tab.set(index),
+                                "{page.title}"
+                            }
                         }
-                        div { class: "bt-fields",
-                            for shown in section.fields.iter().copied() {
-                                if let Some(field) = shown.editable {
-                                    Field {
-                                        key: "{field.column}",
-                                        field,
-                                        label: shown.label,
-                                        read_only: shown.read_only,
-                                        value: typed().get(field.column).cloned().unwrap_or_default(),
-                                        choices: choosable()
-                                            .unwrap_or_default()
-                                            .of(field.references.unwrap_or_default())
-                                            .to_vec(),
-                                        on_change: move |text| {
-                                            typed.write().insert(field.column.to_owned(), text);
-                                        },
+                    }
+                }
+
+                for (index, page) in form.iter().enumerate() {
+                    // Every tab stays in the document, hidden rather than removed, so that what
+                    // was typed on one survives looking at another before saving.
+                    div {
+                        key: "{page.title}",
+                        role: "tabpanel",
+                        aria_label: "{page.title}",
+                        hidden: index != tab(),
+                        for section in page.sections() {
+                            if let Some(heading) = section.heading {
+                                h3 { class: "bt-group", "{heading}" }
+                            }
+                            div { class: "bt-fields",
+                                for shown in section.fields.iter().copied() {
+                                    if let Some(field) = shown.editable {
+                                        Field {
+                                            key: "{field.column}",
+                                            field,
+                                            label: shown.label,
+                                            read_only: shown.read_only,
+                                            value: typed().get(field.column).cloned().unwrap_or_default(),
+                                            choices: choosable()
+                                                .unwrap_or_default()
+                                                .of(field.references.unwrap_or_default())
+                                                .to_vec(),
+                                            on_change: move |text| {
+                                                typed.write().insert(field.column.to_owned(), text);
+                                            },
+                                        }
                                     }
                                 }
                             }
@@ -345,16 +401,84 @@ pub fn Editor(
     }
 }
 
-/// One labelled control.
+/// The control for one column: an input, a select or a textarea, with no label and no wrapper.
+///
+/// This is what the two renderers share.  The modern editor puts it under a label in a grid
+/// cell; the classic one puts it beside a label in a form row (`QFormLayout`).  Both call this.
+#[component]
+pub fn FieldControl(
+    field: Editable,
+    value: String,
+    read_only: bool,
+    /// The rows this field may name, where it names a row of another table.
+    choices: Vec<(i32, String)>,
+    on_change: EventHandler<String>,
+) -> Element {
+    let id = format!("field-{}", field.column);
+
+    rsx! {
+        if read_only {
+            // Disabled rather than absent: the dialog shows these, and what they say is
+            // worth reading even though it cannot be changed here.
+            input { id: "{id}", value: "{value}", disabled: true, readonly: true }
+        } else if field.references.is_some() {
+            // A row of another table: chosen by its name, stored as its key.
+            select {
+                id: "{id}",
+                value: "{value}",
+                onchange: move |event| on_change.call(event.value()),
+                option { value: "", "—" }
+                for (key, name) in choices.iter() {
+                    option { key: "{key}", value: "{key}", "{name}" }
+                }
+            }
+        } else if !field.choices.is_empty() {
+            // An enumerated column: the stored value goes in, the shown name comes out.
+            select {
+                id: "{id}",
+                value: "{value}",
+                onchange: move |event| on_change.call(event.value()),
+                // Nullable, like almost every column here, so "not set" has to be choosable.
+                option { value: "", "—" }
+                for (stored, shown) in field.choices.iter() {
+                    option { key: "{stored}", value: "{stored}", "{shown}" }
+                }
+            }
+        } else if field.kind == BaseType::Bool {
+            select {
+                id: "{id}",
+                value: "{value}",
+                onchange: move |event| on_change.call(event.value()),
+                option { value: "", "—" }
+                option { value: "true", "Yes" }
+                option { value: "false", "No" }
+            }
+        } else if is_long_text(&field) {
+            textarea { id: "{id}", rows: "3", value: "{value}", oninput: move |event| on_change.call(event.value()) }
+        } else {
+            input {
+                id: "{id}",
+                r#type: match field.kind {
+                    BaseType::Int | BaseType::Double => "number",
+                    BaseType::Date => "date",
+                    _ => "text",
+                },
+                step: if field.kind == BaseType::Double { "any" },
+                value: "{value}",
+                oninput: move |event| on_change.call(event.value()),
+            }
+        }
+    }
+}
+
+/// One labelled control, as the modern editor lays it out: a label above a field in a grid cell.
 #[component]
 fn Field(
     field: Editable,
     /// What the dialog calls this field, which is not always what the column is called.
     label: &'static str,
-    /// Shown but never written back.
     read_only: bool,
     value: String,
-    /// The rows this field may name, where it names a row of another table.
     choices: Vec<(i32, String)>,
     on_change: EventHandler<String>,
 ) -> Element {
@@ -363,57 +487,27 @@ fn Field(
     rsx! {
         div { class: if is_long_text(&field) { "bt-field bt-wide" } else { "bt-field" },
             label { r#for: "{id}", "{label}" }
-            if read_only {
-                // Disabled rather than absent: the dialog shows these, and what they say is
-                // worth reading even though it cannot be changed here.
-                input { id: "{id}", value: "{value}", disabled: true, readonly: true }
-            } else if field.references.is_some() {
-                // A row of another table: chosen by its name, stored as its key.
-                select {
-                    id: "{id}",
-                    value: "{value}",
-                    onchange: move |event| on_change.call(event.value()),
-                    option { value: "", "—" }
-                    for (key, name) in choices.iter() {
-                        option { key: "{key}", value: "{key}", "{name}" }
-                    }
-                }
-            } else if !field.choices.is_empty() {
-                // An enumerated column: the stored value goes in, the shown name comes out.
-                select {
-                    id: "{id}",
-                    value: "{value}",
-                    onchange: move |event| on_change.call(event.value()),
-                    // Nullable, like almost every column here, so "not set" has to be choosable.
-                    option { value: "", "—" }
-                    for (stored, shown) in field.choices.iter() {
-                        option { key: "{stored}", value: "{stored}", "{shown}" }
-                    }
-                }
-            } else if field.kind == BaseType::Bool {
-                select {
-                    id: "{id}",
-                    value: "{value}",
-                    onchange: move |event| on_change.call(event.value()),
-                    option { value: "", "—" }
-                    option { value: "true", "Yes" }
-                    option { value: "false", "No" }
-                }
-            } else if is_long_text(&field) {
-                textarea { id: "{id}", rows: "3", value: "{value}", oninput: move |event| on_change.call(event.value()) }
-            } else {
-                input {
-                    id: "{id}",
-                    r#type: match field.kind {
-                        BaseType::Int | BaseType::Double => "number",
-                        BaseType::Date => "date",
-                        _ => "text",
-                    },
-                    step: if field.kind == BaseType::Double { "any" },
-                    value: "{value}",
-                    oninput: move |event| on_change.call(event.value()),
-                }
-            }
+            FieldControl { field, value, read_only, choices, on_change }
+        }
+    }
+}
+
+/// One labelled control, as the classic dialog lays it out: a label beside a field in a form row.
+#[component]
+fn FormField(
+    field: Editable,
+    label: &'static str,
+    read_only: bool,
+    value: String,
+    choices: Vec<(i32, String)>,
+    on_change: EventHandler<String>,
+) -> Element {
+    let id = format!("field-{}", field.column);
+
+    rsx! {
+        div { class: "bt-form-row",
+            label { r#for: "{id}", class: "bt-form-label", "{label}" }
+            FieldControl { field, value, read_only, choices, on_change }
         }
     }
 }
@@ -439,6 +533,36 @@ pub fn Screen(which: super::Which, editing: Editing) -> Element {
             on_done: move |_| {
                 navigator.push(back.clone());
             },
+        }
+    }
+}
+
+/// The way to open an editor, whichever theme is showing.
+///
+/// The modern theme navigates to a screen; the classic one opens a dialog over what is already
+/// on the screen.  The editor inside is the same either way.
+#[component]
+pub fn OpenEditor(which: super::Which, editing: Editing, class: String, children: Element) -> Element {
+    let title = match editing {
+        Editing::New => format!("New {}", which.singular()),
+        Editing::Existing(_) => format!("Edit {}", which.singular()),
+    };
+    let route = match editing {
+        Editing::New => crate::route::Route::NewEntry { which },
+        Editing::Existing(id) => crate::route::Route::EditEntry { which, id },
+    };
+
+    rsx! {
+        super::dialog::Open {
+            kind: super::dialog::DialogKind::Editor {
+                title,
+                table: which.table().to_owned(),
+                editing,
+                fixed: Vec::new(),
+            },
+            route,
+            class,
+            {children}
         }
     }
 }
@@ -487,7 +611,10 @@ impl Page {
 /// The Qt dialog's arrangement where there is one, and the schema's own order where there is
 /// not -- the recipe addition tables have no dialog of their own, because the Qt application
 /// edits those in the recipe's ingredient tables rather than in a window.
-fn arrangement(table: &str, fixed: &[(String, Value)]) -> Vec<Page> {
+///
+/// Public because both renderers consume it: the modern editor and the classic dialog lay out
+/// the *same* pages, only differently.
+pub fn arrangement(table: &str, fixed: &[(String, Value)]) -> Vec<Page> {
     let is_fixed = |column: &str| fixed.iter().any(|(fixed, _)| fixed == column);
     let editable = |column: &str| editable_columns(table).iter().find(|field| field.column == column).copied();
 

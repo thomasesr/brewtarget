@@ -51,14 +51,27 @@ pub fn data_routes() -> Router<AppState> {
         .merge(crate::transfer::routes())
 }
 
-/// The whole API.
-pub fn api() -> Router<AppState> {
-    Router::new().route("/healthz", get(healthz)).nest("/api", data_routes())
+/// The whole API, ready to serve.
+///
+/// Takes the state rather than leaving it to the caller so the lock guard can be put on in one
+/// place: a locked recipe is a record, and the interface's hidden buttons are backed by a server
+/// that refuses the request.  The layer wraps only the API, not the static assets `bt-server`
+/// merges on afterwards.
+pub fn api(state: AppState) -> Router {
+    Router::new()
+        .route("/healthz", get(healthz))
+        .nest("/api", data_routes())
+        // The version guard snapshots a brewed recipe before its first change; the lock guard
+        // refuses changes to a locked recipe.  Both wrap only the API, not the static assets
+        // `bt-server` merges on afterwards.
+        .layer(axum::middleware::from_fn_with_state(state.clone(), crate::version::version_guard))
+        .layer(axum::middleware::from_fn_with_state(state.clone(), crate::lock::lock_guard))
+        .with_state(state)
 }
 
-/// The whole API, ready to serve.
+/// As [`api`], under its historical name.
 pub fn router(state: AppState) -> Router {
-    api().with_state(state)
+    api(state)
 }
 
 /// The API, described: the document a typed client is generated from.

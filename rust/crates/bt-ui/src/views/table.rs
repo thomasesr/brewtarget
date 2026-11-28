@@ -15,7 +15,9 @@
 
 use dioxus::prelude::*;
 
-use crate::route::Route;
+use std::collections::BTreeSet;
+
+use super::editor::{Editing, OpenEditor};
 
 /// How a column's values should sit in their cells.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -158,10 +160,27 @@ pub fn Search(query: Signal<String>, label: String) -> Element {
 
 /// The heading row, where each heading is the control that sorts by it.
 #[component]
-pub fn SortableHeadings(columns: Vec<Column>, sort: Signal<Option<Sort>>, trailing: bool) -> Element {
+pub fn SortableHeadings(
+    columns: Vec<Column>,
+    sort: Signal<Option<Sort>>,
+    trailing: bool,
+    #[props(default = false)] selectable: bool,
+    #[props(default = false)] all_selected: bool,
+    #[props(default)] on_toggle_all: EventHandler<()>,
+) -> Element {
     let chosen = sort();
     rsx! {
         tr {
+            if selectable {
+                th { class: "bt-cell",
+                    input {
+                        r#type: "checkbox",
+                        checked: all_selected,
+                        aria_label: "Select all",
+                        onchange: move |_| on_toggle_all.call(()),
+                    }
+                }
+            }
             for (index , column) in columns.iter().enumerate() {
                 th {
                     key: "{index}",
@@ -209,19 +228,21 @@ pub fn DataTable(columns: Vec<Column>, rows: Vec<Cells>) -> Element {
     }
 
     rsx! {
-        table { class: "bt-table",
-            thead {
-                tr {
-                    for column in columns.iter() {
-                        th { class: column.class(), "{column.header}" }
+        div { class: "bt-table-scroll",
+            table { class: "bt-table",
+                thead {
+                    tr {
+                        for column in columns.iter() {
+                            th { class: column.class(), "{column.header}" }
+                        }
                     }
                 }
-            }
-            tbody {
-                for (index, cells) in rows.iter().enumerate() {
-                    tr { key: "{index}",
-                        for (column, cell) in columns.iter().zip(cells) {
-                            td { class: column.class(), "{cell}" }
+                tbody {
+                    for (index, cells) in rows.iter().enumerate() {
+                        tr { key: "{index}",
+                            for (column, cell) in columns.iter().zip(cells) {
+                                td { class: column.class(), "{cell}" }
+                            }
                         }
                     }
                 }
@@ -234,12 +255,23 @@ pub fn DataTable(columns: Vec<Column>, rows: Vec<Cells>) -> Element {
 ///
 /// Every row is keyed by what it is, so the link into its editor is part of the table rather
 /// than something each of the ten catalogues has to remember to add.
+///
+/// Rows can be ticked and deleted together, as the Qt tree's extended selection lets them be;
+/// `refresh` is nudged afterwards so the caller fetches the rows again.
 #[component]
-pub fn CatalogueTable(which: super::Which, columns: Vec<Column>, rows: Vec<(i32, Cells)>) -> Element {
+pub fn CatalogueTable(
+    which: super::Which,
+    columns: Vec<Column>,
+    rows: Vec<(i32, Cells)>,
+    refresh: Signal<u32>,
+) -> Element {
+    let client = use_context::<crate::Client>();
     let query = use_signal(String::new);
     let sort = use_signal(|| Option::<Sort>::None);
+    let mut selected = use_signal(BTreeSet::<i32>::new);
+    let mut confirming = use_signal(|| false);
     let add = rsx! {
-        Link { to: Route::NewEntry { which }, class: "bt-primary bt-add", "New {which.singular()}" }
+        OpenEditor { which, editing: Editing::New, class: "bt-primary bt-add", "New {which.singular()}" }
     };
 
     if rows.is_empty() {
@@ -252,27 +284,91 @@ pub fn CatalogueTable(which: super::Which, columns: Vec<Column>, rows: Vec<(i32,
     }
 
     let shown = sorted(matching(rows, &query()), &columns, sort());
+    let all_selected = !shown.is_empty() && shown.iter().all(|(id, _)| selected().contains(id));
+    let shown_ids: BTreeSet<i32> = shown.iter().map(|(id, _)| *id).collect();
+
+    let toggle_all = move |_| {
+        let mut set = selected();
+        if all_selected {
+            set.clear();
+        } else {
+            set.extend(shown_ids.iter().copied());
+        }
+        selected.set(set);
+    };
+
+    let delete = move |_| {
+        if !confirming() {
+            confirming.set(true);
+            return;
+        }
+        let client = client.clone();
+        let ids = selected();
+        let mut selected = selected;
+        let mut confirming = confirming;
+        let mut refresh = refresh;
+        spawn(async move {
+            for id in ids {
+                let _ = client.delete_row(which.table(), id).await;
+            }
+            selected.set(BTreeSet::new());
+            confirming.set(false);
+            refresh += 1;
+        });
+    };
 
     rsx! {
         div { class: "bt-toolbar",
             {add}
             Search { query, label: format!("Search {}", which.title().to_lowercase()) }
+            if !selected().is_empty() {
+                if confirming() {
+                    span { class: "bt-confirm",
+                        "Delete {selected().len()} items?"
+                        button { r#type: "button", class: "bt-danger", onclick: delete, "Yes" }
+                        button { r#type: "button", class: "bt-secondary", onclick: move |_| confirming.set(false), "No" }
+                    }
+                } else {
+                    button { r#type: "button", class: "bt-danger", onclick: delete, "Delete selected" }
+                }
+            }
         }
         if shown.is_empty() {
             p { class: "bt-empty", "Nothing matches “{query()}”." }
         }
-        table { class: "bt-table",
-            thead {
-                SortableHeadings { columns: columns.clone(), sort, trailing: true }
-            }
-            tbody {
-                for (id, cells) in shown.iter() {
-                    tr { key: "{id}",
-                        for (column, cell) in columns.iter().zip(cells) {
-                            td { class: column.class(), "{cell}" }
-                        }
-                        td { class: "bt-cell",
-                            Link { to: Route::EditEntry { which, id: *id }, class: "bt-link", "Edit" }
+        div { class: "bt-table-scroll",
+            table { class: "bt-table",
+                thead {
+                    SortableHeadings {
+                        columns: columns.clone(),
+                        sort,
+                        trailing: true,
+                        selectable: true,
+                        all_selected,
+                        on_toggle_all: toggle_all,
+                    }
+                }
+                tbody {
+                    for (id, cells) in shown.iter().cloned() {
+                        tr { key: "{id}",
+                            td { class: "bt-cell",
+                                input {
+                                    r#type: "checkbox",
+                                    checked: selected().contains(&id),
+                                    aria_label: "Select row {id}",
+                                    onchange: move |_| {
+                                        let mut set = selected();
+                                        if !set.remove(&id) { set.insert(id); }
+                                        selected.set(set);
+                                    },
+                                }
+                            }
+                            for (column, cell) in columns.iter().zip(cells) {
+                                td { class: column.class(), "{cell}" }
+                            }
+                            td { class: "bt-cell",
+                                OpenEditor { which, editing: Editing::Existing(id), class: "bt-link", "Edit" }
+                            }
                         }
                     }
                 }

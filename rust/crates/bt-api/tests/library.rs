@@ -35,7 +35,7 @@ async fn library(label: &str) -> axum::Router {
     store.prepare(&Namespace::Default).await.expect("prepare");
     let data = repository().join("data");
     bt_store::default_content::load(&store, &data).await.expect("load the default content");
-    api().with_state(AppState::new(store, data))
+    api(AppState::new(store, data))
 }
 
 /// Find a recipe by name, which is steadier than relying on the order rows come back in.

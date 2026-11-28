@@ -27,7 +27,7 @@ use crate::color::{ColorFormula, mcu_to_srm};
 use crate::constant;
 
 /// `Equipment::default_*` in `src/model/Equipment.h`.
-pub(crate) const DEFAULT_KETTLE_EVAPORATION_PER_HOUR_L: f64 = 4.0;
+pub const DEFAULT_KETTLE_EVAPORATION_PER_HOUR_L: f64 = 4.0;
 /// Note this is not `PhysicalConstants::grainAbsorption_Lkg`, which is 1.085; see [`volumes`].
 const DEFAULT_GRAIN_ABSORPTION_L_KG: f64 = 1.086;
 const DEFAULT_TOP_UP_KETTLE_L: f64 = 0.0;

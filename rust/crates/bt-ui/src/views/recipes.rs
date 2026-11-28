@@ -14,10 +14,11 @@
 //! The one table whose rows are worth clicking, so it is written out rather than built by the
 //! `catalogue!` macro the ingredient tables use.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use dioxus::prelude::*;
 
+use super::dialog::{DialogKind, Open};
 use super::format::{NOTHING, text};
 use super::table::{Cells, Column, Failed, Loading, Search, Sort, SortableHeadings, matching, sorted};
 use crate::Client;
@@ -35,32 +36,48 @@ fn batch_size(litres: Option<f64>) -> String {
 #[component]
 fn NewRecipeLink() -> Element {
     rsx! {
-        Link { to: Route::NewRecipe {}, class: "bt-link bt-primary", "New recipe" }
+        Open { kind: DialogKind::Recipe { id: None }, route: Route::NewRecipe {}, class: "bt-link bt-primary", "New recipe" }
     }
 }
 
 #[component]
 pub fn Recipes() -> Element {
     let client = use_context::<Client>();
+    let refresh = use_signal(|| 0u32);
+    // The tree's context menu reports what it has changed through the same counter.
+    use_context_provider(|| super::context::TreeRefresh::new(refresh));
     let recipes = use_resource({
         let client = client.clone();
         move || {
             let client = client.clone();
-            async move { client.recipe_rows().await }
+            refresh();
+            async move { client.recipe_list().await }
         }
     });
 
     // A recipe row names its style by key.  The styles are fetched once and looked up, rather
     // than loading each recipe in full just to put a word in a column.
-    let styles = use_resource(move || {
+    let styles = use_resource({
         let client = client.clone();
-        async move {
-            client.styles().await.map(|styles| {
-                styles.into_iter().filter_map(|style| Some((style.id, style.name?))).collect::<BTreeMap<_, _>>()
-            })
+        move || {
+            let client = client.clone();
+            async move {
+                client.styles().await.map(|styles| {
+                    styles.into_iter().filter_map(|style| Some((style.id, style.name?))).collect::<BTreeMap<_, _>>()
+                })
+            }
         }
     });
     let style_names = styles.read_unchecked().clone().and_then(Result::ok).unwrap_or_default();
+
+    // Every row, snapshots included, so the tree's "Snapshots" column can count ancestors.
+    let all_rows = use_resource({
+        let client = client.clone();
+        move || {
+            let client = client.clone();
+            async move { client.recipe_rows().await.unwrap_or_default() }
+        }
+    });
 
     // Where recipes are filed.  The Qt application shows a tree; a column and a filter say the
     // same thing in a list, and a recipe can be in only one folder either way.
@@ -68,15 +85,20 @@ pub fn Recipes() -> Element {
         let client = use_context::<Client>();
         move || {
             let client = client.clone();
+            refresh();
             async move { client.folders("recipe").await.unwrap_or_default() }
         }
     });
-    let folder_paths: BTreeMap<i32, String> =
-        folders.read_unchecked().clone().unwrap_or_default().into_iter().map(|f| (f.id, f.path)).collect();
+    let folder_list: Vec<crate::client::Folder> = folders.read_unchecked().clone().unwrap_or_default();
+    let folder_paths: BTreeMap<i32, String> = folder_list.iter().map(|f| (f.id, f.path.clone())).collect();
     let mut folder_filter = use_signal(String::new);
+    // List or tree: the list is a searchable table, the tree is the Qt-style folder view.
+    let mut tree_view = use_signal(|| false);
 
     let query = use_signal(String::new);
     let sort = use_signal(|| Option::<Sort>::None);
+    let mut selected = use_signal(BTreeSet::<i32>::new);
+    let mut confirming = use_signal(|| false);
     let columns = vec![
         Column::text("Name"),
         Column::text("Brewer"),
@@ -89,6 +111,31 @@ pub fn Recipes() -> Element {
         None => rsx! { Loading {} },
         Some(Err(error)) => rsx! { Failed { message: error.to_string() } },
         Some(Ok(found)) => {
+            if tree_view() {
+                return rsx! {
+                    div { class: "bt-toolbar",
+                        NewRecipeLink {}
+                        button {
+                            r#type: "button",
+                            class: "bt-secondary",
+                            onclick: move |_| tree_view.set(false),
+                            "List"
+                        }
+                    }
+                    super::tree::Tree {
+                        kind: "recipes",
+                        of: super::context::TreeOf::Recipes,
+                        columns: super::tree::recipe_columns(),
+                        nodes: super::tree::recipe_tree(
+                            &folder_list,
+                            found,
+                            &super::tree::ancestor_counts(&all_rows.read_unchecked().clone().unwrap_or_default()),
+                            &style_names,
+                        ),
+                    }
+                };
+            }
+
             let mut rows: Vec<(i32, Cells)> = found
                 .iter()
                 .filter(|row| !row.deleted.unwrap_or(false))
@@ -141,9 +188,55 @@ pub fn Recipes() -> Element {
             };
             let shown = sorted(matching(in_folder, &query()), &columns, sort());
 
+            // A locked recipe cannot be deleted, so it is skipped rather than refused.
+            let locked_ids: BTreeSet<i32> =
+                found.iter().filter(|row| row.locked.unwrap_or(false)).map(|row| row.id).collect();
+            let all_selected = !shown.is_empty() && shown.iter().all(|(id, _)| selected().contains(id));
+            let shown_ids: BTreeSet<i32> = shown.iter().map(|(id, _)| *id).collect();
+
+            let toggle_all = move |_| {
+                let mut set = selected();
+                if all_selected {
+                    set.clear();
+                } else {
+                    set.extend(shown_ids.iter().copied());
+                }
+                selected.set(set);
+            };
+
+            let delete = move |_| {
+                if !confirming() {
+                    confirming.set(true);
+                    return;
+                }
+                let client = client.clone();
+                let ids = selected();
+                let locked_ids = locked_ids.clone();
+                let mut selected = selected;
+                let mut confirming = confirming;
+                let mut refresh = refresh;
+                spawn(async move {
+                    for id in ids {
+                        // A locked recipe stays, as it does in the Qt tree.
+                        if !locked_ids.contains(&id) {
+                            let _ = client.remove_recipe(id).await;
+                        }
+                    }
+                    selected.set(BTreeSet::new());
+                    confirming.set(false);
+                    refresh += 1;
+                });
+            };
+
             rsx! {
                 div { class: "bt-toolbar",
                     NewRecipeLink {}
+                    button {
+                        r#type: "button",
+                        class: "bt-secondary",
+                        onclick: move |_| tree_view.set(true),
+                        "Tree"
+                    }
                     if !folder_paths.is_empty() {
                         select {
                             class: "bt-folder-filter",
@@ -157,27 +250,59 @@ pub fn Recipes() -> Element {
                         }
                     }
                     Search { query, label: "Search recipes".to_owned() }
+                    if !selected().is_empty() {
+                        if confirming() {
+                            span { class: "bt-confirm",
+                                "Delete {selected().len()} recipes?"
+                                button { r#type: "button", class: "bt-danger", onclick: delete, "Yes" }
+                                button { r#type: "button", class: "bt-secondary", onclick: move |_| confirming.set(false), "No" }
+                            }
+                        } else {
+                            button { r#type: "button", class: "bt-danger", onclick: delete, "Delete selected" }
+                        }
+                    }
                 }
                 if shown.is_empty() {
                     p { class: "bt-empty", "No recipe matches what you typed." }
                 }
-                table { class: "bt-table",
-                    thead {
-                        SortableHeadings { columns: columns.clone(), sort, trailing: false }
-                    }
-                    tbody {
-                        for (id , cells) in shown.iter() {
-                            tr { key: "{id}",
-                                // The name is a link rather than the whole row being clickable:
-                                // a row that only responds to a click cannot be reached by
-                                // keyboard, and a link can be opened in a new tab.
-                                td { class: "bt-cell",
-                                    Link { to: Route::Recipe { id: *id }, class: "bt-link", "{cells[0]}" }
+                div { class: "bt-table-scroll",
+                    table { class: "bt-table",
+                        thead {
+                            SortableHeadings {
+                                columns: columns.clone(),
+                                sort,
+                                trailing: false,
+                                selectable: true,
+                                all_selected,
+                                on_toggle_all: toggle_all,
+                            }
+                        }
+                        tbody {
+                            for (id , cells) in shown.iter().cloned() {
+                                tr { key: "{id}",
+                                    td { class: "bt-cell",
+                                        input {
+                                            r#type: "checkbox",
+                                            checked: selected().contains(&id),
+                                            aria_label: "Select recipe {id}",
+                                            onchange: move |_| {
+                                                let mut set = selected();
+                                                if !set.remove(&id) { set.insert(id); }
+                                                selected.set(set);
+                                            },
+                                        }
+                                    }
+                                    // The name is a link rather than the whole row being clickable:
+                                    // a row that only responds to a click cannot be reached by
+                                    // keyboard, and a link can be opened in a new tab.
+                                    td { class: "bt-cell",
+                                        Link { to: Route::Recipe { id }, class: "bt-link", "{cells[0]}" }
+                                    }
+                                    td { class: "bt-cell", "{cells[1]}" }
+                                    td { class: "bt-cell", "{cells[2]}" }
+                                    td { class: "bt-cell", "{cells[3]}" }
+                                    td { class: "bt-number", "{cells[4]}" }
                                 }
-                                td { class: "bt-cell", "{cells[1]}" }
-                                td { class: "bt-cell", "{cells[2]}" }
-                                td { class: "bt-cell", "{cells[3]}" }
-                                td { class: "bt-number", "{cells[4]}" }
                             }
                         }
                     }

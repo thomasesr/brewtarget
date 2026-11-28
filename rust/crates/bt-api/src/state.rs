@@ -28,6 +28,12 @@ use bt_store::Store;
 pub struct Preferences {
     pub color_formula: ColorFormula,
     pub ibu: IbuSettings,
+    /// Whether editing a brewed recipe first snapshots it.
+    pub versioning: bool,
+    /// Whether deleting a recipe also deletes its snapshots.
+    pub delete_snapshots: bool,
+    /// Whether the recipe list shows superseded versions by default.
+    pub show_snapshots: bool,
 }
 
 /// Everything the routes share.
@@ -84,7 +90,13 @@ impl AppState {
     /// next request without the server being restarted.  It is one small file.
     pub fn preferences(&self) -> Preferences {
         let chosen = crate::preferences::Preferences::load(self.state_directory());
-        Preferences { color_formula: chosen.color(), ibu: chosen.ibu() }
+        Preferences {
+            color_formula: chosen.color(),
+            ibu: chosen.ibu(),
+            versioning: chosen.versioning,
+            delete_snapshots: chosen.delete_snapshots,
+            show_snapshots: chosen.show_snapshots,
+        }
     }
 
     /// Where the files that ship with the application are.

@@ -18,6 +18,7 @@ use axum::{Json, Router};
 use bt_calc::recipe::Calculated;
 use bt_model::recipe::{NewRecipe, Recipe};
 use bt_model::stock::Brewed;
+use bt_model::tables::RecipeRow;
 use serde::Serialize;
 
 use crate::error::{ApiError, ApiResult, ErrorBody};
@@ -25,13 +26,16 @@ use crate::state::AppState;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route("/", post(create))
+        .route("/", get(list).post(create))
         .route("/{id}", delete(remove))
         .route("/{id}/full", get(full))
         .route("/{id}/calculated", get(calculated))
         .route("/{id}/brewday", get(brewday))
         .route("/{id}/brew", post(brew))
         .route("/{id}/copy", post(copy))
+        .route("/{id}/snapshot", post(snapshot))
+        .route("/{id}/ancestors", get(ancestors))
+        .route("/{id}/descendants", get(descendants))
 }
 
 async fn load(state: &AppState, id: i32) -> ApiResult<Recipe> {
@@ -173,8 +177,12 @@ async fn create(State(state): State<AppState>, Json(new): Json<NewRecipe>) -> Ap
 /// Again not the generated route, which deletes the row and leaves the additions, the brew logs
 /// and any profile made for this recipe alone behind it.
 async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
-    load(&state, id).await?;
-    bt_store::recipes::delete(state.store(), id).await?;
+    let recipe = load(&state, id).await?;
+    if recipe.is_locked() {
+        return Err(ApiError::Locked(format!("recipe {id} is locked")));
+    }
+    let cascade = state.preferences().delete_snapshots;
+    bt_store::recipes::delete(state.store(), id, cascade).await?;
     Ok(axum::http::StatusCode::NO_CONTENT)
 }
 
@@ -194,6 +202,10 @@ async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult
 /// is why they are reported rather than treated as failures.
 async fn brew(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<Brewed>> {
     let recipe = load(&state, id).await?;
+    if recipe.is_locked() {
+        // A locked recipe is a record; brew a copy of it rather than adding to it.
+        return Err(ApiError::Locked(format!("recipe {id} is locked")));
+    }
     let preferences = state.preferences();
 
     // Seeded here, where `bt-calc` lives: the log starts out saying what the recipe expects, so
@@ -224,10 +236,67 @@ async fn copy(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<J
     Ok(Json(bt_store::recipes::copy(state.store(), id, today).await?))
 }
 
+#[utoipa::path(
+    get, path = "/api/recipes", tag = "recipes",
+    responses((status = 200, description = "Every recipe, without the snapshots when those are hidden", body = Vec<RecipeRow>)),
+)]
+/// The recipes the list shows.
+///
+/// The generated `/api/recipe` returns every row; this one hides the superseded versions (the
+/// snapshots newer recipes descend from) unless "show snapshots by default" is chosen.
+async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<RecipeRow>>> {
+    let show_snapshots = state.preferences().show_snapshots;
+    Ok(Json(bt_store::recipes::list(state.store(), show_snapshots).await?))
+}
+
+#[utoipa::path(
+    post, path = "/api/recipes/{id}/snapshot", tag = "recipes",
+    params(("id" = i32, Path, description = "The key of the recipe to snapshot")),
+    responses(
+        (status = 200, description = "The snapshot, in full", body = Recipe),
+        (status = 404, description = "No recipe with that key", body = ErrorBody),
+    ),
+)]
+/// Take a snapshot of a recipe: the previous version it now descends from.
+async fn snapshot(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<Recipe>> {
+    load(&state, id).await?;
+    let today = chrono::Local::now().date_naive();
+    let snapshot_id = bt_store::recipes::snapshot(state.store(), id, today).await?;
+    Ok(Json(load(&state, snapshot_id).await?))
+}
+
+#[utoipa::path(
+    get, path = "/api/recipes/{id}/ancestors", tag = "recipes",
+    params(("id" = i32, Path, description = "The key of the recipe")),
+    responses(
+        (status = 200, description = "The recipes this one descends from, oldest first", body = Vec<RecipeRow>),
+        (status = 404, description = "No recipe with that key", body = ErrorBody),
+    ),
+)]
+/// The older versions a recipe descends from, oldest first.
+async fn ancestors(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<Vec<RecipeRow>>> {
+    load(&state, id).await?;
+    Ok(Json(bt_store::recipes::ancestors(state.store(), id).await?))
+}
+
+#[utoipa::path(
+    get, path = "/api/recipes/{id}/descendants", tag = "recipes",
+    params(("id" = i32, Path, description = "The key of the recipe")),
+    responses(
+        (status = 200, description = "The snapshots cut from this recipe", body = Vec<RecipeRow>),
+        (status = 404, description = "No recipe with that key", body = ErrorBody),
+    ),
+)]
+/// The snapshots newer versions were cut from this recipe as.
+async fn descendants(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<Vec<RecipeRow>>> {
+    load(&state, id).await?;
+    Ok(Json(bt_store::recipes::descendants(state.store(), id).await?))
+}
+
 /// The recipe routes, for the API description.
 #[derive(utoipa::OpenApi)]
 #[openapi(
-    paths(full, calculated, brewday, create, remove, brew, copy),
-    components(schemas(Brewday, BrewdayStep, NewRecipe, Brewed, bt_model::stock::Unaccounted))
+    paths(full, calculated, brewday, create, remove, brew, copy, list, snapshot, ancestors, descendants),
+    components(schemas(Brewday, BrewdayStep, NewRecipe, Brewed, RecipeRow, bt_model::stock::Unaccounted))
 )]
 pub struct RecipeApi;

@@ -1,0 +1,209 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// bt-ui/src/theme.rs is part of Brewtarget, and is copyright the following authors 2026:
+//   • The Brewtarget contributors
+//
+// Brewtarget is free software: you can redistribute it and/or modify it under the terms of the GNU General Public
+// License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later
+// version.  See <http://www.gnu.org/licenses/>.
+
+//! The look of the interface.
+//!
+//! Two independent choices, both kept in the preferences beside the units and formulae: the
+//! Three choices, all kept in the preferences beside the units and formulae: the *theme*
+//! (`modern` or `classic`, the widget styling), the *mode* (`system`, `light` or `dark`, the
+//! palette) and the *scale* (how large the classic frame is drawn, for a screen the Qt
+//! application's fixed sizes do not suit).  The first two are applied as `data-theme` and
+//! `data-mode` attributes on the document root; the scale is a `--bt-scale` custom property on
+//! it.  The stylesheet keys off all three.
+
+use dioxus::prelude::*;
+use serde_json::json;
+
+use crate::Client;
+use crate::route::Route;
+
+/// The theme choice, shared between the header's toggle and the options screen.
+#[derive(Clone, Copy)]
+pub struct ThemeState {
+    pub theme: Signal<String>,
+    pub mode: Signal<String>,
+    pub scale: Signal<f64>,
+}
+
+/// What the scale may be set to.  Below this the hit targets stop being usable; above it the
+/// classic frame no longer fits a laptop screen.
+pub const MIN_SCALE: f64 = 0.7;
+pub const MAX_SCALE: f64 = 2.0;
+
+impl ThemeState {
+    pub fn theme(&self) -> String {
+        self.theme.read().clone()
+    }
+
+    pub fn mode(&self) -> String {
+        self.mode.read().clone()
+    }
+
+    /// The scale as it is actually drawn: the classic frame honours it, the modern one is
+    /// responsive already and is left at 1.
+    pub fn scale(&self) -> f64 {
+        if self.theme() == "classic" { (*self.scale.read()).clamp(MIN_SCALE, MAX_SCALE) } else { 1.0 }
+    }
+
+    /// The mode the page is actually showing: the explicit choice, or the OS's where it is
+    /// `system`.
+    pub fn effective(&self) -> &'static str {
+        match self.mode().as_str() {
+            "light" => "light",
+            "dark" => "dark",
+            _ => {
+                if system_prefers_dark() {
+                    "dark"
+                } else {
+                    "light"
+                }
+            }
+        }
+    }
+
+    pub fn set_theme(&self, client: &Client, value: &str) {
+        let mut theme = self.theme;
+        theme.set(value.to_owned());
+        persist(client, "theme", value);
+    }
+
+    pub fn set_scale(&self, client: &Client, value: f64) {
+        let value = value.clamp(MIN_SCALE, MAX_SCALE);
+        let mut scale = self.scale;
+        scale.set(value);
+        persist_number(client, "scale", value);
+    }
+
+    pub fn set_mode(&self, client: &Client, value: &str) {
+        let mut mode = self.mode;
+        mode.set(value.to_owned());
+        persist(client, "mode", value);
+    }
+
+    /// Flip light to dark or dark to light, resolving `system` against the OS first.
+    pub fn toggle_mode(&self, client: &Client) {
+        let next = if self.effective() == "dark" { "light" } else { "dark" };
+        self.set_mode(client, next);
+    }
+}
+
+/// Whether the OS would choose a dark theme.
+fn system_prefers_dark() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        web_sys::window()
+            .and_then(|window| window.match_media("(prefers-color-scheme: dark)").ok().flatten())
+            .map(|list| list.matches())
+            .unwrap_or(false)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        false
+    }
+}
+
+/// Write one preference, keeping the rest.
+fn persist(client: &Client, key: &str, value: &str) {
+    let client = client.clone();
+    let key = key.to_owned();
+    let value = value.to_owned();
+    spawn(async move {
+        let mut prefs = client.preferences().await.unwrap_or_default();
+        prefs.insert(key, json!(value));
+        let _ = client.set_preferences(&prefs).await;
+    });
+}
+
+/// Write one numeric preference, keeping the rest.
+fn persist_number(client: &Client, key: &str, value: f64) {
+    let client = client.clone();
+    let key = key.to_owned();
+    spawn(async move {
+        let mut prefs = client.preferences().await.unwrap_or_default();
+        prefs.insert(key, json!(value));
+        let _ = client.set_preferences(&prefs).await;
+    });
+}
+
+/// Put the choice on the document root.  `system` leaves the mode attribute off, so the
+/// stylesheet's `prefers-color-scheme` block is what decides.
+fn apply(theme: &str, mode: &str, scale: f64) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        if let Some(root) =
+            web_sys::window().and_then(|window| window.document()).and_then(|document| document.document_element())
+        {
+            let _ = root.set_attribute("data-theme", theme);
+            if mode == "system" {
+                let _ = root.remove_attribute("data-mode");
+            } else {
+                let _ = root.set_attribute("data-mode", mode);
+            }
+            let _ = root.set_attribute("style", &format!("--bt-scale: {scale}"));
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = (theme, mode, scale);
+    }
+}
+
+/// The button in the header that flips light to dark and back.
+#[component]
+pub fn ModeToggle() -> Element {
+    let client = use_context::<Client>();
+    let state = use_context::<ThemeState>();
+    let dark = state.effective() == "dark";
+
+    rsx! {
+        button {
+            r#type: "button",
+            class: "bt-icon",
+            aria_label: if dark { "Switch to light mode" } else { "Switch to dark mode" },
+            title: if dark { "Switch to light mode" } else { "Switch to dark mode" },
+            onclick: move |_| state.toggle_mode(&client),
+            if dark { "☀" } else { "☾" }
+        }
+    }
+}
+
+/// Fetch the brewer's choice, apply it to the page, and hand it to the interface.
+#[component]
+pub fn ThemeProvider() -> Element {
+    let client = use_context::<Client>();
+    let prefs = use_resource({
+        let client = client.clone();
+        move || {
+            let client = client.clone();
+            async move { client.preferences().await }
+        }
+    });
+
+    let mut theme = use_signal(|| "modern".to_owned());
+    let mut mode = use_signal(|| "system".to_owned());
+    let mut scale = use_signal(|| 1.0f64);
+
+    use_effect(move || {
+        if let Some(Ok(prefs)) = &*prefs.read_unchecked() {
+            theme.set(prefs.get("theme").and_then(serde_json::Value::as_str).unwrap_or("modern").to_owned());
+            mode.set(prefs.get("mode").and_then(serde_json::Value::as_str).unwrap_or("system").to_owned());
+            scale
+                .set(prefs.get("scale").and_then(serde_json::Value::as_f64).unwrap_or(1.0).clamp(MIN_SCALE, MAX_SCALE));
+        }
+    });
+
+    use_effect(move || {
+        // The modern frame is responsive and is always drawn at its own size.
+        apply(&theme(), &mode(), if theme() == "classic" { scale() } else { 1.0 });
+    });
+
+    use_context_provider(|| ThemeState { theme, mode, scale });
+
+    rsx! { Router::<Route> {} }
+}

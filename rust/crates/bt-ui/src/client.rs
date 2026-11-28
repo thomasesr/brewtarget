@@ -385,6 +385,29 @@ impl Client {
         self.send(reqwest::Method::POST, &format!("/recipes/{id}/copy"), &serde_json::Value::Null).await
     }
 
+    /// Take a snapshot of a recipe: the previous version it now descends from.
+    pub async fn snapshot(&self, id: i32) -> Result<Recipe, ApiError> {
+        self.send(reqwest::Method::POST, &format!("/recipes/{id}/snapshot"), &serde_json::Value::Null).await
+    }
+
+    /// The older versions a recipe descends from, oldest first.
+    pub async fn ancestors(&self, id: i32) -> Result<Vec<RecipeRow>, ApiError> {
+        self.get(&format!("/recipes/{id}/ancestors")).await
+    }
+
+    /// The snapshots cut from a recipe as newer versions.
+    pub async fn descendants(&self, id: i32) -> Result<Vec<RecipeRow>, ApiError> {
+        self.get(&format!("/recipes/{id}/descendants")).await
+    }
+
+    /// The recipes the list shows, without the snapshots when those are hidden.
+    ///
+    /// The generated `recipe_rows` returns every row; this is the one that honours the
+    /// "show snapshots by default" preference.
+    pub async fn recipe_list(&self) -> Result<Vec<RecipeRow>, ApiError> {
+        self.get("/recipes").await
+    }
+
     /// Create a recipe, with the boil and fermentation every recipe is assumed to have.
     ///
     /// Not `create_recipe`, which stores a bare `recipe` row: a recipe made that way has no

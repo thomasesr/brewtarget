@@ -24,6 +24,7 @@ use bt_model::tables::BrewLogRow;
 use chrono::NaiveDate;
 use dioxus::prelude::*;
 
+use super::dialog::{DialogKind, Open};
 use super::format::{NOTHING, number, percent, text};
 use super::table::{Failed, Loading};
 use crate::Client;
@@ -39,7 +40,7 @@ pub fn BrewLogs(recipe: Recipe) -> Element {
     rsx! {
         div { class: "bt-brewlogs",
             div { class: "bt-actions",
-                Link { to: Route::NewBrewLog { id }, class: "bt-link bt-primary", "Add brew log" }
+                Open { kind: DialogKind::BrewLog { id, log: None }, route: Route::NewBrewLog { id }, class: "bt-link bt-primary", "Add brew log" }
                 BrewIt { id }
             }
             if recipe.brew_logs.is_empty() {
@@ -48,7 +49,7 @@ pub fn BrewLogs(recipe: Recipe) -> Element {
                 ul { class: "bt-brewlog-list",
                     for log in recipe.brew_logs.iter() {
                         li { key: "{log.id}",
-                            Link { to: Route::EditBrewLog { id, log: log.id }, class: "bt-link",
+                            Open { kind: DialogKind::BrewLog { id, log: Some(log.id) }, route: Route::EditBrewLog { id, log: log.id }, class: "bt-link",
                                 span { class: "bt-brewlog-date", "{date(log.brew_date)}" }
                                 span { class: "bt-brewlog-name", "{text(log.name.as_deref())}" }
                             }
@@ -174,7 +175,7 @@ fn merged(base: &BrewLogRow, fields: &Fields, sugars: &bt_calc::recipe::Sugars) 
 /// from the recipe by `brewlog::defaults`, so the measured values start at what was expected and
 /// the brewer corrects the ones that came out differently.
 #[component]
-pub fn BrewLogEditor(id: i32, log: Option<i32>) -> Element {
+pub fn BrewLogEditor(id: i32, log: Option<i32>, #[props(default)] on_done: Option<EventHandler<()>>) -> Element {
     let client = use_context::<Client>();
     let recipe = use_resource(move || {
         let client = client.clone();
@@ -185,9 +186,9 @@ pub fn BrewLogEditor(id: i32, log: Option<i32>) -> Element {
         None => rsx! { Loading {} },
         Some(Err(error)) => rsx! { Failed { message: error.to_string() } },
         Some(Ok(recipe)) => match log {
-            None => rsx! { Editing { recipe: recipe.clone(), existing: None } },
+            None => rsx! { Editing { recipe: recipe.clone(), existing: None, on_done } },
             Some(log) => match recipe.brew_logs.iter().find(|row| row.id == log) {
-                Some(row) => rsx! { Editing { recipe: recipe.clone(), existing: Some(row.clone()) } },
+                Some(row) => rsx! { Editing { recipe: recipe.clone(), existing: Some(row.clone()), on_done } },
                 None => rsx! {
                     Failed { message: format!("this recipe has no brew log #{log}") }
                 },
@@ -198,7 +199,11 @@ pub fn BrewLogEditor(id: i32, log: Option<i32>) -> Element {
 
 /// The brew log form, once the recipe it belongs to has arrived.
 #[component]
-fn Editing(recipe: Recipe, existing: Option<BrewLogRow>) -> Element {
+fn Editing(
+    recipe: Recipe,
+    existing: Option<BrewLogRow>,
+    #[props(default)] on_done: Option<EventHandler<()>>,
+) -> Element {
     let navigator = use_navigator();
     let client = use_context::<Client>();
     let id = recipe.id();
@@ -231,6 +236,9 @@ fn Editing(recipe: Recipe, existing: Option<BrewLogRow>) -> Element {
                 match stored {
                     Ok(_) => {
                         navigator.push(Route::Recipe { id });
+                        if let Some(done) = on_done {
+                            done.call(());
+                        }
                     }
                     Err(error) => {
                         saving.set(false);
@@ -242,8 +250,10 @@ fn Editing(recipe: Recipe, existing: Option<BrewLogRow>) -> Element {
     };
 
     rsx! {
-        Link { to: Route::Recipe { id }, class: "bt-link bt-back", "← Recipe" }
-        h2 { if base().id == 0 { "Add a brew log" } else { "Brew log" } }
+        if on_done.is_none() {
+            Link { to: Route::Recipe { id }, class: "bt-link bt-back", "← Recipe" }
+            h2 { if base().id == 0 { "Add a brew log" } else { "Brew log" } }
+        }
         form { class: "bt-editor bt-brewlog-editor", onsubmit: save,
             if let Some(message) = problem() {
                 p { class: "bt-error", role: "alert", "{message}" }
@@ -379,7 +389,12 @@ fn Editing(recipe: Recipe, existing: Option<BrewLogRow>) -> Element {
                     r#type: "button",
                     class: "bt-secondary",
                     onclick: move |_| {
-                        navigator.push(Route::Recipe { id });
+                        match on_done {
+                            Some(done) => done.call(()),
+                            None => {
+                                navigator.push(Route::Recipe { id });
+                            }
+                        }
                     },
                     "Cancel"
                 }
@@ -487,7 +502,7 @@ fn BrewIt(id: i32) -> Element {
             div { class: "bt-brewed", role: "status",
                 p {
                     "Brewed. "
-                    Link { to: Route::EditBrewLog { id, log: brewed.brew_log.id }, class: "bt-link",
+                    Open { kind: DialogKind::BrewLog { id, log: Some(brewed.brew_log.id) }, route: Route::EditBrewLog { id, log: brewed.brew_log.id }, class: "bt-link",
                         "Fill in the readings"
                     }
                 }

@@ -22,6 +22,7 @@ use bt_model::recipe::Recipe;
 use dioxus::prelude::*;
 use serde_json::{Value, json};
 
+use super::dialog::{DialogKind, Open};
 use super::format::{NOTHING, label, number, text};
 use super::table::{Align, Cells, Column};
 use crate::Client;
@@ -188,12 +189,15 @@ pub fn MashSteps(recipe: Recipe) -> Element {
         None => (None, None),
     };
     rsx! {
-        ProfileChoice {
-            recipe: recipe.id(),
-            kind: StepKind::Mash,
-            current,
-            current_name,
-            locked: recipe.is_locked(),
+        // The picker chooses which profile the recipe uses, which a document does not do.
+        if !super::read_only() {
+            ProfileChoice {
+                recipe: recipe.id(),
+                kind: StepKind::Mash,
+                current,
+                current_name,
+                locked: recipe.is_locked(),
+            }
         }
         StepTable {
             recipe: recipe.id(),
@@ -243,12 +247,15 @@ pub fn BoilSteps(recipe: Recipe) -> Element {
         None => (None, None),
     };
     rsx! {
-        ProfileChoice {
-            recipe: recipe.id(),
-            kind: StepKind::Boil,
-            current,
-            current_name,
-            locked: recipe.is_locked(),
+        // The picker chooses which profile the recipe uses, which a document does not do.
+        if !super::read_only() {
+            ProfileChoice {
+                recipe: recipe.id(),
+                kind: StepKind::Boil,
+                current,
+                current_name,
+                locked: recipe.is_locked(),
+            }
         }
         StepTable {
             recipe: recipe.id(),
@@ -302,12 +309,15 @@ pub fn FermentationSteps(recipe: Recipe) -> Element {
         None => (None, None),
     };
     rsx! {
-        ProfileChoice {
-            recipe: recipe.id(),
-            kind: StepKind::Fermentation,
-            current,
-            current_name,
-            locked: recipe.is_locked(),
+        // The picker chooses which profile the recipe uses, which a document does not do.
+        if !super::read_only() {
+            ProfileChoice {
+                recipe: recipe.id(),
+                kind: StepKind::Fermentation,
+                current,
+                current_name,
+                locked: recipe.is_locked(),
+            }
         }
         StepTable {
             recipe: recipe.id(),
@@ -333,36 +343,50 @@ fn StepTable(
     // rather than read from context, so that locking takes effect without leaving the screen.
     locked: bool,
 ) -> Element {
+    // A printed sheet is a document: it shows the recipe, not the ways to change it.
+    let locked = locked || super::read_only();
     rsx! {
         if !locked {
             div { class: "bt-toolbar",
-                Link { to: Route::NewStep { recipe, kind }, class: "bt-primary bt-add", "Add {kind.singular()}" }
+                Open {
+                    kind: DialogKind::Step { recipe, kind, editing: super::editor::Editing::New },
+                    route: Route::NewStep { recipe, kind },
+                    class: "bt-primary bt-add",
+                    "Add {kind.singular()}"
+                }
             }
         }
         if rows.is_empty() {
             p { class: "bt-empty", "No steps yet." }
         } else {
-            table { class: "bt-table",
-                thead {
-                    tr {
-                        for column in columns.iter() {
-                            th { class: column.class(), "{column.header}" }
-                        }
-                        if !locked {
-                            th { class: "bt-cell", span { class: "bt-hidden", "Edit" } }
-                        }
-                    }
-                }
-                tbody {
-                    for (id, cells) in rows.iter() {
-                        tr { key: "{id}",
-                            for (column, cell) in columns.iter().zip(cells) {
-                                td { class: column.class(), "{cell}" }
+            div { class: "bt-table-scroll",
+                table { class: "bt-table",
+                    thead {
+                        tr {
+                            for column in columns.iter() {
+                                th { class: column.class(), "{column.header}" }
                             }
                             if !locked {
-                                td { class: "bt-cell bt-row-actions",
-                                    Link { to: Route::EditStep { recipe, kind, id: *id }, class: "bt-link", "Edit" }
-                                    RemoveStep { kind, id: *id }
+                                th { class: "bt-cell", span { class: "bt-hidden", "Edit" } }
+                            }
+                        }
+                    }
+                    tbody {
+                        for (id, cells) in rows.iter() {
+                            tr { key: "{id}",
+                                for (column, cell) in columns.iter().zip(cells) {
+                                    td { class: column.class(), "{cell}" }
+                                }
+                                if !locked {
+                                    td { class: "bt-cell bt-row-actions",
+                                        Open {
+                                            kind: DialogKind::Step { recipe, kind, editing: super::editor::Editing::Existing(*id) },
+                                            route: Route::EditStep { recipe, kind, id: *id },
+                                            class: "bt-link",
+                                            "Edit"
+                                        }
+                                        RemoveStep { kind, id: *id }
+                                    }
                                 }
                             }
                         }
@@ -428,8 +452,44 @@ fn RemoveStep(kind: StepKind, id: i32) -> Element {
 /// way to move a step onto another recipe's mash by accident.
 #[component]
 pub fn StepEditor(recipe: i32, kind: StepKind, editing: super::editor::Editing) -> Element {
-    let client = use_context::<Client>();
+    let navigator = use_navigator();
     let back = Route::Recipe { id: recipe };
+    rsx! {
+        Link { to: back.clone(), class: "bt-link bt-back", "← Recipe" }
+        h2 {
+            match editing {
+                super::editor::Editing::New => format!("Add {}", kind.singular()),
+                super::editor::Editing::Existing(_) => format!("Edit {}", kind.singular()),
+            }
+        }
+        StepForm {
+            recipe,
+            kind,
+            editing,
+            on_done: move |_| {
+                navigator.push(back.clone());
+            },
+        }
+    }
+}
+
+/// The step form in a dialog, with nowhere else to go when it is done.
+#[component]
+pub fn StepDialog(recipe: i32, kind: StepKind, editing: super::editor::Editing, on_done: EventHandler<()>) -> Element {
+    rsx! {
+        StepForm { recipe, kind, editing, on_done: move |_| on_done.call(()) }
+    }
+}
+
+/// The preparation and the editor, shared by the screen and the dialog.
+#[component]
+fn StepForm(
+    recipe: i32,
+    kind: StepKind,
+    editing: super::editor::Editing,
+    on_done: EventHandler<Option<i32>>,
+) -> Element {
+    let client = use_context::<Client>();
 
     // A new step needs to know which schedule it joins and what number it is.  A recipe may not
     // have the schedule at all -- `MainWindow::newRecipe` gives a recipe a boil and a
@@ -470,7 +530,6 @@ pub fn StepEditor(recipe: i32, kind: StepKind, editing: super::editor::Editing) 
         }
     });
 
-    let navigator = use_navigator();
     match &*prepared.read_unchecked() {
         None => rsx! { super::table::Loading {} },
         Some(Err(error)) => rsx! { super::table::Failed { message: error.to_string() } },
@@ -485,20 +544,11 @@ pub fn StepEditor(recipe: i32, kind: StepKind, editing: super::editor::Editing) 
                 fixed.push(("step_number".to_owned(), json!(next_number)));
             }
             rsx! {
-                Link { to: back.clone(), class: "bt-link bt-back", "← Recipe" }
-                h2 {
-                    match editing {
-                        super::editor::Editing::New => format!("Add {}", kind.singular()),
-                        super::editor::Editing::Existing(_) => format!("Edit {}", kind.singular()),
-                    }
-                }
                 super::editor::Editor {
                     table: kind.table().to_owned(),
                     editing,
                     fixed,
-                    on_done: move |_| {
-                        navigator.push(back.clone());
-                    },
+                    on_done,
                 }
             }
         }
