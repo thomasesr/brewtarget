@@ -572,6 +572,26 @@
                         </widget>
                        </item>
                        <item>
+                        <widget class="SmartLabel" name="label_packagedVolume">
+                         <property name="contextMenuPolicy">
+                          <enum>Qt::CustomContextMenu</enum>
+                         </property>
+                         <property name="text">
+                          <string>Packaged</string>
+                         </property>
+                         <property name="buddy">
+                          <cstring>value_packagedVolume</cstring>
+                         </property>
+                        </widget>
+                       </item>
+                       <item>
+                        <widget class="SmartValueDisplay" name="value_packagedVolume">
+                         <property name="toolTip">
+                          <string>Beer you can expect to package (bottle or keg): the target batch size, less what is left in the fermenter (including with dry hops) and in any aging or packaging vessel</string>
+                         </property>
+                        </widget>
+                       </item>
+                       <item>
                         <spacer name="spacer_batchSize">
                          <property name="orientation">
                           <enum>Qt::Horizontal</enum>
@@ -644,7 +664,7 @@
                     <item row="6" column="2">
                      <widget class="SmartValueDisplay" name="value_preBoilSize">
                       <property name="toolTip">
-                       <string>Calculated preboil volume - See Boil tab below</string>
+                       <string>Target pre-boil volume (which follows the target batch size) - See Boil tab below</string>
                       </property>
                      </widget>
                     </item>
@@ -887,6 +907,19 @@
              <layout class="QVBoxLayout" name="verticalLayout_extras">
               <item>
                <widget class="RecipeExtrasWidget" name="recipeExtrasWidget" native="true"/>
+              </item>
+             </layout>
+            </widget>
+            <widget class="QWidget" name="tab_notes">
+             <attribute name="title">
+              <string>Notes</string>
+             </attribute>
+             <attribute name="toolTip">
+              <string>Notes and taste notes for the recipe</string>
+             </attribute>
+             <layout class="QVBoxLayout" name="verticalLayout_notes">
+              <item>
+               <widget class="RecipeNotesWidget" name="recipeNotesWidget" native="true"/>
               </item>
              </layout>
             </widget>
@@ -2193,6 +2226,11 @@
    <class>RecipeExtrasWidget</class>
    <extends>QWidget</extends>
    <header>widgets/RecipeExtrasWidget.h</header>
+  </customwidget>
+  <customwidget>
+   <class>RecipeNotesWidget</class>
+   <extends>QWidget</extends>
+   <header>widgets/RecipeNotesWidget.h</header>
   </customwidget>
   <customwidget>
    <class>RecipeWaterWidget</class>

@@ -268,10 +268,10 @@ public:
     *        Anything creating new tables models, filter proxies and configuring the two should go in here
     */
    void setupTables() {
-      this->m_fermentableAdditionsVeriTable.setup(m_self. fermentableAdditionTable, this->m_fermentableEditor.get());
-      this->        m_hopAdditionsVeriTable.setup(m_self.         hopAdditionTable, this->        m_hopEditor.get());
-      this->       m_miscAdditionsVeriTable.setup(m_self.        miscAdditionTable, this->       m_miscEditor.get());
-      this->      m_yeastAdditionsVeriTable.setup(m_self.       yeastAdditionTable, this->      m_yeastEditor.get());
+      this->m_fermentableAdditionsVeriTable.setup(m_self. fermentableAdditionTable, this->m_fermentableEditor.get(), m_self.pushButton_removeFerm , m_self.pushButton_editFerm );
+      this->        m_hopAdditionsVeriTable.setup(m_self.         hopAdditionTable, this->        m_hopEditor.get(), m_self.pushButton_removeHop  , m_self.pushButton_editHop  );
+      this->       m_miscAdditionsVeriTable.setup(m_self.        miscAdditionTable, this->       m_miscEditor.get(), m_self.pushButton_removeMisc , m_self.pushButton_editMisc );
+      this->      m_yeastAdditionsVeriTable.setup(m_self.       yeastAdditionTable, this->      m_yeastEditor.get(), m_self.pushButton_removeYeast, m_self.pushButton_editYeast);
 
       // Make the fermentable table show grain percentages in row headers.
       this->m_fermentableAdditionsVeriTable.m_tableModel->setDisplayPercentages(true);
@@ -844,6 +844,52 @@ public:
    }
 
    /**
+    * \brief If the water in the recipe's mash will not give (roughly) the target pre-boil volume, eg because the recipe
+    *        has been scaled or its grain bill or equipment changed since the mash water was worked out, tell the user
+    *        and ask whether to go ahead anyway.  (The brew log assumes the recipe's volumes are what the brewer is
+    *        aiming for -- see BrewLog::populateNote.)
+    *
+    *        We use the same 5% tolerance as the colouring of the calculated boil volume on the recipe tab.
+    *
+    * \return \c true if we should go ahead and create the brew log, \c false otherwise
+    */
+   bool confirmMashWaterForBrewing(Recipe const & recipe) {
+      std::optional<double> const shortfall_l = recipe.mashWaterShortfall_l();
+      if (!shortfall_l) {
+         return true;
+      }
+      double const preBoil_l = recipe.boil()->preBoilSize_l().value_or(0.0);
+      if (std::abs(*shortfall_l) <= 0.05 * preBoil_l) {
+         return true;
+      }
+
+      auto const displayLiters = [](double const liters) {
+         return Measurement::displayAmount(Measurement::Amount{liters, Measurement::Units::liters});
+      };
+      QString const message = (*shortfall_l > 0.0 ?
+         MainWindow::tr("The mash in this recipe has %1 of water, but needs %2 to give the target pre-boil volume of "
+                        "%3 (allowing for grain absorption and losses in the mash tun).  So you would get less wort "
+                        "than the recipe expects.") :
+         MainWindow::tr("The mash in this recipe has %1 of water, but only needs %2 to give the target pre-boil "
+                        "volume of %3 (allowing for grain absorption and losses in the mash tun).  So you would get "
+                        "more wort than the recipe expects.")
+      ).arg(displayLiters(recipe.mash()->totalMashWater_l()),
+            displayLiters(recipe.targetTotalMashVol_l()),
+            displayLiters(preBoil_l));
+
+      QMessageBox::StandardButton const answer = QMessageBox::question(
+         &this->m_self,
+         MainWindow::tr("Mash water does not match recipe"),
+         message + "\n\n" +
+            MainWindow::tr("You can fix this with Auto-Adjust in the mash editor.  Do you want to brew this recipe "
+                           "anyway?"),
+         QMessageBox::Yes | QMessageBox::No,
+         QMessageBox::No
+      );
+      return answer == QMessageBox::Yes;
+   }
+
+   /**
     * \brief Creates a new BrewLog.  Called from MainWindow::brewItHelper().
     */
    BrewLog * createBrewLog() {
@@ -862,6 +908,10 @@ public:
 
       if (!recipe) {
          // I think this is only possible if there are no Recipes at all, but we might as well cover al the bases.
+         return nullptr;
+      }
+
+      if (!this->confirmMashWaterForBrewing(*recipe)) {
          return nullptr;
       }
 
@@ -1033,6 +1083,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), pimpl{std::make_u
    SMART_FIELD_INIT(MainWindow, label_name           , lineEdit_name       , Recipe, PropertyNames::NamedEntity::name        );
    SMART_FIELD_INIT(MainWindow, label_targetBatchSize, lineEdit_batchSize  , Recipe, PropertyNames::Recipe::batchSize_l   , 2);
    SMART_FIELD_INIT(MainWindow, label_finalVolume    , value_finalVolume   , Recipe, PropertyNames::Recipe::finalVolume_l , 2);
+   SMART_FIELD_INIT(MainWindow, label_packagedVolume , value_packagedVolume, Recipe, PropertyNames::Recipe::packagedVolume_l, 2);
    SMART_FIELD_INIT(MainWindow, label_targetBoilSize , value_preBoilSize   , Boil  , PropertyNames::Boil::preBoilSize_l   , 2);
    SMART_FIELD_INIT(MainWindow, label_efficiency     , lineEdit_efficiency , Recipe, PropertyNames::Recipe::efficiency_pct, 1);
    SMART_FIELD_INIT(MainWindow, label_boilTime       , value_boilTime      , Boil  , PropertyNames::Boil::boilTime_mins   , 0);
@@ -1378,6 +1429,10 @@ void MainWindow::restoreSavedState() {
    PersistentSettings::restoreUiState(PersistentSettings::Names::treeView_hop_headerState        , *this->treeView_hop        ->header());
    PersistentSettings::restoreUiState(PersistentSettings::Names::treeView_misc_headerState       , *this->treeView_misc       ->header());
    PersistentSettings::restoreUiState(PersistentSettings::Names::treeView_yeast_headerState      , *this->treeView_yeast      ->header());
+   PersistentSettings::restoreUiState(PersistentSettings::Names::treeView_mash_headerState       , *this->treeView_mash       ->header());
+   PersistentSettings::restoreUiState(PersistentSettings::Names::treeView_boil_headerState       , *this->treeView_boil       ->header());
+   PersistentSettings::restoreUiState(PersistentSettings::Names::treeView_fermentation_headerState, *this->treeView_fermentation->header());
+   PersistentSettings::restoreUiState(PersistentSettings::Names::treeView_water_headerState      , *this->treeView_water      ->header());
 
    PersistentSettings::restoreGeometry(PersistentSettings::Names::geometry_boilCatalog        , *this->pimpl->m_boilCatalog        );
    PersistentSettings::restoreGeometry(PersistentSettings::Names::geometry_equipmentCatalog   , *this->pimpl->m_equipmentCatalog   );
@@ -1404,6 +1459,11 @@ void MainWindow::restoreSavedState() {
    this->        mashStepsWidget->restoreUiState(PersistentSettings::Names::        mashStepTableWidget_headerState, PersistentSettings::Sections::MainWindow);
    this->        boilStepsWidget->restoreUiState(PersistentSettings::Names::        boilStepTableWidget_headerState, PersistentSettings::Sections::MainWindow);
    this->fermentationStepsWidget->restoreUiState(PersistentSettings::Names::fermentationStepTableWidget_headerState, PersistentSettings::Sections::MainWindow);
+
+   this->pimpl->m_fermentableAdditionsVeriTable.m_tableModel->restoreUiState(PersistentSettings::Names::fermentableAdditionTable_headerState, PersistentSettings::Sections::MainWindow);
+   this->pimpl->        m_hopAdditionsVeriTable.m_tableModel->restoreUiState(PersistentSettings::Names::        hopAdditionTable_headerState, PersistentSettings::Sections::MainWindow);
+   this->pimpl->       m_miscAdditionsVeriTable.m_tableModel->restoreUiState(PersistentSettings::Names::       miscAdditionTable_headerState, PersistentSettings::Sections::MainWindow);
+   this->pimpl->      m_yeastAdditionsVeriTable.m_tableModel->restoreUiState(PersistentSettings::Names::      yeastAdditionTable_headerState, PersistentSettings::Sections::MainWindow);
 
    PersistentSettings::restoreGeometry(PersistentSettings::Names::geometry_optionsDialog, *this->pimpl->m_optionDialog);
    PersistentSettings::restoreGeometry(PersistentSettings::Names::geometry_stockWindow  , *this->pimpl->m_stockWindow);
@@ -1445,7 +1505,13 @@ void MainWindow::setupTriggers() {
    connect(actionHydrometer_Temp_Adjustment, &QAction::triggered, this->pimpl->m_hydrometerTool.get()       , &QWidget::show                     ); // > Tools > Hydrometer Temp Adjustment
    connect(actionAlcohol_Percentage_Tool   , &QAction::triggered, this->pimpl->m_alcoholTool.get()          , &QWidget::show                     ); // > Tools > Alcohol
    connect(actionOriginalGravityCorrectionTool, &QAction::triggered, this->pimpl->m_ogCorrectionTool.get()  , &QWidget::show                     ); // > Tools > Original Gravity Correction Tool
-   connect(actionPriming_Calculator        , &QAction::triggered, this->pimpl->m_primingDialog.get()        , &QWidget::show                     ); // > Tools > Priming Calculator
+   // > Tools > Priming Calculator.  We start from the packaged volume of the current recipe, if there is one.
+   connect(actionPriming_Calculator, &QAction::triggered, this, [this]() {
+      if (this->pimpl->m_recipeObs && this->pimpl->m_recipeObs->packagedVolume_l() > 0.0) {
+         this->pimpl->m_primingDialog->setBeerVolume_l(this->pimpl->m_recipeObs->packagedVolume_l());
+      }
+      this->pimpl->m_primingDialog->show();
+   });
    connect(actionStrikeWater_Calculator    , &QAction::triggered, this->pimpl->m_strikeWaterDialog.get()    , &QWidget::show                     ); // > Tools > Strike Water Calculator
    connect(actionRefractometer_Tools       , &QAction::triggered, this->pimpl->m_refractoDialog.get()       , &QWidget::show                     ); // > Tools > Refractometer Tools
    connect(actionPitch_Rate_Calculator     , &QAction::triggered, this                                      , &MainWindow::showPitchDialog       ); // > Tools > Pitch Rate Calculator
@@ -1619,6 +1685,7 @@ void MainWindow::setRecipe(Recipe * recipe) {
    this->pimpl->m_recipeFormatter->setRecipe(recipe);
    this->pimpl->m_ogCorrectionTool->setRecipe(recipe);
    this->recipeExtrasWidget->setRecipe(recipe);
+   this->recipeNotesWidget->setRecipe(recipe);
    this->recipeWaterWidget->setRecipe(recipe);
    this->equipmentComboBox->setItem(recipe->equipment());
    if (recipe->equipment()) {
@@ -1724,26 +1791,16 @@ void MainWindow::lockRecipe(int const state) {
 
    tabWidget_ingredients->setAcceptDrops( enabled );
 
-   // Onto the tables. Four lines each to disable edits, drag/drop and deletes
-   fermentableAdditionTable->setEnabled(enabled);
-   pushButton_addFerm->setEnabled(enabled);
-   pushButton_removeFerm->setEnabled(enabled);
-   pushButton_editFerm->setEnabled(enabled);
-
-   hopAdditionTable->setEnabled(enabled);
-   pushButton_addHop->setEnabled(enabled);
-   pushButton_removeHop->setEnabled(enabled);
-   pushButton_editHop->setEnabled(enabled);
-
-   miscAdditionTable->setEnabled(enabled);
-   pushButton_addMisc->setEnabled(enabled);
-   pushButton_removeMisc->setEnabled(enabled);
-   pushButton_editMisc->setEnabled(enabled);
-
-   yeastAdditionTable->setEnabled(enabled);
+   // Onto the tables.  The VeriTable takes care of the table itself and of the Remove and Edit buttons (which also
+   // depend on what is selected).
+   this->pimpl->m_fermentableAdditionsVeriTable.setEditable(enabled);
+   this->pimpl->        m_hopAdditionsVeriTable.setEditable(enabled);
+   this->pimpl->       m_miscAdditionsVeriTable.setEditable(enabled);
+   this->pimpl->      m_yeastAdditionsVeriTable.setEditable(enabled);
+   pushButton_addFerm ->setEnabled(enabled);
+   pushButton_addHop  ->setEnabled(enabled);
+   pushButton_addMisc ->setEnabled(enabled);
    pushButton_addYeast->setEnabled(enabled);
-   pushButton_removeYeast->setEnabled(enabled);
-   pushButton_editYeast->setEnabled(enabled);
 
    this->pimpl-> m_fermentableCatalog->setEnableAddToRecipe(enabled);
    this->pimpl->  m_hopCatalog->setEnableAddToRecipe(enabled);
@@ -1770,6 +1827,17 @@ void MainWindow::recipeChanged(QMetaProperty prop, [[maybe_unused]] QVariant val
       auto style = this->pimpl->m_recipeObs->style();
       this->pimpl->m_styleEditor->setEditItem(style);
    }
+
+   //
+   // When the recipe starts using a different equipment, style, mash etc, the change notification is for the ID
+   // property (see Recipe::impl::set).  Most of the time, the change came from the drop-down here, so it's already
+   // showing the right thing, but not always -- eg if the user clicked "Make a copy for this recipe" in the editor.
+   //
+   if      (propName == PropertyNames::Recipe::equipmentId   ) { this->updateEquipmentInUi   (); }
+   else if (propName == PropertyNames::Recipe::styleId       ) { this->updateStyleInUi       (); }
+   else if (propName == PropertyNames::Recipe::mashId        ) { this->updateMashInUi        (); }
+   else if (propName == PropertyNames::Recipe::boilId        ) { this->updateBoilInUi        (); }
+   else if (propName == PropertyNames::Recipe::fermentationId) { this->updateFermentationInUi(); }
 
    this->showChanges(&prop);
    return;
@@ -1838,6 +1906,7 @@ void MainWindow::showChanges(QMetaProperty* prop) {
 
 
    this->value_finalVolume->setQuantity(this->pimpl->m_recipeObs->finalVolume_l());
+   this->value_packagedVolume->setQuantity(this->pimpl->m_recipeObs->packagedVolume_l());
 
 
    // Colors need the same basic treatment as gravity
@@ -1988,10 +2057,9 @@ template<class NE> void MainWindow::setForRecipe(std::shared_ptr<NE> val) {
       //
       Recipe & recipe = *this->pimpl->m_recipeObs;
       auto const existingBoil = recipe.boil();
-      // See comment in Equipment::defaultPreBoilSize_l for why we pass in the boil time
-      double const boilTime_mins = existingBoil ? existingBoil->boilTime_mins() : Boil::default_boilTime_mins;
       double const newBatchSize_l   = val->fvBatchSize_l();
-      double const newPreBoilSize_l = val->defaultPreBoilSize_l(boilTime_mins);
+      // This allows for the recipe's boil time and kettle hops -- see Recipe::defaultPreBoilSize_l
+      double const newPreBoilSize_l = recipe.defaultPreBoilSize_l(*val);
 
       static constexpr double tolerance_l = 0.001;
       bool const batchSizeMatches   = std::abs(recipe.batchSize_l() - newBatchSize_l) < tolerance_l;
@@ -2234,10 +2302,40 @@ void MainWindow::updateRecipeBatchSize() {
       return;
    }
 
-   Undoable::doOrRedoUpdate(*this->pimpl->m_recipeObs,
-                        TYPE_INFO(Recipe, batchSize_l),
-                        lineEdit_batchSize->getNonOptCanonicalQty(),
-                        tr("Change Batch Size"));
+   Recipe & recipe = *this->pimpl->m_recipeObs;
+   double const newBatchSize_l = lineEdit_batchSize->getNonOptCanonicalQty();
+   auto update = new SimpleUndoableUpdate(recipe, TYPE_INFO(Recipe, batchSize_l), newBatchSize_l,
+                                          tr("Change Batch Size"));
+
+   //
+   // The pre-boil size (and hence the mash water) needs to move with the batch size -- see
+   // Recipe::preBoilSizeForNewBatchSize_l.  As in setForRecipe<Equipment>, we make this a child of the batch size
+   // update, so that the two are undone/redone together.
+   //
+   auto const preBoil = recipe.preBoilSizeForNewBatchSize_l(newBatchSize_l);
+   if (preBoil.newPreBoilSize_l) {
+      new SimpleUndoableUpdate(*recipe.boil(), TYPE_INFO(Boil, preBoilSize_l), *preBoil.newPreBoilSize_l,
+                               tr("Change Pre-Boil Size"), update);
+   }
+
+   Undoable::doOrRedoUpdate(update);
+
+   //
+   // If the pre-boil size should have moved with the batch size but couldn't, the user needs to know, otherwise the
+   // volumes (and the mash water) won't match the new batch size.  We show the message for longer than updateStatus
+   // does, as there's a bit more to read.
+   //
+   using Blocker = Recipe::PreBoilSizeForNewBatchSize::Blocker;
+   if (preBoil.blocker != Blocker::None && this->statusBar()) {
+      this->statusBar()->showMessage(
+         preBoil.blocker == Blocker::Locked ?
+            tr("Pre-boil size not changed to match the new batch size, because the boil is locked.  You can change "
+               "it on the Boil tab.") :
+            tr("Pre-boil size not changed to match the new batch size, because the boil is shared with other "
+               "recipes.  You can change it on the Boil tab."),
+         10000
+      );
+   }
    return;
 }
 
@@ -2626,6 +2724,10 @@ void MainWindow::closeEvent(QCloseEvent* /*event*/) {
    PersistentSettings::saveUiState(PersistentSettings::Names::treeView_hop_headerState        , *this->treeView_hop        ->header());
    PersistentSettings::saveUiState(PersistentSettings::Names::treeView_misc_headerState       , *this->treeView_misc       ->header());
    PersistentSettings::saveUiState(PersistentSettings::Names::treeView_yeast_headerState      , *this->treeView_yeast      ->header());
+   PersistentSettings::saveUiState(PersistentSettings::Names::treeView_mash_headerState       , *this->treeView_mash       ->header());
+   PersistentSettings::saveUiState(PersistentSettings::Names::treeView_boil_headerState       , *this->treeView_boil       ->header());
+   PersistentSettings::saveUiState(PersistentSettings::Names::treeView_fermentation_headerState, *this->treeView_fermentation->header());
+   PersistentSettings::saveUiState(PersistentSettings::Names::treeView_water_headerState      , *this->treeView_water      ->header());
 
    PersistentSettings::saveGeometry(PersistentSettings::Names::geometry_boilCatalog           , *this->pimpl->m_boilCatalog           );
    PersistentSettings::saveGeometry(PersistentSettings::Names::geometry_equipmentCatalog      , *this->pimpl->m_equipmentCatalog      );
@@ -2652,6 +2754,11 @@ void MainWindow::closeEvent(QCloseEvent* /*event*/) {
    this->        mashStepsWidget->saveUiState(PersistentSettings::Names::        mashStepTableWidget_headerState, PersistentSettings::Sections::MainWindow);
    this->        boilStepsWidget->saveUiState(PersistentSettings::Names::        boilStepTableWidget_headerState, PersistentSettings::Sections::MainWindow);
    this->fermentationStepsWidget->saveUiState(PersistentSettings::Names::fermentationStepTableWidget_headerState, PersistentSettings::Sections::MainWindow);
+
+   this->pimpl->m_fermentableAdditionsVeriTable.m_tableModel->saveUiState(PersistentSettings::Names::fermentableAdditionTable_headerState, PersistentSettings::Sections::MainWindow);
+   this->pimpl->        m_hopAdditionsVeriTable.m_tableModel->saveUiState(PersistentSettings::Names::        hopAdditionTable_headerState, PersistentSettings::Sections::MainWindow);
+   this->pimpl->       m_miscAdditionsVeriTable.m_tableModel->saveUiState(PersistentSettings::Names::       miscAdditionTable_headerState, PersistentSettings::Sections::MainWindow);
+   this->pimpl->      m_yeastAdditionsVeriTable.m_tableModel->saveUiState(PersistentSettings::Names::      yeastAdditionTable_headerState, PersistentSettings::Sections::MainWindow);
 
    PersistentSettings::saveGeometry(PersistentSettings::Names::geometry_optionsDialog, *this->pimpl->m_optionDialog);
    PersistentSettings::saveGeometry(PersistentSettings::Names::geometry_stockWindow  , *this->pimpl->m_stockWindow);
