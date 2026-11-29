@@ -25,6 +25,7 @@
 
 use bt_model::recipe::Recipe;
 use dioxus::prelude::*;
+use serde_json::{Map, Value};
 
 use crate::Client;
 
@@ -434,5 +435,191 @@ impl Editing {
             place(&mut edited, fetched);
             recipe.set(Some(edited));
         });
+    }
+}
+
+/// Which row of which table a cell edits.
+///
+/// A recipe's tables are rows of several tables at once -- the addition's own row and the
+/// ingredient it names -- so a cell has to say which one it writes to as well as which column.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Edit {
+    pub table: &'static str,
+    pub column: &'static str,
+    pub id: i32,
+}
+
+/// One cell of a recipe's table.
+///
+/// `TableModelBase::flags` makes every column editable except the name, the inventory total and
+/// anything whose property is read-only, so a table is a mixture of the two.
+#[derive(Clone, PartialEq)]
+pub enum Cell {
+    /// Read, not written: a name, or a figure worked out rather than stored.
+    Shown(String),
+    Number {
+        value: Option<f64>,
+        precision: usize,
+        suffix: String,
+        edit: Edit,
+    },
+    Words {
+        value: Option<String>,
+        options: Vec<(&'static str, &'static str)>,
+        edit: Edit,
+    },
+}
+
+impl Cell {
+    /// What the cell reads as, for the themes and screens that only show it.
+    pub fn text(&self) -> String {
+        match self {
+            Self::Shown(text) => text.clone(),
+            Self::Number { value, precision, suffix, .. } => match value {
+                Some(_) => format!("{} {suffix}", shown(*value, *precision)).trim_end().to_owned(),
+                None => super::format::NOTHING.to_owned(),
+            },
+            Self::Words { value, options, .. } => options
+                .iter()
+                .find(|(stored, _)| Some(*stored) == value.as_deref())
+                .map(|(_, shown)| (*shown).to_owned())
+                .unwrap_or_else(|| super::format::NOTHING.to_owned()),
+        }
+    }
+}
+
+/// Put a value into one column of one row the recipe owns, and hand back the row to save.
+///
+/// The rows are typed structs, and which column a cell edits is only known at run time, so the
+/// row goes out to JSON and comes back.  That is also the shape `put_row` wants, so nothing is
+/// converted twice.
+fn set_column(recipe: &mut Recipe, edit: &Edit, value: Value) -> Option<Map<String, Value>> {
+    fn amend<T: serde::Serialize + serde::de::DeserializeOwned>(
+        row: &mut T,
+        column: &str,
+        value: Value,
+    ) -> Option<Map<String, Value>> {
+        let Ok(Value::Object(mut columns)) = serde_json::to_value(&*row) else {
+            return None;
+        };
+        if columns.get(column) == Some(&value) {
+            return None;
+        }
+        columns.insert(column.to_owned(), value);
+        *row = serde_json::from_value(Value::Object(columns.clone())).ok()?;
+        Some(columns)
+    }
+
+    match edit.table {
+        "fermentable_in_recipe" => {
+            let addition = recipe.fermentables.iter_mut().find(|found| found.addition.id == edit.id)?;
+            amend(&mut addition.addition, edit.column, value)
+        }
+        "hop_in_recipe" => {
+            let addition = recipe.hops.iter_mut().find(|found| found.addition.id == edit.id)?;
+            amend(&mut addition.addition, edit.column, value)
+        }
+        "misc_in_recipe" => {
+            let addition = recipe.miscs.iter_mut().find(|found| found.addition.id == edit.id)?;
+            amend(&mut addition.addition, edit.column, value)
+        }
+        "yeast_in_recipe" => {
+            let addition = recipe.yeasts.iter_mut().find(|found| found.addition.id == edit.id)?;
+            amend(&mut addition.addition, edit.column, value)
+        }
+        "mash_step" => {
+            let (_, steps) = recipe.mash.as_mut()?;
+            amend(steps.iter_mut().find(|step| step.id == edit.id)?, edit.column, value)
+        }
+        "boil_step" => {
+            let (_, steps) = recipe.boil.as_mut()?;
+            amend(steps.iter_mut().find(|step| step.id == edit.id)?, edit.column, value)
+        }
+        "fermentation_step" => {
+            let (_, steps) = recipe.fermentation.as_mut()?;
+            amend(steps.iter_mut().find(|step| step.id == edit.id)?, edit.column, value)
+        }
+        _ => None,
+    }
+}
+
+impl Editing {
+    /// Change one column of one row the recipe owns, and save that row.
+    pub fn amend_cell(&self, client: &Client, edit: &Edit, value: Value) {
+        let mut recipe = self.recipe;
+        let mut saving = self.saving;
+        let mut problem = self.problem;
+
+        let Some(mut edited) = recipe() else {
+            return;
+        };
+        let Some(columns) = set_column(&mut edited, edit, value) else {
+            return;
+        };
+        recipe.set(Some(edited));
+
+        let client = client.clone();
+        let (table, id) = (edit.table, edit.id);
+        saving.set(true);
+        problem.set(None);
+        spawn(async move {
+            let outcome = client.put_row(table, id, &columns).await;
+            saving.set(false);
+            if let Err(error) = outcome {
+                problem.set(Some(error.to_string()));
+            }
+        });
+    }
+}
+
+/// One cell of a recipe's table, edited where it is shown.
+#[component]
+pub fn TableCell(cell: Cell, #[props(default)] locked: bool) -> Element {
+    let client = use_context::<Client>();
+    let editing = use_context::<Editing>();
+
+    if locked {
+        return rsx! { "{cell.text()}" };
+    }
+
+    match cell {
+        Cell::Shown(text) => rsx! { "{text}" },
+        Cell::Number { value, precision, suffix, edit } => rsx! {
+            span { class: "bt-cell-edit",
+                input {
+                    r#type: "number",
+                    class: "bt-cell-input",
+                    step: "any",
+                    value: "{shown(value, precision)}",
+                    onchange: move |event| {
+                        let Some(typed) = typed(&event.value()) else { return };
+                        let value = typed
+                            .and_then(serde_json::Number::from_f64)
+                            .map_or(Value::Null, Value::Number);
+                        editing.amend_cell(&client, &edit, value);
+                    },
+                }
+                if !suffix.is_empty() {
+                    span { class: "bt-cell-suffix", "{suffix}" }
+                }
+            }
+        },
+        Cell::Words { value, options, edit } => {
+            let current = value.unwrap_or_default();
+            rsx! {
+                select {
+                    class: "bt-cell-input",
+                    onchange: move |event| {
+                        let typed = event.value();
+                        let value = if typed.is_empty() { Value::Null } else { Value::String(typed) };
+                        editing.amend_cell(&client, &edit, value);
+                    },
+                    option { value: "", selected: current.is_empty(), "{super::format::NOTHING}" }
+                    for (stored, label) in options.iter() {
+                        option { key: "{stored}", value: "{stored}", selected: *stored == current, "{label}" }
+                    }
+                }
+            }
+        }
     }
 }

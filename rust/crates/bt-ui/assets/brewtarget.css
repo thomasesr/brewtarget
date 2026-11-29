@@ -1652,6 +1652,38 @@ select.bt-live-input:focus-visible {
 .bt-saving { color: var(--bt-quiet); }
 .bt-problem { color: var(--bt-alarm); }
 
+/* A cell the brewer types in: the table's own box, not a form field dropped into it. */
+.bt-cell-edit {
+   display: inline-flex;
+   align-items: baseline;
+   gap: 0.25rem;
+}
+.bt-cell-suffix {
+   font-size: 0.75em;
+   color: var(--bt-quiet);
+}
+.bt-cell-input {
+   width: 100%;
+   min-width: 3.5rem;
+   max-width: 9rem;
+   padding: 0.1rem 0.2rem;
+   border: 1px solid transparent;
+   border-radius: 2px;
+   background: none;
+   color: inherit;
+   font: inherit;
+   font-variant-numeric: tabular-nums;
+   text-align: inherit;
+}
+.bt-cell-input:hover { border-color: var(--bt-rule); }
+.bt-cell-input:focus-visible {
+   border-color: var(--bt-wort);
+   outline: 1px solid var(--bt-wort);
+   background: var(--bt-paper);
+}
+.bt-number .bt-cell-input { text-align: right; }
+.bt-number .bt-cell-edit { justify-content: flex-end; }
+
 /* ---- The water wheel ---------------------------------------------------- */
 
 /*

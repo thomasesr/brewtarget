@@ -23,8 +23,9 @@ use dioxus::prelude::*;
 use serde_json::{Value, json};
 
 use super::dialog::{DialogKind, Open};
-use super::format::{NOTHING, label, number, text};
-use super::table::{Align, Cells, Column};
+use super::format::{NOTHING, label, text};
+use super::live;
+use super::table::{Align, Column};
 use crate::Client;
 use crate::route::Route;
 
@@ -117,6 +118,36 @@ impl fmt::Display for StepKind {
     }
 }
 
+/// A number a step records, edited where it is shown.
+///
+/// `TableModelBase::flags` makes a step's columns editable in the table itself; only the name is
+/// left alone.  The schedules are where a brew is shaped, so this is the table that most wants
+/// it: a mash step's water, or a boil step's length, moves the figures above it at once.
+fn figure(
+    table: &'static str,
+    id: i32,
+    column: &'static str,
+    value: Option<f64>,
+    precision: usize,
+    suffix: &str,
+) -> live::Cell {
+    live::Cell::Number { value, precision, suffix: suffix.to_owned(), edit: live::Edit { table, column, id } }
+}
+
+/// A whole number, likewise.
+fn whole(table: &'static str, id: i32, column: &'static str, value: Option<i32>) -> live::Cell {
+    figure(table, id, column, value.map(f64::from), 0, "")
+}
+
+/// What a mash step may be.
+fn mash_step_types() -> Vec<(&'static str, &'static str)> {
+    use bt_model::enums::MashStepType::*;
+    [Infusion, Temperature, Decoction, FlySparge, BatchSparge, SouringMash, SouringWort]
+        .into_iter()
+        .map(|kind| (kind.as_str(), kind.display_name()))
+        .collect()
+}
+
 /// An address naming a schedule that does not exist.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("there is no schedule called {0:?}")]
@@ -127,27 +158,6 @@ impl FromStr for StepKind {
 
     fn from_str(value: &str) -> Result<Self, Self::Err> {
         Self::ALL.into_iter().find(|kind| kind.slug() == value).ok_or_else(|| NoSuchStepKind(value.to_owned()))
-    }
-}
-
-/// A temperature, or a dash.
-fn temperature(value: Option<f64>) -> String {
-    number(value, 1)
-}
-
-/// A length of time in minutes.
-fn minutes(value: Option<f64>) -> String {
-    match value {
-        Some(value) => format!("{value:.0}"),
-        None => NOTHING.to_owned(),
-    }
-}
-
-/// Which step of the schedule this is.
-fn step_number(value: Option<i32>) -> String {
-    match value {
-        Some(value) => value.to_string(),
-        None => NOTHING.to_owned(),
     }
 }
 
@@ -164,22 +174,27 @@ pub fn MashSteps(recipe: Recipe) -> Element {
         Column::of("mash_step", "ramp_time_mins", Align::End),
         Column::of("mash_step", "step_time_mins", Align::End),
     ];
-    let rows: Vec<(i32, Cells)> = recipe
+    let rows: Vec<(i32, Vec<live::Cell>)> = recipe
         .mash_steps()
         .iter()
         .map(|step| {
+            let id = step.id;
             (
-                step.id,
+                id,
                 vec![
-                    step_number(step.step_number),
-                    text(step.name.as_deref()),
-                    label(step.mstype(), |value| value.display_name()),
-                    number(step.amount_l, 2),
-                    temperature(step.infuse_temp_c),
-                    temperature(step.step_temp_c),
-                    temperature(step.end_temp_c),
-                    minutes(step.ramp_time_mins),
-                    minutes(step.step_time_mins),
+                    whole("mash_step", id, "step_number", step.step_number),
+                    live::Cell::Shown(text(step.name.as_deref())),
+                    live::Cell::Words {
+                        value: step.mstype.clone(),
+                        options: mash_step_types(),
+                        edit: live::Edit { table: "mash_step", column: "mstype", id },
+                    },
+                    figure("mash_step", id, "amount_l", step.amount_l, 2, "L"),
+                    figure("mash_step", id, "infuse_temp_c", step.infuse_temp_c, 1, "°C"),
+                    figure("mash_step", id, "step_temp_c", step.step_temp_c, 1, "°C"),
+                    figure("mash_step", id, "end_temp_c", step.end_temp_c, 1, "°C"),
+                    figure("mash_step", id, "ramp_time_mins", step.ramp_time_mins, 0, "min"),
+                    figure("mash_step", id, "step_time_mins", step.step_time_mins, 0, "min"),
                 ],
             )
         })
@@ -222,22 +237,23 @@ pub fn BoilSteps(recipe: Recipe) -> Element {
         Column::of("boil_step", "end_gravity_sg", Align::End),
         Column::of("boil_step", "chilling_type", Align::Start),
     ];
-    let rows: Vec<(i32, Cells)> = recipe
+    let rows: Vec<(i32, Vec<live::Cell>)> = recipe
         .boil_steps()
         .iter()
         .map(|step| {
+            let id = step.id;
             (
-                step.id,
+                id,
                 vec![
-                    step_number(step.step_number),
-                    text(step.name.as_deref()),
-                    minutes(step.step_time_mins),
-                    temperature(step.start_temp_c),
-                    minutes(step.ramp_time_mins),
-                    temperature(step.end_temp_c),
-                    number(step.start_gravity_sg, 3),
-                    number(step.end_gravity_sg, 3),
-                    label(step.chilling_type(), |value| value.display_name()),
+                    whole("boil_step", id, "step_number", step.step_number),
+                    live::Cell::Shown(text(step.name.as_deref())),
+                    figure("boil_step", id, "step_time_mins", step.step_time_mins, 0, "min"),
+                    figure("boil_step", id, "start_temp_c", step.start_temp_c, 1, "°C"),
+                    figure("boil_step", id, "ramp_time_mins", step.ramp_time_mins, 0, "min"),
+                    figure("boil_step", id, "end_temp_c", step.end_temp_c, 1, "°C"),
+                    figure("boil_step", id, "start_gravity_sg", step.start_gravity_sg, 3, ""),
+                    figure("boil_step", id, "end_gravity_sg", step.end_gravity_sg, 3, ""),
+                    live::Cell::Shown(label(step.chilling_type(), |value| value.display_name())),
                 ],
             )
         })
@@ -280,26 +296,27 @@ pub fn FermentationSteps(recipe: Recipe) -> Element {
         Column::of("fermentation_step", "free_rise", Align::Start),
         Column::of("fermentation_step", "vessel", Align::Start),
     ];
-    let rows: Vec<(i32, Cells)> = recipe
+    let rows: Vec<(i32, Vec<live::Cell>)> = recipe
         .fermentation_steps()
         .iter()
         .map(|step| {
+            let id = step.id;
             (
-                step.id,
+                id,
                 vec![
-                    step_number(step.step_number),
-                    text(step.name.as_deref()),
-                    minutes(step.step_time_mins),
-                    temperature(step.start_temp_c),
-                    temperature(step.end_temp_c),
-                    number(step.start_gravity_sg, 3),
-                    number(step.end_gravity_sg, 3),
-                    match step.free_rise {
+                    whole("fermentation_step", id, "step_number", step.step_number),
+                    live::Cell::Shown(text(step.name.as_deref())),
+                    figure("fermentation_step", id, "step_time_mins", step.step_time_mins, 0, "min"),
+                    figure("fermentation_step", id, "start_temp_c", step.start_temp_c, 1, "°C"),
+                    figure("fermentation_step", id, "end_temp_c", step.end_temp_c, 1, "°C"),
+                    figure("fermentation_step", id, "start_gravity_sg", step.start_gravity_sg, 3, ""),
+                    figure("fermentation_step", id, "end_gravity_sg", step.end_gravity_sg, 3, ""),
+                    live::Cell::Shown(match step.free_rise {
                         Some(true) => "Yes".to_owned(),
                         Some(false) => "No".to_owned(),
                         None => NOTHING.to_owned(),
-                    },
-                    text(step.vessel.as_deref()),
+                    }),
+                    live::Cell::Shown(text(step.vessel.as_deref())),
                 ],
             )
         })
@@ -338,7 +355,7 @@ fn StepTable(
     recipe: i32,
     kind: StepKind,
     columns: Vec<Column>,
-    rows: Vec<(i32, Cells)>,
+    rows: Vec<(i32, Vec<live::Cell>)>,
     // "A locked recipe's mash, boil and fermentation are, in effect, locked too."  Handed down
     // rather than read from context, so that locking takes effect without leaving the screen.
     locked: bool,
@@ -375,7 +392,9 @@ fn StepTable(
                         for (id, cells) in rows.iter() {
                             tr { key: "{id}",
                                 for (column, cell) in columns.iter().zip(cells) {
-                                    td { class: column.class(), "{cell}" }
+                                    td { class: column.class(),
+                                        live::TableCell { cell: cell.clone(), locked }
+                                    }
                                 }
                                 if !locked {
                                     td { class: "bt-cell bt-row-actions",

@@ -18,44 +18,15 @@
 use bt_calc::recipe::Calculated;
 use bt_model::recipe::{Addition, IngredientAmount, Recipe};
 use bt_model::tables::{FermentableInRecipeRow, FermentableRow, MiscInRecipeRow, MiscRow};
+
+use super::live;
 use dioxus::prelude::*;
 
 use super::dialog::{DialogKind, Open};
 use super::format::{NOTHING, color_srm, label, number, percent, text};
-use super::table::{Align, Cells, Column};
+use super::table::{Align, Column};
 use crate::Client;
 use crate::route::Route;
-/// How much of an ingredient an addition calls for, in the unit it was recorded in.
-///
-/// Amounts are stored as given rather than converted, because the unit chosen is part of what the
-/// recipe says: 15 g of hops reads differently from 0.015 kg.
-fn amount<Row: IngredientAmount, Ingredient>(addition: &Addition<Row, Ingredient>) -> String {
-    match addition.addition.amount() {
-        Some(amount) => format!("{} {}", number(Some(amount.quantity), 3), amount.unit.name()),
-        None => NOTHING.to_owned(),
-    }
-}
-
-/// When in the brew an addition is made.
-fn stage<Row: bt_model::recipe::HasStage, Ingredient>(addition: &Addition<Row, Ingredient>) -> String {
-    label(addition.addition.stage_value(), |value| value.display_name())
-}
-
-/// Which step of that stage, where the addition names one.
-fn step(value: Option<i32>) -> String {
-    match value {
-        Some(value) => value.to_string(),
-        None => NOTHING.to_owned(),
-    }
-}
-
-/// How long before the end of its stage the addition goes in.
-fn at_time(value: Option<f64>) -> String {
-    match value {
-        Some(value) => format!("{value:.0} min"),
-        None => NOTHING.to_owned(),
-    }
-}
 
 /// Which of a recipe's additions a table shows.
 ///
@@ -105,7 +76,7 @@ pub fn Fermentables(recipe: Recipe, #[props(default)] only: Only) -> Element {
         Column::of("fermentable_in_recipe", "step", Align::End),
         Column::of("fermentable_in_recipe", "add_at_time_mins", Align::End),
     ];
-    let rows: Vec<(i32, Cells)> = recipe
+    let rows: Vec<(i32, Vec<live::Cell>)> = recipe
         .fermentables
         .iter()
         .filter(|addition| only.keeps_fermentable(addition))
@@ -113,17 +84,15 @@ pub fn Fermentables(recipe: Recipe, #[props(default)] only: Only) -> Element {
             let malt = addition.ingredient.as_ref();
             (
                 addition.addition.id,
-                vec![
+                shown([
                     text(malt.and_then(|malt| malt.name.as_deref())),
                     malt.map(|malt| label(malt.ftype(), |value| value.display_name()))
                         .unwrap_or_else(|| NOTHING.to_owned()),
                     percent(malt.and_then(|malt| malt.fine_grind_yield_pct)),
                     color_srm(malt.and_then(|malt| malt.color_lovibond)),
-                    amount(addition),
-                    stage(addition),
-                    step(addition.addition.step),
-                    at_time(addition.addition.add_at_time_mins),
-                ],
+                ])
+                .chain(addition_cells("fermentable_in_recipe", addition, addition.addition.id))
+                .collect(),
             )
         })
         .collect();
@@ -151,7 +120,7 @@ pub fn Hops(recipe: Recipe, figures: Calculated) -> Element {
         // Not a column anywhere: what this addition contributes, worked out here.
         Column::number("IBU"),
     ];
-    let rows: Vec<(i32, Cells)> = recipe
+    let rows: Vec<(i32, Vec<live::Cell>)> = recipe
         .hops
         .iter()
         .enumerate()
@@ -159,20 +128,17 @@ pub fn Hops(recipe: Recipe, figures: Calculated) -> Element {
             let hop = addition.ingredient.as_ref();
             (
                 addition.addition.id,
-                vec![
-                    text(hop.and_then(|hop| hop.name.as_deref())),
-                    percent(hop.and_then(|hop| hop.alpha_pct)),
-                    amount(addition),
-                    stage(addition),
-                    step(addition.addition.step),
-                    at_time(addition.addition.add_at_time_mins),
-                    hop.map(|hop| label(hop.form(), |value| value.display_name()))
-                        .unwrap_or_else(|| NOTHING.to_owned()),
-                    // What this addition contributes, which the Qt table does not show but the
-                    // recipe screen does -- and which is the figure a brewer is actually choosing
-                    // between when deciding what to change.
-                    number(figures.ibus_per_addition.get(index).copied(), 1),
-                ],
+                shown([text(hop.and_then(|hop| hop.name.as_deref())), percent(hop.and_then(|hop| hop.alpha_pct))])
+                    .chain(addition_cells("hop_in_recipe", addition, addition.addition.id))
+                    .chain(shown([
+                        hop.map(|hop| label(hop.form(), |value| value.display_name()))
+                            .unwrap_or_else(|| NOTHING.to_owned()),
+                        // What this addition contributes, which the Qt table does not show but the
+                        // recipe screen does -- and which is the figure a brewer is actually choosing
+                        // between when deciding what to change.
+                        number(figures.ibus_per_addition.get(index).copied(), 1),
+                    ]))
+                    .collect(),
             )
         })
         .collect();
@@ -197,7 +163,7 @@ pub fn Miscs(recipe: Recipe, #[props(default)] only: Only) -> Element {
         Column::of("misc_in_recipe", "step", Align::End),
         Column::of("misc_in_recipe", "add_at_time_mins", Align::End),
     ];
-    let rows: Vec<(i32, Cells)> = recipe
+    let rows: Vec<(i32, Vec<live::Cell>)> = recipe
         .miscs
         .iter()
         .filter(|addition| only.keeps_misc(addition))
@@ -205,15 +171,13 @@ pub fn Miscs(recipe: Recipe, #[props(default)] only: Only) -> Element {
             let misc = addition.ingredient.as_ref();
             (
                 addition.addition.id,
-                vec![
+                shown([
                     text(misc.and_then(|misc| misc.name.as_deref())),
                     misc.map(|misc| label(misc.mtype(), |value| value.display_name()))
                         .unwrap_or_else(|| NOTHING.to_owned()),
-                    amount(addition),
-                    stage(addition),
-                    step(addition.addition.step),
-                    at_time(addition.addition.add_at_time_mins),
-                ],
+                ])
+                .chain(addition_cells("misc_in_recipe", addition, addition.addition.id))
+                .collect(),
             )
         })
         .collect();
@@ -241,28 +205,36 @@ pub fn Yeasts(recipe: Recipe) -> Element {
         Column::of("yeast", "form", Align::Start),
         Column::of("yeast_in_recipe", "attenuation_pct", Align::End),
     ];
-    let rows: Vec<(i32, Cells)> = recipe
+    let rows: Vec<(i32, Vec<live::Cell>)> = recipe
         .yeasts
         .iter()
         .map(|addition| {
             let yeast = addition.ingredient.as_ref();
             (
                 addition.addition.id,
-                vec![
+                shown([
                     text(yeast.and_then(|yeast| yeast.name.as_deref())),
                     text(yeast.and_then(|yeast| yeast.laboratory.as_deref())),
                     text(yeast.and_then(|yeast| yeast.product_id.as_deref())),
-                    amount(addition),
-                    stage(addition),
-                    step(addition.addition.step),
+                ])
+                // A culture has no "how long before the end" of its own, so the first three of
+                // the four an addition owns are the ones this table shows.
+                .chain(addition_cells("yeast_in_recipe", addition, addition.addition.id).into_iter().take(3))
+                .chain(shown([
                     yeast
                         .map(|yeast| label(yeast.ytype(), |value| value.display_name()))
                         .unwrap_or_else(|| NOTHING.to_owned()),
                     yeast
                         .map(|yeast| label(yeast.form(), |value| value.display_name()))
                         .unwrap_or_else(|| NOTHING.to_owned()),
-                    percent(addition.addition.attenuation_pct),
-                ],
+                ]))
+                .chain(std::iter::once(live::Cell::Number {
+                    value: addition.addition.attenuation_pct,
+                    precision: 1,
+                    suffix: "%".to_owned(),
+                    edit: live::Edit { table: "yeast_in_recipe", column: "attenuation_pct", id: addition.addition.id },
+                }))
+                .collect(),
             )
         })
         .collect();
@@ -326,7 +298,7 @@ fn AdditionTable(
     recipe: i32,
     kind: super::Addable,
     columns: Vec<Column>,
-    rows: Vec<(i32, Cells)>,
+    rows: Vec<(i32, Vec<live::Cell>)>,
     // A locked recipe has been brewed and kept as a record.  `MainWindow::lockRecipe` disables
     // the table and its add, edit and remove buttons; here they are simply not offered.
     //
@@ -373,7 +345,9 @@ fn AdditionTable(
                         for (id, cells) in rows.iter() {
                             tr { key: "{id}",
                                 for (column, cell) in columns.iter().zip(cells) {
-                                    td { class: column.class(), "{cell}" }
+                                    td { class: column.class(),
+                                        live::TableCell { cell: cell.clone(), locked }
+                                    }
                                 }
                                 if !locked {
                                     td { class: "bt-cell bt-row-actions",
@@ -388,7 +362,7 @@ fn AdditionTable(
                                             class: "bt-link",
                                             "Edit"
                                         }
-                                        Remove { kind, id: *id, what: cells.first().cloned().unwrap_or_default() }
+                                        Remove { kind, id: *id, what: cells.first().map(live::Cell::text).unwrap_or_default() }
                                     }
                                 }
                             }
@@ -451,4 +425,65 @@ fn Remove(kind: super::Addable, id: i32, what: String) -> Element {
             }
         }
     }
+}
+
+/// Cells that are read rather than written.
+fn shown<const N: usize>(cells: [String; N]) -> impl Iterator<Item = live::Cell> {
+    cells.into_iter().map(live::Cell::Shown)
+}
+
+/// The columns an addition owns, as cells the brewer can edit in the table.
+///
+/// `TableModelBase::flags` makes every column editable except the name and the read-only ones,
+/// and these four are what an addition itself holds: how much, when in the brew, which step of
+/// that stage, and how long before the end of it.  The ingredient's own columns beside them --
+/// its type, its yield, its colour, its alpha -- belong to the catalogue rather than to this
+/// recipe, so they are shown here and edited where they live.
+fn addition_cells<Row: IngredientAmount + bt_model::recipe::HasStage + serde::Serialize, Ingredient>(
+    table: &'static str,
+    addition: &Addition<Row, Ingredient>,
+    id: i32,
+) -> Vec<live::Cell> {
+    // Read back out of the row itself, so this one helper serves all four tables without each
+    // of them having to hand over the same three columns.
+    let columns = serde_json::to_value(&addition.addition).ok();
+    let column =
+        |name: &str| columns.as_ref().and_then(|row| row.get(name)).cloned().unwrap_or(serde_json::Value::Null);
+    let step_number = column("step").as_i64().map(|step| step as i32);
+    let at_time_mins = column("add_at_time_mins").as_f64();
+
+    let edit = |column| live::Edit { table, column, id };
+    let amount = addition.addition.amount();
+
+    vec![
+        live::Cell::Number {
+            value: amount.as_ref().map(|amount| amount.quantity),
+            precision: 3,
+            suffix: amount.as_ref().map(|amount| amount.unit.name().to_owned()).unwrap_or_default(),
+            edit: edit("quantity"),
+        },
+        live::Cell::Words {
+            value: addition.addition.stage_value().ok().flatten().map(|stage| stage.as_str().to_owned()),
+            options: stages(),
+            edit: edit("stage"),
+        },
+        live::Cell::Number {
+            value: step_number.map(f64::from),
+            precision: 0,
+            suffix: String::new(),
+            edit: edit("step"),
+        },
+        live::Cell::Number {
+            value: at_time_mins,
+            precision: 0,
+            suffix: "min".to_owned(),
+            edit: edit("add_at_time_mins"),
+        },
+    ]
+}
+
+/// When in the brew an addition may be made.
+fn stages() -> Vec<(&'static str, &'static str)> {
+    use bt_model::enums::RecipeAdditionStage::*;
+    [Mash, Boil, Fermentation, Packaging].into_iter().map(|stage| (stage.as_str(), stage.display_name())).collect()
 }

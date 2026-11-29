@@ -840,6 +840,29 @@ the wheel and the volumes follow the picker.
 Still not ported: the **Auto Adjust** button and its notes (`WaterAutoAdjuster`), which works out
 what salts to add to reach the target.  The chart now shows the gap it would close.
 
+### Phase 8m — The tables edit in place
+
+`TableModelBase::flags` makes every column of a recipe's tables editable except the name, the
+inventory total and anything whose property is read-only, so the Qt tables are typed into
+directly rather than through a row editor.  Ours now are too.
+
+A cell says which row of which table it writes to (`live::Edit`) and what kind of value it holds
+(`live::Cell`).  Which column is being written is only known at run time and the rows are typed
+structs, so the row goes out to JSON, takes the new value and comes back -- which is also the
+shape `put_row` wants, so nothing is converted twice.  The edit lands on the recipe held by the
+screen first, so the figures and the rulers follow at once, and the save goes behind it.
+
+- **Additions**: how much, when in the brew, which step of that stage, how long before the end of
+  it -- and a culture's attenuation.  Doubling a hop moves the bitterness while the brewer
+  watches.
+- **Steps**: a mash step's type, water and temperatures, a boil or fermentation step's times,
+  temperatures and gravities.
+
+The ingredient's own columns beside them -- a hop's alpha, a malt's yield and colour -- are shown
+but not edited here.  Qt does allow it, but that row belongs to the catalogue rather than to this
+recipe, and changing it from inside one recipe changes every recipe that uses it.  The catalogue
+is a right-click away.
+
 ### Phase 9 — Packaging
 
 Multi-stage Dockerfile:
