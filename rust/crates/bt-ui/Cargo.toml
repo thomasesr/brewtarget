@@ -25,6 +25,11 @@ serde_json.workspace = true
 thiserror.workspace = true
 # The one sleep primitive that works in a browser and natively, which the timers tick with.
 futures-timer = "3"
+# Translation.  Fluent rather than a map of strings because 29 languages bring plurals and
+# genders that a map cannot express, and because the catalogues are read at runtime rather
+# than compiled in -- the browser fetches the one language it was asked for.
+fluent-bundle = "0.15"
+unic-langid = "0.9"
 
 # Only in a browser, and only to ask the page where it came from.  `reqwest` will not
 # build a request from a relative URL, so the origin has to be found and prefixed.

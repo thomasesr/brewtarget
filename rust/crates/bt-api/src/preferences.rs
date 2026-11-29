@@ -55,6 +55,9 @@ pub struct Preferences {
     pub delete_snapshots: bool,
     /// Whether the recipe list shows superseded versions (snapshots) by default.
     pub show_snapshots: bool,
+    /// Which language the interface is read in: an ISO 639-1 code, or `system` to follow the
+    /// device.  `Localization`'s setting in the Qt application.
+    pub language: String,
     /// Which look the interface has: `modern` or `classic`.
     pub theme: String,
     /// Whether the palette follows the system, or is forced light or dark: `system`, `light`, `dark`.
@@ -80,6 +83,7 @@ impl Default for Preferences {
             versioning: false,
             delete_snapshots: false,
             show_snapshots: false,
+            language: "system".to_owned(),
             theme: "modern".to_owned(),
             mode: "system".to_owned(),
             scale: 1.0,

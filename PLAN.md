@@ -953,11 +953,23 @@ Appendix B, and move into this table when Stage 2 starts.
 
 1. ~~**Frontend framework**~~ — decided: **Dioxus**, for the sharing and the desktop
    build. See §3 Frontend for what that costs.
-2. **Translations** — port the 20 existing locales from `translations/*.ts`, or ship
-   English-only first? English only so far. Related: the display names for enumerated
-   values (`EnumDisplayNameMapping` in `src/model/`) are not extracted yet, so the
-   catalogues tidy the stored strings instead. Both want the same extractor.
-   *Gates Phase 8.*
+2. ~~**Translations**~~ — decided: **Fluent, seeded English-only**. The interface reads
+   its labels from `crates/bt-ui/assets/i18n/*.ftl` through `bt-ui::i18n`, and the
+   Appearance tab has the selector. English is compiled in with `include_str!` so a label
+   is never a bare message key; other catalogues are fetched, and a language is offered
+   only once its catalogue exists (`i18n::TRANSLATED`).
+
+   `translations/*.ts` is **not** converted and stays as it is. Measured first: of the
+   397 labels `bt-ui` actually uses, 221 appear verbatim in the Qt corpus, and once
+   unfinished entries are discounted the best-covered locale is Danish at 44%, with the
+   majors near 32% and ten locales under 10%. Importing that would give every brewer a
+   two-thirds-English screen and hide which strings still need work.
+
+   Still to do: ~397 call sites move to `t!`, an extractor in `tools/` to keep `en.ftl`
+   honest against them, then the `.ts` conversion as a separate pass. Related: the
+   display names for enumerated values (`EnumDisplayNameMapping` in `src/model/`) are not
+   extracted yet, so the catalogues tidy the stored strings instead; both want the same
+   extractor. *Gates Phase 8.*
 3. **Legacy tree** — keep `src/` in the repo as reference indefinitely, or delete it
    once the port is green? Keeping it costs nothing and preserves the oracle.
 

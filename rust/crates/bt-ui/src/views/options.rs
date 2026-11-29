@@ -177,6 +177,7 @@ pub fn Options() -> Element {
                          whether the palette follows the system, or is forced light or dark."
                     }
                     div { class: "bt-fields",
+                        LanguageChoice { chosen }
                         ThemeChoice { label: "Theme", field: "theme", options: vec!["modern", "classic"], chosen }
                         ThemeChoice { label: "Mode", field: "mode", options: vec!["system", "light", "dark"], chosen }
                         ScaleChoice { chosen }
@@ -325,6 +326,65 @@ fn ScaleChoice(chosen: Signal<Map<String, Value>>) -> Element {
         if !classic {
             p { class: "bt-note", "The scale applies to the classic theme.  The modern one lays itself out to the window." }
         }
+    }
+}
+
+/// Which language the interface is read in.
+///
+/// `comboBox_lang` in `ui/optionsDialog.ui`, which lists every language Brewtarget has been
+/// translated into.  This lists every language it *could* be read in, and says of each one
+/// whether there is a catalogue for it yet: the Qt translations are still `.ts` files that
+/// have not been converted, so choosing one of those would silently leave the screen in
+/// English.  Saying so is better than appearing to do nothing.
+///
+/// Each name is given in its own language as well as in English, so that a brewer who has set
+/// Greek by accident can find the way back.
+#[component]
+fn LanguageChoice(chosen: Signal<Map<String, Value>>) -> Element {
+    let client = use_context::<Client>();
+    let state = use_context::<crate::theme::ThemeState>();
+    let mut chosen = chosen;
+    let current = chosen().get("language").and_then(Value::as_str).unwrap_or("system").to_owned();
+
+    rsx! {
+        div { class: "bt-field",
+            label { r#for: "language", {crate::t!("options-language")} }
+            select {
+                id: "language",
+                value: "{current}",
+                onchange: move |event| {
+                    let value = event.value();
+                    state.set_language(&client, &value);
+                    let mut all = chosen();
+                    all.insert("language".to_owned(), json!(value));
+                    chosen.set(all);
+                },
+                option { value: "system", {crate::t!("options-language-system")} }
+                for language in crate::i18n::LANGUAGES.iter() {
+                    option {
+                        key: "{language.code}",
+                        value: "{language.code}",
+                        disabled: !crate::i18n::TRANSLATED.contains(&language.code),
+                        {name_of(language)}
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// How one language is listed: its own name, the English one where they differ, and a word
+/// about the ones that have no catalogue yet.
+fn name_of(language: &crate::i18n::Language) -> String {
+    let name = if language.native == language.english {
+        language.english.to_owned()
+    } else {
+        format!("{} ({})", language.native, language.english)
+    };
+    if crate::i18n::TRANSLATED.contains(&language.code) {
+        name
+    } else {
+        crate::t!("options-language-untranslated", name = name)
     }
 }
 

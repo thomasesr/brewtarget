@@ -10,7 +10,8 @@
 //! The look of the interface.
 //!
 //! Two independent choices, both kept in the preferences beside the units and formulae: the
-//! Three choices, all kept in the preferences beside the units and formulae: the *theme*
+//! Four choices, all kept in the preferences beside the units and formulae: the *language*
+//! the interface is read in, the *theme*
 //! (`modern` or `classic`, the widget styling), the *mode* (`system`, `light` or `dark`, the
 //! palette) and the *scale* (how large the classic frame is drawn, for a screen the Qt
 //! application's fixed sizes do not suit).  The first two are applied as `data-theme` and
@@ -29,6 +30,7 @@ pub struct ThemeState {
     pub theme: Signal<String>,
     pub mode: Signal<String>,
     pub scale: Signal<f64>,
+    pub language: Signal<String>,
 }
 
 /// What the scale may be set to.  Below this the hit targets stop being usable; above it the
@@ -78,6 +80,18 @@ impl ThemeState {
         let mut scale = self.scale;
         scale.set(value);
         persist_number(client, "scale", value);
+    }
+
+    pub fn language(&self) -> String {
+        self.language.read().clone()
+    }
+
+    /// Read the interface in another language, from now on and straight away.
+    pub fn set_language(&self, client: &Client, value: &str) {
+        let mut language = self.language;
+        language.set(value.to_owned());
+        crate::i18n::set_language(crate::i18n::resolve(value));
+        persist(client, "language", value);
     }
 
     pub fn set_mode(&self, client: &Client, value: &str) {
@@ -188,6 +202,7 @@ pub fn ThemeProvider() -> Element {
     let mut theme = use_signal(|| "modern".to_owned());
     let mut mode = use_signal(|| "system".to_owned());
     let mut scale = use_signal(|| 1.0f64);
+    let mut language = use_signal(|| "system".to_owned());
 
     use_effect(move || {
         if let Some(Ok(prefs)) = &*prefs.read_unchecked() {
@@ -195,15 +210,19 @@ pub fn ThemeProvider() -> Element {
             mode.set(prefs.get("mode").and_then(serde_json::Value::as_str).unwrap_or("system").to_owned());
             scale
                 .set(prefs.get("scale").and_then(serde_json::Value::as_f64).unwrap_or(1.0).clamp(MIN_SCALE, MAX_SCALE));
+            language.set(prefs.get("language").and_then(serde_json::Value::as_str).unwrap_or("system").to_owned());
         }
     });
+
+    // Reading the catalogue is what every label does, so setting it redraws the interface.
+    use_effect(move || crate::i18n::set_language(crate::i18n::resolve(&language())));
 
     use_effect(move || {
         // The modern frame is responsive and is always drawn at its own size.
         apply(&theme(), &mode(), if theme() == "classic" { scale() } else { 1.0 });
     });
 
-    use_context_provider(|| ThemeState { theme, mode, scale });
+    use_context_provider(|| ThemeState { theme, mode, scale, language });
 
     rsx! { Router::<Route> {} }
 }
