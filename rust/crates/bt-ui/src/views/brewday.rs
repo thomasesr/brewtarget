@@ -27,8 +27,8 @@ use serde_json::{Map, Value};
 use super::format::{number, text};
 use super::live;
 use super::recipe::Refresh;
-use crate::Client;
 use crate::client::ApiError;
+use crate::{Client, t};
 use bt_calc::recipe::Calculated;
 
 /// The instructions a recipe carries, in the order they are to be done.
@@ -80,15 +80,15 @@ pub fn Brewday(recipe: Recipe, figures: Calculated) -> Element {
 
     rsx! {
         dl { class: "bt-facts",
-            Entry { label: "Boil Volume", value: litres(figures.boil_volume_l) }
-            Entry { label: "Post-Boil Volume", value: litres(figures.post_boil_volume_l) }
-            Entry { label: "Into Fermenter", value: litres(figures.final_volume_l) }
-            Entry { label: "Boil Time", value: format!("{:.0} min", bt_calc::recipe::boil_time_mins(&recipe)) }
-            Entry { label: "Grain", value: format!("{:.3} kg", figures.grains_kg) }
-            Entry { label: "Wort From Mash", value: litres(figures.wort_from_mash_l) }
+            Entry { label: t!("brewday-boil-volume"), value: litres(figures.boil_volume_l) }
+            Entry { label: t!("brewday-post-boil-volume"), value: litres(figures.post_boil_volume_l) }
+            Entry { label: t!("brewday-into-fermenter"), value: litres(figures.final_volume_l) }
+            Entry { label: t!("brewday-boil-time"), value: format!("{:.0} min", bt_calc::recipe::boil_time_mins(&recipe)) }
+            Entry { label: t!("brewday-grain"), value: format!("{:.3} kg", figures.grains_kg) }
+            Entry { label: t!("brewday-wort-from-mash"), value: litres(figures.wort_from_mash_l) }
         }
 
-        h3 { class: "bt-group", "Steps" }
+        h3 { class: "bt-group", {t!("brewday-steps")} }
 
         if !locked {
             Tools { recipe: recipe.id(), steps: steps.clone() }
@@ -96,7 +96,7 @@ pub fn Brewday(recipe: Recipe, figures: Calculated) -> Element {
 
         if generated {
             if implied.is_empty() {
-                p { class: "bt-empty", "There is nothing to do: this recipe has no mash, boil or fermentation." }
+                p { class: "bt-empty", {t!("brewday-nothing-to-do")} }
             } else {
                 p { class: "bt-note",
                     "Written from the recipe.  The recipe carries no instructions of its own, so
@@ -129,7 +129,7 @@ fn litres(value: f64) -> String {
 }
 
 #[component]
-fn Entry(label: &'static str, value: String) -> Element {
+fn Entry(label: String, value: String) -> Element {
     rsx! {
         div { class: "bt-fact",
             dt { "{label}" }
@@ -230,13 +230,20 @@ fn Tools(recipe: i32, steps: Vec<InstructionRow>) -> Element {
         }
     };
 
+    // Bound here rather than interpolated inline: an attribute takes a string, and a macro
+    // call escaped inside one reads badly.
+    let new_step = t!("brewday-new-step");
+    let new_step_label = t!("brewday-new-step-label");
+    let at_placeholder = t!("brewday-at");
+    let at_label = t!("brewday-at-label");
+
     rsx! {
         div { class: "bt-toolbar",
             if confirming() {
                 span { class: "bt-confirm",
-                    "Generating instructions will overwrite the existing ones.  This is not undoable.  Proceed?"
-                    button { r#type: "button", class: "bt-danger", disabled: working(), onclick: generate, "Generate" }
-                    button { r#type: "button", class: "bt-secondary", onclick: move |_| confirming.set(false), "Keep" }
+                    {t!("brewday-overwrite")}
+                    button { r#type: "button", class: "bt-danger", disabled: working(), onclick: generate, {t!("brewday-generate-short")} }
+                    button { r#type: "button", class: "bt-secondary", onclick: move |_| confirming.set(false), {t!("common-keep")} }
                 }
             } else {
                 button {
@@ -253,7 +260,7 @@ fn Tools(recipe: i32, steps: Vec<InstructionRow>) -> Element {
                             }
                         }
                     },
-                    "Generate Instructions"
+                    {t!("brewday-generate")}
                 }
             }
 
@@ -261,8 +268,8 @@ fn Tools(recipe: i32, steps: Vec<InstructionRow>) -> Element {
                 input {
                     r#type: "text",
                     class: "bt-cell-input",
-                    placeholder: "New step",
-                    aria_label: "Name of the step to insert",
+                    placeholder: "{new_step}",
+                    aria_label: "{new_step_label}",
                     value: "{name}",
                     oninput: move |event| name.set(event.value()),
                 }
@@ -270,8 +277,8 @@ fn Tools(recipe: i32, steps: Vec<InstructionRow>) -> Element {
                     r#type: "number",
                     class: "bt-cell-input bt-narrow",
                     min: "1",
-                    placeholder: "At",
-                    aria_label: "Where to insert the step",
+                    placeholder: "{at_placeholder}",
+                    aria_label: "{at_label}",
                     value: "{position}",
                     oninput: move |event| position.set(event.value()),
                 }
@@ -280,7 +287,7 @@ fn Tools(recipe: i32, steps: Vec<InstructionRow>) -> Element {
                     class: "bt-secondary",
                     disabled: working() || name().trim().is_empty(),
                     onclick: insert,
-                    "Insert step"
+                    {t!("brewday-insert")}
                 }
             }
         }
@@ -376,7 +383,7 @@ fn Move(index: usize, steps: Vec<InstructionRow>, by: i32) -> Element {
             class: "bt-link bt-quiet-action",
             disabled: blocked || working(),
             onclick: push,
-            if by < 0 { "Up" } else { "Down" }
+            {if by < 0 { t!("common-up") } else { t!("common-down") }}
         }
     }
 }
@@ -420,16 +427,16 @@ fn Remove(index: usize, steps: Vec<InstructionRow>) -> Element {
         }
         if confirming() {
             span { class: "bt-confirm",
-                "Remove this step?"
-                button { r#type: "button", class: "bt-danger", disabled: working(), onclick: remove, "Remove" }
-                button { r#type: "button", class: "bt-secondary", onclick: move |_| confirming.set(false), "Keep" }
+                {t!("brewday-remove-step")}
+                button { r#type: "button", class: "bt-danger", disabled: working(), onclick: remove, {t!("common-remove")} }
+                button { r#type: "button", class: "bt-secondary", onclick: move |_| confirming.set(false), {t!("common-keep")} }
             }
         } else {
             button {
                 r#type: "button",
                 class: "bt-link bt-quiet-action",
                 onclick: move |_| confirming.set(true),
-                "Remove"
+                {t!("common-remove")}
             }
         }
     }

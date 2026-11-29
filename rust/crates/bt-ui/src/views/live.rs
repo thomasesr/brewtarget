@@ -154,7 +154,7 @@ pub fn Number(
 ) -> Element {
     rsx! {
         div { class: "bt-live",
-            label { class: "bt-live-label", "{label}" }
+            label { class: "bt-live-label", {shown_label(label)} }
             if locked {
                 span { class: "bt-live-value", "{shown(value, precision)} {suffix}" }
             } else {
@@ -163,7 +163,7 @@ pub fn Number(
                         r#type: "number",
                         step: if step.is_empty() { "any" } else { "{step}" },
                         value: "{shown(value, precision)}",
-                        aria_label: "{label}",
+                        aria_label: "{shown_label(label)}",
                         // `onchange` rather than `oninput`: a half-typed number is not a figure
                         // to work the recipe out from, and "1." parses as 1 while the brewer is
                         // still on their way to 1.5.
@@ -192,7 +192,7 @@ pub fn Text(
 ) -> Element {
     rsx! {
         div { class: "bt-live",
-            label { class: "bt-live-label", "{label}" }
+            label { class: "bt-live-label", {shown_label(label)} }
             if locked {
                 span { class: "bt-live-value", "{value.clone().unwrap_or_default()}" }
             } else {
@@ -200,7 +200,7 @@ pub fn Text(
                     r#type: "text",
                     class: "bt-live-input",
                     value: "{value.clone().unwrap_or_default()}",
-                    aria_label: "{label}",
+                    aria_label: "{shown_label(label)}",
                     onchange: move |event| on_change.call(event.value()),
                 }
             }
@@ -228,7 +228,7 @@ pub fn Choice(
 
     rsx! {
         div { class: "bt-live",
-            label { class: "bt-live-label", "{label}" }
+            label { class: "bt-live-label", {shown_label(label)} }
             if locked {
                 span { class: "bt-live-value", "{name}" }
             } else {
@@ -238,7 +238,7 @@ pub fn Choice(
                 // shows the first entry -- "no style" for a recipe that has one.
                 select {
                     class: "bt-live-input",
-                    aria_label: "{label}",
+                    aria_label: "{shown_label(label)}",
                     onchange: move |event| {
                         let value = event.value();
                         on_change.call(if value.is_empty() { None } else { value.parse().ok() });
@@ -258,7 +258,7 @@ pub fn Choice(
 pub fn Shown(label: &'static str, value: String) -> Element {
     rsx! {
         div { class: "bt-live",
-            label { class: "bt-live-label", "{label}" }
+            label { class: "bt-live-label", {shown_label(label)} }
             span { class: "bt-live-value bt-live-calculated", "{value}" }
         }
     }
@@ -287,13 +287,13 @@ pub fn Words(
 
     rsx! {
         div { class: "bt-live",
-            label { class: "bt-live-label", "{label}" }
+            label { class: "bt-live-label", {shown_label(label)} }
             if locked {
                 span { class: "bt-live-value", "{name}" }
             } else {
                 select {
                     class: "bt-live-input",
-                    aria_label: "{label}",
+                    aria_label: "{shown_label(label)}",
                     onchange: move |event| {
                         let value = event.value();
                         on_change.call(if value.is_empty() { None } else { Some(value) });
@@ -320,7 +320,7 @@ pub fn Date(
 
     rsx! {
         div { class: "bt-live",
-            label { class: "bt-live-label", "{label}" }
+            label { class: "bt-live-label", {shown_label(label)} }
             if locked {
                 span { class: "bt-live-value", "{shown}" }
             } else {
@@ -328,7 +328,7 @@ pub fn Date(
                     r#type: "date",
                     class: "bt-live-input",
                     value: "{shown}",
-                    aria_label: "{label}",
+                    aria_label: "{shown_label(label)}",
                     onchange: move |event| {
                         let typed = event.value();
                         on_change
@@ -350,14 +350,14 @@ pub fn Prose(
 ) -> Element {
     rsx! {
         div { class: "bt-live bt-live-prose",
-            label { class: "bt-live-label", "{label}" }
+            label { class: "bt-live-label", {shown_label(label)} }
             if locked {
                 p { class: "bt-prose", "{value.clone().unwrap_or_default()}" }
             } else {
                 textarea {
                     class: "bt-live-input",
                     rows: "4",
-                    aria_label: "{label}",
+                    aria_label: "{shown_label(label)}",
                     value: "{value.clone().unwrap_or_default()}",
                     onchange: move |event| on_change.call(event.value()),
                 }
@@ -378,7 +378,7 @@ pub fn Yes(
 
     rsx! {
         div { class: "bt-live",
-            label { class: "bt-live-label", "{label}" }
+            label { class: "bt-live-label", {shown_label(label)} }
             if locked {
                 span { class: "bt-live-value", if on { "Yes" } else { "No" } }
             } else {
@@ -386,7 +386,7 @@ pub fn Yes(
                     input {
                         r#type: "checkbox",
                         checked: on,
-                        aria_label: "{label}",
+                        aria_label: "{shown_label(label)}",
                         onchange: move |event| on_change.call(event.checked()),
                     }
                     span { if on { "Yes" } else { "No" } }
@@ -436,6 +436,15 @@ impl Editing {
             recipe.set(Some(edited));
         });
     }
+}
+
+/// What a field's label reads, given the message key the screen passes for it.
+///
+/// The components below take a key rather than the words themselves, so that a label is
+/// looked up where it is drawn.  A key with no message reads as itself, which is how a
+/// forgotten one gets noticed.
+fn shown_label(key: &str) -> String {
+    crate::i18n::message(key)
 }
 
 /// Which row of which table a cell edits.

@@ -24,8 +24,8 @@ use super::dialog::{DialogKind, Open};
 use super::format::{NOTHING, number, text};
 use super::table::{Failed, Loading};
 use super::{additions, brewday, brewlog, extras, live, recipe_format, rulers, steps, versions, water};
-use crate::Client;
 use crate::route::Route;
+use crate::{Client, t};
 
 /// The five tabs above the recipe's ingredients.
 ///
@@ -44,14 +44,14 @@ enum View {
 impl View {
     const ALL: [Self; 6] = [Self::Recipe, Self::Extras, Self::Water, Self::Brewday, Self::BrewLog, Self::Versions];
 
-    fn title(self) -> &'static str {
+    fn title(self) -> String {
         match self {
-            Self::Recipe => "Recipe",
-            Self::Extras => "Extras",
-            Self::Water => "Water",
-            Self::Brewday => "Brewday",
-            Self::BrewLog => "Brew Log",
-            Self::Versions => "Versions",
+            Self::Recipe => t!("recipe-tab-recipe"),
+            Self::Extras => t!("recipe-tab-extras"),
+            Self::Water => t!("recipe-tab-water"),
+            Self::Brewday => t!("recipe-tab-brewday"),
+            Self::BrewLog => t!("recipe-tab-brewlog"),
+            Self::Versions => t!("recipe-tab-versions"),
         }
     }
 }
@@ -77,15 +77,15 @@ impl Tab {
     const ALL: [Self; 7] =
         [Self::Fermentables, Self::Hops, Self::Miscs, Self::Yeasts, Self::Mash, Self::Boil, Self::Fermentation];
 
-    fn title(self) -> &'static str {
+    fn title(self) -> String {
         match self {
-            Self::Fermentables => "Fermentables",
-            Self::Hops => "Hops",
-            Self::Miscs => "Miscellaneous",
-            Self::Yeasts => "Yeast",
-            Self::Mash => "Mash",
-            Self::Boil => "Boil",
-            Self::Fermentation => "Fermentation",
+            Self::Fermentables => t!("recipe-tab-fermentables"),
+            Self::Hops => t!("recipe-tab-hops"),
+            Self::Miscs => t!("recipe-tab-miscs"),
+            Self::Yeasts => t!("recipe-tab-yeasts"),
+            Self::Mash => t!("recipe-tab-mash"),
+            Self::Boil => t!("recipe-tab-boil"),
+            Self::Fermentation => t!("recipe-tab-fermentation"),
         }
     }
 }
@@ -164,11 +164,11 @@ fn Loaded(recipe: Recipe) -> Element {
             Link { to: Route::Recipes {}, class: "bt-link bt-back", "← Recipes" }
             h2 { "{text(recipe.row.name.as_deref())}" }
             div { class: "bt-recipe-actions",
-                Open { kind: DialogKind::Recipe { id: Some(recipe.id()) }, route: Route::EditRecipe { id: recipe.id() }, class: "bt-link", "Edit recipe" }
-                Link { to: Route::PrintRecipe { id: recipe.id() }, class: "bt-link", "Print" }
+                Open { kind: DialogKind::Recipe { id: Some(recipe.id()) }, route: Route::EditRecipe { id: recipe.id() }, class: "bt-link", {t!("recipe-edit")} }
+                Link { to: Route::PrintRecipe { id: recipe.id() }, class: "bt-link", {t!("common-print")} }
                 if !recipe.is_locked() {
-                    Link { to: Route::Scale { id: recipe.id() }, class: "bt-link", "Scale recipe" }
-                    Link { to: Route::OgCorrection { id: recipe.id() }, class: "bt-link", "Correct OG" }
+                    Link { to: Route::Scale { id: recipe.id() }, class: "bt-link", {t!("recipe-scale")} }
+                    Link { to: Route::OgCorrection { id: recipe.id() }, class: "bt-link", {t!("recipe-correct-og")} }
                 }
                 Copy { id: recipe.id() }
                 recipe_format::Formatter { recipe: recipe.clone(), figures: figures.clone() }
@@ -290,12 +290,15 @@ fn Lock(row: bt_model::tables::RecipeRow) -> Element {
         });
     };
 
+    let locked_title = t!("recipe-locked");
+    let locked_short = t!("recipe-locked-short");
+
     rsx! {
         button { r#type: "button", class: "bt-link", disabled: working(), onclick: toggle,
-            if locked { "Unlock" } else { "Lock" }
+            {if locked { t!("recipe-unlock") } else { t!("recipe-lock") }}
         }
         if locked {
-            span { class: "bt-locked", title: "This recipe is locked", "🔒 Locked" }
+            span { class: "bt-locked", title: "{locked_title}", "🔒 {locked_short}" }
         }
         if let Some(message) = problem() {
             span { class: "bt-error", role: "alert", "{message}" }
@@ -333,7 +336,7 @@ fn Copy(id: i32) -> Element {
 
     rsx! {
         button { r#type: "button", class: "bt-link", disabled: working(), onclick: copy,
-            if working() { "Duplicating…" } else { "Duplicate" }
+            {if working() { t!("recipe-duplicating") } else { t!("recipe-duplicate") }}
         }
         if let Some(message) = problem() {
             span { class: "bt-error", role: "alert", "{message}" }
@@ -374,12 +377,12 @@ fn Delete(id: i32) -> Element {
     rsx! {
         if confirming() {
             span { class: "bt-confirm",
-                "Delete this recipe?"
-                button { r#type: "button", class: "bt-danger", disabled: working(), onclick: remove, "Yes, delete" }
-                button { r#type: "button", class: "bt-secondary", onclick: move |_| confirming.set(false), "No" }
+                {t!("recipe-delete-confirm")}
+                button { r#type: "button", class: "bt-danger", disabled: working(), onclick: remove, {t!("recipe-delete-yes")} }
+                button { r#type: "button", class: "bt-secondary", onclick: move |_| confirming.set(false), {t!("common-no")} }
             }
         } else {
-            button { r#type: "button", class: "bt-link", onclick: remove, "Delete" }
+            button { r#type: "button", class: "bt-link", onclick: remove, {t!("common-delete")} }
         }
         if let Some(message) = problem() {
             span { class: "bt-error", role: "alert", "{message}" }
@@ -396,9 +399,9 @@ fn Delete(id: i32) -> Element {
 pub fn LockedNotice(id: i32) -> Element {
     rsx! {
         Link { to: Route::Recipe { id }, class: "bt-link bt-back", "← Recipe" }
-        h2 { "This recipe is locked" }
+        h2 { {t!("recipe-locked")} }
         p { class: "bt-note",
-            "A locked recipe has been brewed and is being kept as a record, so what it was brewed to cannot be changed. Unlock it on the recipe to edit it."
+            {t!("recipe-locked-why")}
         }
     }
 }
@@ -450,7 +453,7 @@ fn Header(recipe: Recipe, figures: Calculated) -> Element {
     rsx! {
         div { class: "bt-live-fields",
             live::Text {
-                label: "Name",
+                label: "common-name",
                 value: recipe.row.name.clone(),
                 locked,
                 on_change: {
@@ -468,7 +471,7 @@ fn Header(recipe: Recipe, figures: Calculated) -> Element {
                 },
             }
             live::Choice {
-                label: "Style",
+                label: "recipe-style",
                 options: styles.read_unchecked().clone().unwrap_or_default(),
                 chosen: recipe.row.style_id,
                 nothing: "no style",
@@ -494,7 +497,7 @@ fn Header(recipe: Recipe, figures: Calculated) -> Element {
                 },
             }
             live::Choice {
-                label: "Equipment",
+                label: "recipe-equipment",
                 options: kits.read_unchecked().clone().unwrap_or_default(),
                 chosen: recipe.row.equipment_id,
                 nothing: "no equipment",
@@ -520,7 +523,7 @@ fn Header(recipe: Recipe, figures: Calculated) -> Element {
                 },
             }
             live::Number {
-                label: "Batch Size — Target",
+                label: "recipe-batch-target",
                 value: recipe.row.batch_size,
                 precision: 2,
                 suffix: "L",
@@ -539,10 +542,10 @@ fn Header(recipe: Recipe, figures: Calculated) -> Element {
                     }
                 },
             }
-            live::Shown { label: "Batch Size — Calculated", value: litres(Some(figures.final_volume_l)) }
-            live::Shown { label: "Packaged", value: litres(Some(figures.packaged_volume_l)) }
+            live::Shown { label: "recipe-batch-calculated", value: litres(Some(figures.final_volume_l)) }
+            live::Shown { label: "recipe-packaged", value: litres(Some(figures.packaged_volume_l)) }
             live::Number {
-                label: "Efficiency",
+                label: "recipe-efficiency",
                 value: recipe.row.efficiency,
                 precision: 1,
                 suffix: "%",
@@ -563,9 +566,9 @@ fn Header(recipe: Recipe, figures: Calculated) -> Element {
             }
             PreBoilVolume { value: pre_boil_l, locked }
             BoilTime { value: boil_time_mins, locked }
-            live::Shown { label: "Boil SG", value: format!("{:.3}", bt_calc::recipe::boil_grav(&recipe)) }
+            live::Shown { label: "recipe-boil-sg", value: format!("{:.3}", bt_calc::recipe::boil_grav(&recipe)) }
             live::Text {
-                label: "Brewer",
+                label: "recipe-brewer",
                 value: recipe.row.brewer.clone(),
                 locked,
                 on_change: {
@@ -594,7 +597,7 @@ fn Saving() -> Element {
         if let Some(message) = (editing.problem)() {
             p { class: "bt-problem", "The change was not saved: {message}" }
         } else if (editing.saving)() {
-            p { class: "bt-saving", "Saving…" }
+            p { class: "bt-saving", {t!("recipe-saving")} }
         }
     }
 }
@@ -607,7 +610,7 @@ fn PreBoilVolume(value: Option<f64>, locked: bool) -> Element {
 
     rsx! {
         live::Number {
-            label: "Pre-Boil Volume",
+            label: "recipe-pre-boil-volume",
             value,
             precision: 2,
             suffix: "L",
@@ -647,7 +650,7 @@ fn BoilTime(value: f64, locked: bool) -> Element {
 
     rsx! {
         live::Number {
-            label: "Boil Time",
+            label: "recipe-boil-time",
             value: Some(value),
             precision: 0,
             suffix: "min",
