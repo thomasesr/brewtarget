@@ -912,6 +912,8 @@ a.bt-tree-item:hover { text-decoration: underline; }
 /* The brew day sheet is meant to be printed and carried to the kettle. */
 @media print {
    .bt-nav, .bt-header, .bt-tabs, .bt-toolbar, .bt-back, .bt-print-toolbar { display: none !important; }
+   /* The ways to change a recipe are not part of the recipe. */
+   .bt-recipe-actions { display: none !important; }
    /* An edited sheet still prints as a sheet: the fields are the text, not boxes to type in. */
    .bt-row-actions { display: none !important; }
    .bt-steps .bt-step-name, .bt-steps .bt-step-directions {
@@ -2123,3 +2125,26 @@ a.bt-context-item { text-decoration: none; }
    gap: 0.35rem;
 }
 
+/* ---- Paper -------------------------------------------------------------- */
+
+/* Whatever the screen was set to, a sheet is printed on white paper with black ink.  The dark
+   palettes are legible on a screen and invisible on paper: light text on a background the
+   printer leaves blank.  This comes last, and matches the themes' own selectors, so that it
+   wins over both the forced and the system-preferred dark palettes. */
+@media print {
+   :root,
+   :root[data-mode],
+   :root[data-theme],
+   :root[data-theme][data-mode] {
+      --bt-ink: #000000;
+      --bt-paper: #ffffff;
+      --bt-rule: #c0c0c0;
+      --bt-wort: #7a4a14;
+      --bt-wort-pale: #f3e6d3;
+      --bt-quiet: #4a4440;
+      --bt-alarm: #a32a1e;
+      --bt-base: #ffffff;
+      --bt-border: #9d9d9d;
+      color-scheme: light;
+   }
+}

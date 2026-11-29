@@ -577,11 +577,15 @@ impl Editing {
 #[component]
 pub fn TableCell(cell: Cell, #[props(default)] locked: bool) -> Element {
     let client = use_context::<Client>();
-    let editing = use_context::<Editing>();
 
-    if locked {
+    // A locked recipe has nothing to write, and the print sheet -- which renders these same
+    // tables as a document -- has nowhere to write it: it provides no `Editing` handle, because
+    // nothing on it edits.  Asked for one regardless, `use_context` would bring the page down,
+    // which is why the handle is looked for rather than demanded.
+    let editing = try_consume_context::<Editing>();
+    let (false, Some(editing)) = (locked, editing) else {
         return rsx! { "{cell.text()}" };
-    }
+    };
 
     match cell {
         Cell::Shown(text) => rsx! { "{text}" },
