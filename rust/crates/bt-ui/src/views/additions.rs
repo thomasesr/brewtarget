@@ -17,6 +17,7 @@
 
 use bt_calc::recipe::Calculated;
 use bt_model::recipe::{Addition, IngredientAmount, Recipe};
+use bt_model::tables::{FermentableInRecipeRow, FermentableRow, MiscInRecipeRow, MiscRow};
 use dioxus::prelude::*;
 
 use super::dialog::{DialogKind, Open};
@@ -56,8 +57,44 @@ fn at_time(value: Option<f64>) -> String {
     }
 }
 
+/// Which of a recipe's additions a table shows.
+///
+/// The Water tab does not keep lists of its own: `RecipeWaterWidget` puts a filter on the
+/// recipe's own misc and fermentable tables, so that adding and removing there work exactly as
+/// they do on the ingredient tabs.  This is that filter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Only {
+    #[default]
+    Everything,
+    /// `miscAddition.misc()->type() == Misc::Type::WaterAgent`.
+    WaterAgents,
+    /// `fermentableAddition.fermentable()->lacticAcidByWeight_pct().has_value()`.
+    AcidMalts,
+}
+
+impl Only {
+    fn keeps_misc(self, addition: &Addition<MiscInRecipeRow, MiscRow>) -> bool {
+        match self {
+            Self::WaterAgents => {
+                addition.ingredient.as_ref().and_then(|misc| misc.mtype().ok().flatten())
+                    == Some(bt_model::enums::MiscType::WaterAgent)
+            }
+            _ => true,
+        }
+    }
+
+    fn keeps_fermentable(self, addition: &Addition<FermentableInRecipeRow, FermentableRow>) -> bool {
+        match self {
+            Self::AcidMalts => {
+                addition.ingredient.as_ref().is_some_and(|malt| malt.lactic_acid_by_weight_pct.is_some())
+            }
+            _ => true,
+        }
+    }
+}
+
 #[component]
-pub fn Fermentables(recipe: Recipe) -> Element {
+pub fn Fermentables(recipe: Recipe, #[props(default)] only: Only) -> Element {
     let columns = vec![
         Column::of("fermentable", "name", Align::Start),
         Column::of("fermentable", "ftype", Align::Start),
@@ -71,6 +108,7 @@ pub fn Fermentables(recipe: Recipe) -> Element {
     let rows: Vec<(i32, Cells)> = recipe
         .fermentables
         .iter()
+        .filter(|addition| only.keeps_fermentable(addition))
         .map(|addition| {
             let malt = addition.ingredient.as_ref();
             (
@@ -150,7 +188,7 @@ pub fn Hops(recipe: Recipe, figures: Calculated) -> Element {
 }
 
 #[component]
-pub fn Miscs(recipe: Recipe) -> Element {
+pub fn Miscs(recipe: Recipe, #[props(default)] only: Only) -> Element {
     let columns = vec![
         Column::of("misc", "name", Align::Start),
         Column::of("misc", "mtype", Align::Start),
@@ -162,6 +200,7 @@ pub fn Miscs(recipe: Recipe) -> Element {
     let rows: Vec<(i32, Cells)> = recipe
         .miscs
         .iter()
+        .filter(|addition| only.keeps_misc(addition))
         .map(|addition| {
             let misc = addition.ingredient.as_ref();
             (

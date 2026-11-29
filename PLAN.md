@@ -174,8 +174,8 @@ The highest-leverage step: it removes all hand-transcription risk from the schem
 
 1. `tools/extract-schema.py` parses `src/database/ObjectStoreTyped.cpp`, resolving
    `PRIMARY_TABLE<T>`, `JUNCTION_TABLES<T>` and the `*_COMMON_FIELDS` vectors, and
-   emits `schema/v23.json` — the canonical table/column/type/FK/enum-mapping model.
-2. `tools/gen-ddl.rs` (or a `build.rs`) renders `schema/v23.json` into per-dialect
+   emits `schema/v24.json` — the canonical table/column/type/FK/enum-mapping model.
+2. `tools/gen-ddl.rs` (or a `build.rs`) renders `schema/v24.json` into per-dialect
    DDL, mirroring `DbNativeVariants` in `src/database/Database.cpp:74` and adding a
    **MariaDB** column to every variant (`DOUBLE`, `AUTO_INCREMENT`, backtick quoting,
    `utf8mb4`).
@@ -223,7 +223,7 @@ presentation edge and are deferred to Phase 8.
 
 ### Phase 4 — `bt-model` + `bt-store`
 
-- Generate entity structs from `schema/v23.json` (Phase 1), hand-write the behaviour
+- Generate entity structs from `schema/v24.json` (Phase 1), hand-write the behaviour
   that the C++ keeps in the model classes (validation, derived properties, the
   `Recipe` ↔ `RecipeAddition*` ownership rules, folder paths, lock/share flags).
 - `bt-store`: typed repositories over `sqlx`, replacing `ObjectStore` /
@@ -732,6 +732,114 @@ only what is ticked), and **the brew log menu** (`Brew again`, `Change date` -- 
 recipes in folders but does not nest their brew logs under them, and the recipe's own Brew Log tab
 has both).
 
+### Phase 8h — Catching up with upstream v5.4.0 (schema 24)
+
+`upstream/main` moved the schema to 24 and added the volumes that go with it.  The extractors
+carried most of it: `schema/v24.json`, `migrate_to_24` in `schema/migrations.json`, the two new
+`equipment` columns through `bt-model`, `bt-store` and `bt-api`, the dotBeer 1.2.0
+`hop_absorption_rate/{pellet,leaf}` mapping, and the labels and editor fields.  Only the
+arithmetic was hand-ported.
+
+- **Hop absorption.**  `Equipment::hopAbsorption_LKg` by form -- pellet and powder at one rate,
+  leaf and plug at another, nothing for an extract or a wet hop.  Kettle hops become part of
+  `kettleLoss_l`, which now stands where the trub and chiller loss stood on its own: in the final
+  volume, in the sugar the kettle keeps, and in `batchSizeNoLosses_l`, which our port had never
+  included at all.
+- **Packaged volume.**  The batch less the fermenter loss, what the dry hops hold, and the losses
+  of any aging and packaging vessel -- those two counted only where the vessel is used, which is
+  what having a volume means.  It is on the recipe tab under Batch Size, and a new brew log's
+  final volume starts there.
+- **Brew log volumes** come from the recipe's own target pre-boil volume and batch size rather
+  than from the water in the mash, so a mash short of water no longer reads as less wort reaching
+  the fermenter.
+- **Hot liquor tank loss** is part of the water to heat, once, however many infusions are drawn.
+- Six mirrored tests, and the three shipped recipes' gravity bands widened a little: their
+  equipment says nothing about hop absorption, so it gets the typical rates, and the wort the
+  hops hold is counted in the volume the sugar is dissolved in.
+
+Exporting from the tree's right-click menu now writes **the recipe under the cursor**, in any of
+the three formats, rather than the whole library: `/api/export?recipe=` keeps the recipe and the
+records it names -- its style, equipment, schedules and the ingredients it adds -- and leaves the
+rest of the catalogue behind.  17 kB against 4.6 MB for the shipped library.
+
+### Phase 8i — Two layout corrections
+
+- **The recipe pane's tabs sit at the top.**  `tabWidget_recipeView` is the outermost widget of
+  the Qt pane, and its `tab_recipe` holds the header fields and the style rulers.  Ours had those
+  above the tab strip, so they showed on Extras, Water and Brewday as well and pushed the strip
+  half way down the screen.  They are now inside the Recipe tab, where the `.ui` file has them.
+- **A menu is not a scroll box.**  `overflow` on either axis clips both, and a submenu is drawn
+  outside its parent's right edge, so the `overflow-y` that let a tall menu scroll was cutting
+  every submenu off -- which is why Export appeared to have a submenu that never opened.  The
+  panel is `overflow: visible` again and stays on screen by the `min()` clamp alone.
+
+### Phase 8j — The recipe tab edits itself
+
+`ui/mainWindow.ui` does not put a read-out on the recipe tab with an editor behind it: the batch
+size, the efficiency and the boil are `SmartLineEdit`s on the tab itself, and the style and the
+equipment are combo boxes, so everything worked out from them follows as soon as one is changed.
+`views/live.rs` is that: a field changes the recipe held on the screen first, so `bt-calc` works
+every figure out again in the browser and the rulers move while the brewer is still looking at
+them, and the save follows behind.  Waiting for the network before moving a ruler would make the
+screen feel like a form rather than like a calculator, which is the whole reason the interface
+shares the calculation crate.
+
+The fields are the ones `tools/extract-editors.py` pulls out of the `.ui` for the main window:
+Name, Style, Equipment, Batch Size (Target), Efficiency, Pre-Boil Volume and Boil Time are typed
+in or chosen; Batch Size (Calculated), Packaged and Boil SG are worked out.  Pre-boil volume
+belongs to the recipe's boil and boil time to the step that holds at temperature, so those two
+write to the rows that actually hold them.  A locked recipe shows the same figures as text.
+
+Two things found while doing it:
+
+- A boil whose steps record nothing lasted **-0 min**.  Summing an empty list of `f64` gives
+  `-0.0`, that being the identity `Sum` starts from, and the shipped library has boils with blank
+  steps.  Normalised in `bt_model::boil::boil_time_mins`, with a test.
+- A `<select>` given its value before its options exist drops it and shows the first entry, so a
+  recipe with a style read "no style" until the list arrived.  The chosen entry is marked on the
+  options instead.
+
+### Phase 8k — Extras and Water edit themselves too
+
+The same fields, on the two other tabs that are forms rather than tables.
+
+- **Extras.**  Every field `RecipeExtrasWidget` has: brewer and assistant, the date, the taste
+  rating, the expected wort clarity (the enumeration's own words), the bottle or keg age and
+  temperature, carbonation volumes, final pH and apparent attenuation, and Notes and Taste Notes
+  as boxes to write in.  The calories stay read-outs, being worked out from the gravities rather
+  than recorded.
+- **Water.**  The base and target profiles are pickers over the water catalogue, and the RO
+  shares, the mash pH to aim at and whether the agents are kept in sync are typed or ticked.
+  The ion tables and the "Actual" prediction stay read-outs: they are worked out, not recorded.
+
+`views/live.rs` grew the field kinds those needed -- a word from an enumeration, a date, a
+yes-or-no, and a box for prose -- so a tab is now a list of fields rather than a layout.
+
+### Phase 8l — The water wheel, and the tables that move it
+
+`RecipeWaterWidget` is a chart and two tables, not a list of figures.  Both are here now.
+
+- **The wheel** (`views/wheel.rs`) is `RadarChart`, described in SVG rather than painted with a
+  `QPainter`: six spokes, one per mineral ion, starting at twelve o'clock and advancing
+  anticlockwise, rings every 50 ppm, and an outermost ring that is the smallest multiple of 50
+  covering the largest figure on it.  The base water is light slate grey, the target dodger blue
+  and the actual green and dashed, as `colorForBase`, `colorForTarget` and `styleForActual` have
+  them.  A profile the recipe does not name is left off rather than drawn flat at the origin,
+  which would read as water with nothing in it.
+- **The adjustment tables** are the recipe's own misc and fermentable tables with
+  `RecipeWaterWidget`'s filters on them -- a water agent is a misc addition of that type, an acid
+  malt a fermentable that records a lactic acid percentage -- so adding and removing work there
+  exactly as they do on the ingredient tabs rather than through a second set of screens.
+
+Changing a profile had to bring the row in, not just the key.  A recipe names its style, its
+equipment and its waters by key, but the figures come from the rows themselves; setting the key
+alone left the page showing the old equipment's volumes under the new equipment's name.
+`Editing::amend_link` saves the key at once and puts the fetched row in place as it arrives, so
+the wheel and the volumes follow the picker.
+
+Still not ported: the **Auto Adjust** button and its notes (`WaterAutoAdjuster`), which works out
+what salts to add to reach the target.  The chart now shows the gap it would close.
+
 ### Phase 9 — Packaging
 
 Multi-stage Dockerfile:
@@ -843,13 +951,13 @@ content.
 - [x] **Phase 0 scaffolding** — `rust/` workspace (8 crates, all three sqlx backends
   compiled in), `.github/workflows/port.yml`.
   `cargo fmt`/`clippy -D warnings`/`test`/`build` all green.
-- [x] **`tools/extract-schema.py` → `schema/v23.json`** (Phase 1 step 1). Parses the
+- [x] **`tools/extract-schema.py` → `schema/v24.json`** (Phase 1 step 1). Parses the
   `PRIMARY_TABLE<T>` declarations, resolves the `*_COMMON_FIELDS` vectors, expands the
   `TABLE_FOLDER_DEFN` macro, and emits 39 tables / 530 columns / 55 foreign keys at
   schema version 23. Output is byte-reproducible; CI diffs a fresh run against the
   committed file.
 - [x] **Phase 1 step 2** — the Rust DDL renderer in `bt-schema`, driven by
-  `schema/v23.json`. Reproduces the C++ output format exactly (including its `", \n"`
+  `schema/v24.json`. Reproduces the C++ output format exactly (including its `", \n"`
   field separator), renders all three dialects, and takes the target namespace as a
   parameter per §3.3. Verified by executing the generated DDL against in-memory
   SQLite: 39 tables with exactly the expected columns, and all 55 foreign keys

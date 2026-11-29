@@ -11,14 +11,18 @@
 
 //! The Extras tab: who brewed it, how it is conditioned, how it turned out.
 //!
-//! Fields and labels from `RecipeExtrasWidget`, in its order.
+//! Fields and labels from `RecipeExtrasWidget`, in its order, and editable where it has them
+//! editable.  The calories are worked out from the gravities rather than recorded, so they stay
+//! read-outs; everything else on this tab is something the brewer writes down.
 
 use bt_calc::recipe::Calculated;
 use bt_measure::Unit;
 use bt_model::recipe::Recipe;
 use dioxus::prelude::*;
 
-use super::format::{NOTHING, label, number, percent, text};
+use super::format::NOTHING;
+use super::live;
+use crate::Client;
 
 /// Energy per serving, from energy per litre.
 ///
@@ -36,57 +40,228 @@ fn calories(per_litre: f64, unit_name: &str) -> String {
 
 #[component]
 pub fn Extras(recipe: Recipe, figures: Calculated) -> Element {
-    let row = &recipe.row;
+    let client = use_context::<Client>();
+    let editing = use_context::<live::Editing>();
+    let row = recipe.row.clone();
+    let locked = recipe.is_locked();
+
+    // One for each field, since a closure that owns the client cannot be shared.
+    let clients: Vec<Client> = (0..11).map(|_| client.clone()).collect();
+    let mut client_for = {
+        let mut remaining = clients.into_iter();
+        move || remaining.next().expect("a client for each field")
+    };
 
     rsx! {
-        dl { class: "bt-facts bt-extras",
-            Entry { label: "Brewer", value: text(row.brewer.as_deref()) }
-            Entry { label: "Assistant Brewer", value: text(row.assistant_brewer.as_deref()) }
-            Entry {
-                label: "Taste Rating",
-                value: match row.taste_rating {
-                    Some(rating) => format!("{rating:.0} / 10"),
-                    None => NOTHING.to_owned(),
+        div { class: "bt-live-fields",
+            live::Text {
+                label: "Brewer",
+                value: row.brewer.clone(),
+                locked,
+                on_change: {
+                    let client = client_for();
+                    move |typed: String| {
+                        editing.amend(&client, |recipe| text_changed(&mut recipe.row.brewer, &typed))
+                    }
                 },
             }
-            Entry {
-                label: "Expected wort clarity",
-                value: label(row.wort_clarity(), |value| value.display_name()),
+            live::Text {
+                label: "Assistant Brewer",
+                value: row.assistant_brewer.clone(),
+                locked,
+                on_change: {
+                    let client = client_for();
+                    move |typed: String| {
+                        editing.amend(&client, |recipe| text_changed(&mut recipe.row.assistant_brewer, &typed))
+                    }
+                },
             }
-            Entry { label: "Bottle/Keg Age (days)", value: number(row.age, 0) }
-            Entry { label: "Bottle/Keg Temp", value: number(row.age_temp, 1) }
-            Entry {
+            live::Date {
                 label: "Date Created",
-                value: row.date.map(|date| date.to_string()).unwrap_or_else(|| NOTHING.to_owned()),
+                value: row.date,
+                locked,
+                on_change: {
+                    let client = client_for();
+                    move |typed: Option<chrono::NaiveDate>| {
+                        editing
+                            .amend(
+                                &client,
+                                |recipe| {
+                                    if recipe.row.date == typed {
+                                        return false;
+                                    }
+                                    recipe.row.date = typed;
+                                    true
+                                },
+                            )
+                    }
+                },
             }
-            Entry { label: "Carbonation Volumes", value: number(row.carb_volume, 2) }
-            Entry { label: "Final beer pH", value: number(row.beer_acidity_ph, 1) }
-            Entry { label: "Total apparent attenuation", value: percent(row.apparent_attenuation_pct) }
-            Entry {
+            live::Number {
+                label: "Taste Rating",
+                value: row.taste_rating,
+                precision: 0,
+                suffix: "/ 10",
+                step: "1",
+                locked,
+                on_change: {
+                    let client = client_for();
+                    move |typed: Option<f64>| {
+                        editing.amend(&client, |recipe| number_changed(&mut recipe.row.taste_rating, typed))
+                    }
+                },
+            }
+            live::Words {
+                label: "Expected wort clarity",
+                options: clarities(),
+                chosen: row.wort_clarity.clone(),
+                nothing: "not recorded",
+                locked,
+                on_change: {
+                    let client = client_for();
+                    move |typed: Option<String>| {
+                        editing
+                            .amend(
+                                &client,
+                                |recipe| {
+                                    if recipe.row.wort_clarity == typed {
+                                        return false;
+                                    }
+                                    recipe.row.wort_clarity = typed.clone();
+                                    true
+                                },
+                            )
+                    }
+                },
+            }
+            live::Number {
+                label: "Bottle/Keg Age (days)",
+                value: row.age,
+                precision: 0,
+                suffix: "days",
+                step: "1",
+                locked,
+                on_change: {
+                    let client = client_for();
+                    move |typed: Option<f64>| {
+                        editing.amend(&client, |recipe| number_changed(&mut recipe.row.age, typed))
+                    }
+                },
+            }
+            live::Number {
+                label: "Bottle/Keg Temp",
+                value: row.age_temp,
+                precision: 1,
+                suffix: "°C",
+                step: "0.5",
+                locked,
+                on_change: {
+                    let client = client_for();
+                    move |typed: Option<f64>| {
+                        editing.amend(&client, |recipe| number_changed(&mut recipe.row.age_temp, typed))
+                    }
+                },
+            }
+            live::Number {
+                label: "Carbonation Volumes",
+                value: row.carb_volume,
+                precision: 2,
+                suffix: "vols",
+                step: "0.1",
+                locked,
+                on_change: {
+                    let client = client_for();
+                    move |typed: Option<f64>| {
+                        editing.amend(&client, |recipe| number_changed(&mut recipe.row.carb_volume, typed))
+                    }
+                },
+            }
+            live::Number {
+                label: "Final beer pH",
+                value: row.beer_acidity_ph,
+                precision: 1,
+                suffix: "pH",
+                step: "0.1",
+                locked,
+                on_change: {
+                    let client = client_for();
+                    move |typed: Option<f64>| {
+                        editing.amend(&client, |recipe| number_changed(&mut recipe.row.beer_acidity_ph, typed))
+                    }
+                },
+            }
+            live::Number {
+                label: "Total apparent attenuation",
+                value: row.apparent_attenuation_pct,
+                precision: 1,
+                suffix: "%",
+                step: "0.1",
+                locked,
+                on_change: {
+                    let client = client_for();
+                    move |typed: Option<f64>| {
+                        editing
+                            .amend(&client, |recipe| number_changed(&mut recipe.row.apparent_attenuation_pct, typed))
+                    }
+                },
+            }
+            // Worked out from the gravities rather than recorded, so there is nothing to type.
+            live::Shown {
                 label: "Calories/33cl",
                 value: calories(figures.calories_per_liter, "kilocaloriesPer33cl"),
             }
-            Entry {
+            live::Shown {
                 label: "Calories/12oz",
                 value: calories(figures.calories_per_liter, "kilocaloriesPer12us_floz"),
             }
         }
 
-        h3 { class: "bt-group", "Notes" }
-        p { class: "bt-prose", "{text(row.notes.as_deref())}" }
-
-        h3 { class: "bt-group", "Taste Notes" }
-        p { class: "bt-prose", "{text(row.taste_notes.as_deref())}" }
+        live::Prose {
+            label: "Notes",
+            value: row.notes.clone(),
+            locked,
+            on_change: {
+                let client = client_for();
+                move |typed: String| editing.amend(&client, |recipe| text_changed(&mut recipe.row.notes, &typed))
+            },
+        }
+        live::Prose {
+            label: "Taste Notes",
+            value: row.taste_notes.clone(),
+            locked,
+            on_change: move |typed: String| {
+                editing.amend(&client, |recipe| text_changed(&mut recipe.row.taste_notes, &typed))
+            },
+        }
     }
 }
 
-/// One labelled value.
-#[component]
-fn Entry(label: &'static str, value: String) -> Element {
-    rsx! {
-        div { class: "bt-fact",
-            dt { "{label}" }
-            dd { "{value}" }
-        }
+/// The wort clarities the schema allows, as stored and as read.
+fn clarities() -> Vec<(&'static str, &'static str)> {
+    use bt_model::enums::QualitativeWortClarity::*;
+    [VeryClear, Clear, SomewhatClear, Average, SomewhatCloudy, Cloudy, VeryCloudy, ExtremelyCloudy]
+        .into_iter()
+        .map(|clarity| (clarity.as_str(), clarity.display_name()))
+        .collect()
+}
+
+/// Put typed text into a column, saying whether it actually changed.  Blank means "not
+/// recorded" rather than an empty string, which is what the C++ stores for a field left alone.
+fn text_changed(column: &mut Option<String>, typed: &str) -> bool {
+    let typed = typed.trim();
+    let next = if typed.is_empty() { None } else { Some(typed.to_owned()) };
+    if *column == next {
+        return false;
     }
+    *column = next;
+    true
+}
+
+/// As [`text_changed`], for a number.
+fn number_changed(column: &mut Option<f64>, typed: Option<f64>) -> bool {
+    if *column == typed {
+        return false;
+    }
+    *column = typed;
+    true
 }

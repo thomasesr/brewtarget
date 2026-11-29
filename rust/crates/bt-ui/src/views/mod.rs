@@ -22,6 +22,7 @@ pub mod extras;
 pub mod format;
 pub mod icon;
 pub mod inventory;
+pub mod live;
 pub mod og_correction;
 pub mod options;
 pub mod print;
@@ -41,6 +42,7 @@ pub mod transfer;
 pub mod tree;
 pub mod versions;
 pub mod water;
+pub mod wheel;
 
 use std::collections::BTreeMap;
 use std::fmt;

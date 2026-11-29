@@ -1545,6 +1545,183 @@ a.bt-tree-item:hover { text-decoration: underline; }
 .bt-scale input:disabled,
 .bt-scale button:disabled { opacity: 0.5; cursor: not-allowed; }
 
+/* ---- Fields that edit the recipe where it is shown ---------------------- */
+
+/*
+ * The Qt recipe tab lays its fields out in a grid of label-above-value pairs, which is what the
+ * read-out used to be here.  The difference is that these are boxes to type in, so they need
+ * room and a visible edge; the figures the recipe works out keep the old quiet look, so it is
+ * clear at a glance which numbers are the brewer's and which are the recipe's.
+ */
+.bt-live-fields {
+   display: grid;
+   grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+   gap: 0.5rem 1rem;
+   margin: 0 0 1rem;
+}
+
+.bt-live {
+   display: flex;
+   flex-direction: column;
+   gap: 0.15rem;
+   min-width: 0;
+}
+
+.bt-live-label {
+   font-size: 0.6875rem;
+   font-weight: 600;
+   color: var(--bt-quiet);
+   text-transform: uppercase;
+   letter-spacing: 0.06em;
+}
+
+.bt-live-input {
+   display: flex;
+   align-items: center;
+   gap: 0.3rem;
+   min-width: 0;
+}
+.bt-live-input input,
+.bt-live-input select,
+input.bt-live-input,
+select.bt-live-input {
+   flex: 1 1 auto;
+   min-width: 0;
+   padding: 0.2rem 0.35rem;
+   border: 1px solid var(--bt-border, var(--bt-rule));
+   border-radius: 3px;
+   /*
+    * `--bt-paper` rather than `--bt-base`: only the classic theme defines a separate field
+    * colour (Fusion's white box on a gray window), and falling back to white gave the modern
+    * dark palette a glaring box.  The classic rule below puts its own white back.
+    */
+   background: var(--bt-paper);
+   color: var(--bt-text, var(--bt-ink));
+   font: inherit;
+   font-variant-numeric: tabular-nums;
+}
+.bt-live-input input:focus-visible,
+.bt-live-input select:focus-visible,
+input.bt-live-input:focus-visible,
+select.bt-live-input:focus-visible {
+   outline: 2px solid var(--bt-wort);
+   outline-offset: -1px;
+}
+
+.bt-live-suffix {
+   flex: 0 0 auto;
+   font-size: 0.8125rem;
+   color: var(--bt-quiet);
+}
+
+/* A figure the recipe works out: shown, not typed. */
+.bt-live-value {
+   padding: 0.2rem 0;
+   font-variant-numeric: tabular-nums;
+}
+.bt-live-calculated { color: var(--bt-quiet); }
+
+/* Notes run the width of the tab rather than sitting in a column of the grid. */
+.bt-live-prose { margin: 0 0 1rem; }
+.bt-live-prose textarea {
+   width: 100%;
+   resize: vertical;
+   line-height: 1.4;
+}
+
+.bt-live-check {
+   gap: 0.4rem;
+   font-size: 0.8125rem;
+}
+.bt-live-check input { flex: 0 0 auto; }
+
+/* Fusion sinks its fields into the window: a white box, dark in the dark variant. */
+:root[data-theme="classic"] .bt-live-input input,
+:root[data-theme="classic"] .bt-live-input select,
+:root[data-theme="classic"] input.bt-live-input,
+:root[data-theme="classic"] select.bt-live-input {
+   background: var(--bt-base);
+   border-radius: 0;
+}
+
+.bt-saving,
+.bt-problem {
+   margin: 0 0 0.75rem;
+   font-size: 0.8125rem;
+}
+.bt-saving { color: var(--bt-quiet); }
+.bt-problem { color: var(--bt-alarm); }
+
+/* ---- The water wheel ---------------------------------------------------- */
+
+/*
+ * `RadarChart` painted with a `QPainter`; this is the same picture described in SVG.  The
+ * shapes are filled faintly so that three overlapping waters can all be read, which is what the
+ * Qt chart's thin outlines rely on the eye to do.
+ */
+.bt-wheel {
+   display: flex;
+   align-items: center;
+   gap: 1.5rem;
+   flex-wrap: wrap;
+   margin: 0 0 1rem;
+}
+
+.bt-wheel-chart {
+   width: 18rem;
+   max-width: 100%;
+   height: auto;
+}
+
+.bt-wheel-ring {
+   fill: none;
+   stroke: var(--bt-rule);
+   stroke-width: 1;
+}
+
+.bt-wheel-spoke {
+   stroke: var(--bt-rule);
+   stroke-width: 1;
+}
+
+.bt-wheel-name {
+   fill: var(--bt-quiet);
+   font-size: 11px;
+}
+
+.bt-wheel-scale {
+   fill: var(--bt-quiet);
+   font-size: 10px;
+}
+
+.bt-wheel-series {
+   stroke-width: 2;
+   fill-opacity: 0.12;
+   stroke-linejoin: round;
+}
+.bt-wheel-dashed { stroke-dasharray: 5 3; }
+
+.bt-wheel-key {
+   margin: 0;
+   padding: 0;
+   list-style: none;
+   display: flex;
+   flex-direction: column;
+   gap: 0.3rem;
+   font-size: 0.8125rem;
+}
+.bt-wheel-key li {
+   display: flex;
+   align-items: center;
+   gap: 0.4rem;
+}
+.bt-wheel-swatch {
+   width: 0.85rem;
+   height: 0.85rem;
+   border-radius: 2px;
+   flex: 0 0 auto;
+}
+
 /* ---- The tree's right-click menu ---------------------------------------- */
 
 /*
@@ -1570,12 +1747,11 @@ a.bt-tree-item:hover { text-decoration: underline; }
    left: min(var(--bt-menu-x, 0px), calc(100vw - 15rem));
    top: min(var(--bt-menu-y, 0px), calc(100vh - 12rem));
    /*
-    * However tall the menu turns out to be, it stops at the bottom of the window and scrolls
-    * the rest, as a `QMenu` too tall for its screen does.  The clamp above cannot know the
-    * height; this does not need to.
+    * Deliberately not a scroll box.  `overflow` on either axis clips both, and a submenu is
+    * placed outside its parent's right edge, so scrolling the menu would cut every submenu off.
+    * The `min()` above is what keeps the panel on screen instead.
     */
-   max-height: calc(100vh - min(var(--bt-menu-y, 0px), calc(100vh - 12rem)) - 0.5rem);
-   overflow-y: auto;
+   overflow: visible;
    z-index: 1201;
    min-width: 11rem;
    padding: 2px;
@@ -1605,6 +1781,9 @@ a.bt-tree-item:hover { text-decoration: underline; }
    white-space: nowrap;
    cursor: default;
 }
+/* A download entry is a link, so it needs the reset a button gets for free. */
+a.bt-context-item { text-decoration: none; }
+
 .bt-context-item:hover:not(:disabled),
 .bt-context-item:focus-visible:not(:disabled) {
    background: var(--bt-wort);

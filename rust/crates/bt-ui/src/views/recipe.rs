@@ -16,13 +16,14 @@
 //! browser, so the panel can follow an edit without a round trip and without the arithmetic
 //! existing twice.
 
+use bt_calc::recipe::Calculated;
 use bt_model::recipe::Recipe;
 use dioxus::prelude::*;
 
 use super::dialog::{DialogKind, Open};
-use super::format::{NOTHING, number, percent, text};
+use super::format::{NOTHING, number, text};
 use super::table::{Failed, Loading};
-use super::{additions, brewday, brewlog, extras, recipe_format, rulers, steps, versions, water};
+use super::{additions, brewday, brewlog, extras, live, recipe_format, rulers, steps, versions, water};
 use crate::Client;
 use crate::route::Route;
 
@@ -139,6 +140,21 @@ fn Loaded(recipe: Recipe) -> Element {
     let mut tab = use_signal(|| Tab::Fermentables);
     let open = tab();
 
+    // The recipe as it now stands, which the fields on this screen edit and every figure on it
+    // is worked out from.  Seeded from what arrived, and re-seeded whenever the screen fetches
+    // again -- after an addition is added, say, or a snapshot taken.
+    let mut working = use_signal(|| Some(recipe.clone()));
+    use_effect({
+        let arrived = recipe.clone();
+        move || working.set(Some(arrived.clone()))
+    });
+    let saving = use_signal(|| false);
+    let problem = use_signal(|| Option::<String>::None);
+    use_context_provider(|| live::Editing { recipe: working, saving, problem });
+
+    // Until the first effect runs, what arrived is what there is.
+    let recipe = working().unwrap_or(recipe);
+
     // Worked out in the browser, through the same entry point the server uses, so that the two
     // agree on an untouched recipe and this one keeps up with an edited one.
     let figures = bt_calc::recipe::calculate_recipe(&recipe, Default::default(), Default::default());
@@ -161,25 +177,7 @@ fn Loaded(recipe: Recipe) -> Element {
                     Delete { id: recipe.id() }
                 }
             }
-            // The fields the Recipe tab of `ui/mainWindow.ui` shows, in its order.  "Target"
-            // and "Calculated" sit under a "Batch Size" heading there, which is why two
-            // volumes can share such short names without being ambiguous.
-            dl { class: "bt-facts",
-                Fact { label: "Style", value: text(recipe.style.as_ref().and_then(|style| style.name.as_deref())) }
-                Fact { label: "Equipment", value: text(recipe.equipment.as_ref().and_then(|kit| kit.name.as_deref())) }
-                Fact { label: "Batch Size — Target", value: litres(recipe.row.batch_size) }
-                Fact { label: "Batch Size — Calculated", value: litres(Some(figures.final_volume_l)) }
-                Fact { label: "Efficiency", value: percent(recipe.row.efficiency) }
-                Fact {
-                    label: "Pre-Boil Volume",
-                    value: litres(recipe.boil.as_ref().and_then(|(boil, _)| boil.pre_boil_size_l)),
-                }
-                Fact { label: "Boil Time", value: minutes(bt_calc::recipe::boil_time_mins(&recipe)) }
-                Fact { label: "Brewer", value: text(recipe.row.brewer.as_deref()) }
-            }
         }
-
-        rulers::Rulers { recipe: recipe.clone(), figures: figures.clone() }
 
         div { class: "bt-tabs", role: "tablist",
             for entry in View::ALL {
@@ -197,6 +195,14 @@ fn Loaded(recipe: Recipe) -> Element {
         div { role: "tabpanel", aria_label: "{open_view.title()}",
             match open_view {
                 View::Recipe => rsx! {
+                    // The fields the Recipe tab of `ui/mainWindow.ui` shows, in its order, and
+                    // editable where it has them editable.  "Target" and "Calculated" sit under
+                    // a "Batch Size" heading there, which is why two volumes can share such
+                    // short names without being ambiguous.
+                    Header { recipe: recipe.clone(), figures: figures.clone() }
+
+                    rulers::Rulers { recipe: recipe.clone(), figures: figures.clone() }
+
                     div { class: "bt-tabs bt-subtabs", role: "tablist",
                         for entry in Tab::ALL {
                             button {
@@ -250,11 +256,6 @@ fn litres(value: Option<f64>) -> String {
         Some(value) => format!("{} L", number(Some(value), 1)),
         None => NOTHING.to_owned(),
     }
-}
-
-/// A length of time in minutes.
-fn minutes(value: f64) -> String {
-    format!("{value:.0} min")
 }
 
 /// The lock on a recipe.
@@ -398,6 +399,284 @@ pub fn LockedNotice(id: i32) -> Element {
         h2 { "This recipe is locked" }
         p { class: "bt-note",
             "A locked recipe has been brewed and is being kept as a record, so what it was brewed to cannot be changed. Unlock it on the recipe to edit it."
+        }
+    }
+}
+
+/// The Recipe tab's header: what the brewer sets, and what follows from it.
+///
+/// `ui/mainWindow.ui` puts `SmartLineEdit`s here rather than read-outs, so the batch size, the
+/// efficiency and the boil are typed in on the tab itself and everything worked out from them
+/// follows at once.  The style and the equipment are combo boxes for the same reason: changing
+/// the equipment changes the volumes, which changes the gravities, which moves the rulers.
+#[component]
+fn Header(recipe: Recipe, figures: Calculated) -> Element {
+    let client = use_context::<Client>();
+    let editing = use_context::<live::Editing>();
+    let locked = recipe.is_locked();
+
+    // The two lists the recipe can point into.  Fetched once; a catalogue is not long enough to
+    // be worth paging, and the Qt combo boxes hold the same lists.
+    let styles = use_resource({
+        let client = client.clone();
+        move || {
+            let client = client.clone();
+            async move {
+                client
+                    .styles()
+                    .await
+                    .map(|rows| rows.into_iter().filter_map(|row| Some((row.id, row.name?))).collect::<Vec<_>>())
+                    .unwrap_or_default()
+            }
+        }
+    });
+    let kits = use_resource({
+        let client = client.clone();
+        move || {
+            let client = client.clone();
+            async move {
+                client
+                    .equipments()
+                    .await
+                    .map(|rows| rows.into_iter().filter_map(|row| Some((row.id, row.name?))).collect::<Vec<_>>())
+                    .unwrap_or_default()
+            }
+        }
+    });
+
+    let boil_time_mins = bt_calc::recipe::boil_time_mins(&recipe);
+    let pre_boil_l = recipe.boil.as_ref().and_then(|(boil, _)| boil.pre_boil_size_l);
+
+    rsx! {
+        div { class: "bt-live-fields",
+            live::Text {
+                label: "Name",
+                value: recipe.row.name.clone(),
+                locked,
+                on_change: {
+                    let client = client.clone();
+                    move |typed: String| {
+                        editing.amend(&client, |recipe| {
+                            let typed = typed.trim();
+                            if recipe.row.name.as_deref() == Some(typed) {
+                                return false;
+                            }
+                            recipe.row.name = Some(typed.to_owned());
+                            true
+                        });
+                    }
+                },
+            }
+            live::Choice {
+                label: "Style",
+                options: styles.read_unchecked().clone().unwrap_or_default(),
+                chosen: recipe.row.style_id,
+                nothing: "no style",
+                locked,
+                on_change: {
+                    let client = client.clone();
+                    move |chosen: Option<i32>| {
+                        editing
+                            .amend_link(
+                                &client,
+                                chosen,
+                                |recipe| {
+                                    if recipe.row.style_id == chosen {
+                                        return false;
+                                    }
+                                    recipe.row.style_id = chosen;
+                                    true
+                                },
+                                async |client: Client, id: i32| client.style(id).await,
+                                |recipe, row| recipe.style = row,
+                            );
+                    }
+                },
+            }
+            live::Choice {
+                label: "Equipment",
+                options: kits.read_unchecked().clone().unwrap_or_default(),
+                chosen: recipe.row.equipment_id,
+                nothing: "no equipment",
+                locked,
+                on_change: {
+                    let client = client.clone();
+                    move |chosen: Option<i32>| {
+                        editing
+                            .amend_link(
+                                &client,
+                                chosen,
+                                |recipe| {
+                                    if recipe.row.equipment_id == chosen {
+                                        return false;
+                                    }
+                                    recipe.row.equipment_id = chosen;
+                                    true
+                                },
+                                async |client: Client, id: i32| client.equipment(id).await,
+                                |recipe, row| recipe.equipment = row,
+                            );
+                    }
+                },
+            }
+            live::Number {
+                label: "Batch Size — Target",
+                value: recipe.row.batch_size,
+                precision: 2,
+                suffix: "L",
+                step: "0.1",
+                locked,
+                on_change: {
+                    let client = client.clone();
+                    move |typed: Option<f64>| {
+                        editing.amend(&client, |recipe| {
+                            if recipe.row.batch_size == typed {
+                                return false;
+                            }
+                            recipe.row.batch_size = typed;
+                            true
+                        });
+                    }
+                },
+            }
+            live::Shown { label: "Batch Size — Calculated", value: litres(Some(figures.final_volume_l)) }
+            live::Shown { label: "Packaged", value: litres(Some(figures.packaged_volume_l)) }
+            live::Number {
+                label: "Efficiency",
+                value: recipe.row.efficiency,
+                precision: 1,
+                suffix: "%",
+                step: "0.1",
+                locked,
+                on_change: {
+                    let client = client.clone();
+                    move |typed: Option<f64>| {
+                        editing.amend(&client, |recipe| {
+                            if recipe.row.efficiency == typed {
+                                return false;
+                            }
+                            recipe.row.efficiency = typed;
+                            true
+                        });
+                    }
+                },
+            }
+            PreBoilVolume { value: pre_boil_l, locked }
+            BoilTime { value: boil_time_mins, locked }
+            live::Shown { label: "Boil SG", value: format!("{:.3}", bt_calc::recipe::boil_grav(&recipe)) }
+            live::Text {
+                label: "Brewer",
+                value: recipe.row.brewer.clone(),
+                locked,
+                on_change: {
+                    let client = client.clone();
+                    move |typed: String| {
+                        editing.amend(&client, |recipe| {
+                            if recipe.row.brewer.as_deref() == Some(typed.as_str()) {
+                                return false;
+                            }
+                            recipe.row.brewer = Some(typed.clone());
+                            true
+                        });
+                    }
+                },
+            }
+        }
+        Saving {}
+    }
+}
+
+/// Whether the last edit reached the server.
+#[component]
+fn Saving() -> Element {
+    let editing = use_context::<live::Editing>();
+    rsx! {
+        if let Some(message) = (editing.problem)() {
+            p { class: "bt-problem", "The change was not saved: {message}" }
+        } else if (editing.saving)() {
+            p { class: "bt-saving", "Saving…" }
+        }
+    }
+}
+
+/// The volume going into the kettle, which lives on the recipe's boil rather than on the recipe.
+#[component]
+fn PreBoilVolume(value: Option<f64>, locked: bool) -> Element {
+    let client = use_context::<Client>();
+    let editing = use_context::<live::Editing>();
+
+    rsx! {
+        live::Number {
+            label: "Pre-Boil Volume",
+            value,
+            precision: 2,
+            suffix: "L",
+            step: "0.1",
+            locked,
+            on_change: move |typed: Option<f64>| {
+                editing
+                    .amend_owned(
+                        &client,
+                        |recipe| {
+                            let (boil, _) = recipe.boil.as_mut()?;
+                            if boil.pre_boil_size_l == typed {
+                                return None;
+                            }
+                            boil.pre_boil_size_l = typed;
+                            Some(boil.clone())
+                        },
+                        async |client: Client, boil: bt_model::tables::BoilRow| {
+                            client.update_boil(boil.id, &boil).await.map(|_| ())
+                        },
+                    );
+            },
+        }
+    }
+}
+
+/// How long the boil proper lasts.
+///
+/// `Boil::boilTime_mins` is the time of the step that holds at the boil, not a figure of its
+/// own: a boil is a list of steps, and only the ones at temperature count (see
+/// `bt_model::boil::step_phases`).  Typing a time here sets that step's, which is what Qt's
+/// setter does.
+#[component]
+fn BoilTime(value: f64, locked: bool) -> Element {
+    let client = use_context::<Client>();
+    let editing = use_context::<live::Editing>();
+
+    rsx! {
+        live::Number {
+            label: "Boil Time",
+            value: Some(value),
+            precision: 0,
+            suffix: "min",
+            step: "1",
+            locked,
+            on_change: move |typed: Option<f64>| {
+                editing
+                    .amend_owned(
+                        &client,
+                        |recipe| {
+                            let (_, steps) = recipe.boil.as_mut()?;
+                            let phases = bt_model::boil::step_phases(steps);
+                            let at_boil = phases
+                                .iter()
+                                .position(|phase| *phase == bt_model::boil::StepPhase::BoilProper)?;
+                            if steps[at_boil].step_time_mins == typed {
+                                return None;
+                            }
+                            steps[at_boil].step_time_mins = typed;
+                            Some(steps[at_boil].clone())
+                        },
+                        async |client: Client, step: bt_model::tables::BoilStepRow| {
+                            let Ok(serde_json::Value::Object(row)) = serde_json::to_value(&step) else {
+                                return Ok(());
+                            };
+                            client.put_row("boil_step", step.id, &row).await.map(|_| ())
+                        },
+                    );
+            },
         }
     }
 }

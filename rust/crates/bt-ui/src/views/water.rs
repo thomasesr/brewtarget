@@ -21,34 +21,181 @@ use bt_model::recipe::Recipe;
 use bt_model::tables::WaterRow;
 use dioxus::prelude::*;
 
-use super::format::{NOTHING, number, percent, text};
+use super::format::number;
+use super::live;
+use super::{additions, wheel};
+use crate::Client;
 
 #[component]
 pub fn Water(recipe: Recipe) -> Element {
-    let row = &recipe.row;
+    let client = use_context::<Client>();
+    let editing = use_context::<live::Editing>();
+    let row = recipe.row.clone();
+    let locked = recipe.is_locked();
+
+    // The water profiles the recipe can point at, which the two combo boxes offer.
+    let waters = use_resource({
+        let client = client.clone();
+        move || {
+            let client = client.clone();
+            async move {
+                client
+                    .waters()
+                    .await
+                    .map(|rows| rows.into_iter().filter_map(|row| Some((row.id, row.name?))).collect::<Vec<_>>())
+                    .unwrap_or_default()
+            }
+        }
+    });
 
     rsx! {
-        dl { class: "bt-facts",
-            Entry {
+        div { class: "bt-live-fields",
+            live::Choice {
                 label: "Base Profile",
-                value: text(recipe.water_base.as_ref().and_then(|water| water.name.as_deref())),
+                options: waters.read_unchecked().clone().unwrap_or_default(),
+                chosen: row.water_base,
+                nothing: "no base water",
+                locked,
+                on_change: {
+                    let client = client.clone();
+                    move |chosen: Option<i32>| {
+                        editing
+                            .amend_link(
+                                &client,
+                                chosen,
+                                |recipe| {
+                                    if recipe.row.water_base == chosen {
+                                        return false;
+                                    }
+                                    recipe.row.water_base = chosen;
+                                    true
+                                },
+                                async |client: Client, id: i32| client.water(id).await,
+                                |recipe, water| recipe.water_base = water,
+                            )
+                    }
+                },
             }
-            Entry {
+            live::Choice {
                 label: "Target Profile",
-                value: text(recipe.water_target.as_ref().and_then(|water| water.name.as_deref())),
+                options: waters.read_unchecked().clone().unwrap_or_default(),
+                chosen: row.water_target,
+                nothing: "no target water",
+                locked,
+                on_change: {
+                    let client = client.clone();
+                    move |chosen: Option<i32>| {
+                        editing
+                            .amend_link(
+                                &client,
+                                chosen,
+                                |recipe| {
+                                    if recipe.row.water_target == chosen {
+                                        return false;
+                                    }
+                                    recipe.row.water_target = chosen;
+                                    true
+                                },
+                                async |client: Client, id: i32| client.water(id).await,
+                                |recipe, water| recipe.water_target = water,
+                            )
+                    }
+                },
             }
-            Entry { label: "% RO in Mash", value: percent(row.ro_water_mash_pct) }
-            Entry { label: "% RO in Sparge", value: percent(row.ro_water_sparge_pct) }
-            Entry { label: "Adjust acid for mash pH of", value: number(row.target_mash_ph, 2) }
-            Entry {
+            live::Number {
+                label: "% RO in Mash",
+                value: row.ro_water_mash_pct,
+                precision: 1,
+                suffix: "%",
+                step: "1",
+                locked,
+                on_change: {
+                    let client = client.clone();
+                    move |typed: Option<f64>| {
+                        editing
+                            .amend(
+                                &client,
+                                |recipe| {
+                                    if recipe.row.ro_water_mash_pct == typed {
+                                        return false;
+                                    }
+                                    recipe.row.ro_water_mash_pct = typed;
+                                    true
+                                },
+                            )
+                    }
+                },
+            }
+            live::Number {
+                label: "% RO in Sparge",
+                value: row.ro_water_sparge_pct,
+                precision: 1,
+                suffix: "%",
+                step: "1",
+                locked,
+                on_change: {
+                    let client = client.clone();
+                    move |typed: Option<f64>| {
+                        editing
+                            .amend(
+                                &client,
+                                |recipe| {
+                                    if recipe.row.ro_water_sparge_pct == typed {
+                                        return false;
+                                    }
+                                    recipe.row.ro_water_sparge_pct = typed;
+                                    true
+                                },
+                            )
+                    }
+                },
+            }
+            live::Number {
+                label: "Adjust acid for mash pH of",
+                value: row.target_mash_ph,
+                precision: 2,
+                suffix: "pH",
+                step: "0.05",
+                locked,
+                on_change: {
+                    let client = client.clone();
+                    move |typed: Option<f64>| {
+                        editing
+                            .amend(
+                                &client,
+                                |recipe| {
+                                    if recipe.row.target_mash_ph == typed {
+                                        return false;
+                                    }
+                                    recipe.row.target_mash_ph = typed;
+                                    true
+                                },
+                            )
+                    }
+                },
+            }
+            live::Yes {
                 label: "Keep water agents in sync",
-                value: match row.water_kept_in_sync {
-                    Some(true) => "Yes".to_owned(),
-                    Some(false) => "No".to_owned(),
-                    None => NOTHING.to_owned(),
+                value: row.water_kept_in_sync,
+                locked,
+                on_change: move |on: bool| {
+                    editing
+                        .amend(
+                            &client,
+                            |recipe| {
+                                if recipe.row.water_kept_in_sync == Some(on) {
+                                    return false;
+                                }
+                                recipe.row.water_kept_in_sync = Some(on);
+                                true
+                            },
+                        )
                 },
             }
         }
+
+        // The wheel: what you have, what you want and what you will get, on one set of spokes.
+        wheel::Wheel { series: wheel_series(&recipe) }
 
         if let Some(base) = recipe.water_base.as_ref() {
             h3 { class: "bt-group", "Base Profile" }
@@ -87,6 +234,8 @@ pub fn Water(recipe: Recipe) -> Element {
                 }
             },
         }
+
+        Adjustments { recipe: recipe.clone() }
     }
 }
 
@@ -127,5 +276,74 @@ fn ion_label(ion: bt_calc::water::Ion) -> &'static str {
         Ion::Sulfate => "SO₄",
         Ion::Bicarbonate => "HCO₃",
         Ion::Carbonate => "CO₃",
+    }
+}
+
+/// The three waters the wheel plots, in the order `RecipeWaterWidget` adds them.
+///
+/// A profile the recipe does not name is left off rather than drawn as a shape at the origin,
+/// which would read as "this water has nothing in it" rather than "there is no such water".
+fn wheel_series(recipe: &Recipe) -> Vec<wheel::Series> {
+    let mut series = Vec::new();
+    if let Some(base) = recipe.water_base.as_ref() {
+        series.push(wheel::Series {
+            name: base.name.clone().unwrap_or_else(|| "Base".to_owned()),
+            profile: bt_calc::water::profile_of(base),
+            colour: "lightslategrey",
+            dashed: false,
+        });
+    }
+    if let Some(target) = recipe.water_target.as_ref() {
+        series.push(wheel::Series {
+            name: target.name.clone().unwrap_or_else(|| "Target".to_owned()),
+            profile: bt_calc::water::profile_of(target),
+            colour: "dodgerblue",
+            dashed: false,
+        });
+    }
+    if let Some(prediction) = bt_calc::water::predict(recipe) {
+        series.push(wheel::Series {
+            name: "Actual".to_owned(),
+            profile: bt_calc::water::Profile { ions_ppm: prediction.ions_ppm, alkalinity_meq_per_l: None },
+            colour: "green",
+            dashed: true,
+        });
+    }
+    series
+}
+
+/// The two tables that adjust the water, as `tabWidget_adjustments` has them.
+///
+/// Qt filters the recipe's own misc and fermentable tables rather than keeping separate lists:
+/// a water agent is a miscellaneous addition whose misc is of that type, and an acid malt is a
+/// fermentable that records a lactic acid percentage.  These are the same tables, filtered the
+/// same way, so adding and removing work exactly as they do on the ingredient tabs.
+#[component]
+fn Adjustments(recipe: Recipe) -> Element {
+    let mut tab = use_signal(|| 0usize);
+    let open = tab();
+
+    rsx! {
+        h3 { class: "bt-group", "Adjustments" }
+        div { class: "bt-tabs bt-subtabs", role: "tablist",
+            for (index, title) in ["Water Agents", "Acid Malts"].into_iter().enumerate() {
+                button {
+                    key: "{title}",
+                    r#type: "button",
+                    role: "tab",
+                    class: if index == open { "bt-tab bt-chosen" } else { "bt-tab" },
+                    aria_selected: "{index == open}",
+                    onclick: move |_| tab.set(index),
+                    "{title}"
+                }
+            }
+        }
+        div { role: "tabpanel",
+            if open == 0 {
+                additions::Miscs { recipe: recipe.clone(), only: additions::Only::WaterAgents }
+            } else {
+                additions::Fermentables { recipe: recipe.clone(), only: additions::Only::AcidMalts }
+            }
+        }
     }
 }
