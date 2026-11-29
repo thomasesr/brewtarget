@@ -220,3 +220,37 @@ fn the_grains_go_in_before_the_mash_step_that_uses_them() {
     // ...and the mash steps are still in their own order.
     assert!(position("Infusion - Saccharification") < position("Temperature - Mash out"), "{names:?}");
 }
+
+/// Mirrors `RecipeCalcTests::testHltLossInWaterToHeat`.
+///
+/// Water that cannot be drained from the hot liquor tank still has to be heated.  It is lost
+/// once, however many infusions are drawn from the tank, so it is a phrase of its own rather
+/// than being added to any one infusion -- and, as with the other vessels, it only counts where
+/// the tank is used at all, which is what having a volume means.
+#[test]
+fn the_hot_liquor_tank_loss_is_water_to_heat() {
+    let mut recipe = recipe();
+
+    let directions = |recipe: &bt_model::recipe::Recipe| -> String {
+        generate(recipe)
+            .into_iter()
+            .find(|instruction| instruction.name == "Heat water")
+            .expect("a Heat water instruction")
+            .directions
+    };
+
+    // No equipment: nothing is known about a tank.
+    recipe.equipment = None;
+    assert!(!directions(&recipe).contains("hot liquor tank"));
+
+    // A loss, but no tank to lose it in.
+    recipe.equipment = Some(bt_model::tables::EquipmentRow { hlt_loss_l: Some(1.5), ..Default::default() });
+    assert!(!directions(&recipe).contains("hot liquor tank"), "no volume, so no tank, so no loss");
+
+    // A tank that keeps 1.5 L.
+    recipe.equipment =
+        Some(bt_model::tables::EquipmentRow { hlt_volume_l: Some(40.0), hlt_loss_l: Some(1.5), ..Default::default() });
+    let said = directions(&recipe);
+    assert!(said.contains("hot liquor tank"), "{said}");
+    assert!(said.contains("1.5"), "{said}");
+}

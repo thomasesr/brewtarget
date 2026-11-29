@@ -226,6 +226,23 @@ fn mash_water(recipe: &Recipe, found: &mut Vec<PreInstruction>) {
     if to_heat.is_empty() {
         return;
     }
+
+    // If the brewer heats their water in a hot liquor tank, whatever it cannot drain has to be
+    // heated too.  That is lost once however many infusions are drawn from the tank, so it is a
+    // phrase of its own rather than being added to any one of them, and -- as with the other
+    // vessels -- it only counts where the tank is used at all, which is what having a volume
+    // means.
+    let mut to_heat = to_heat;
+    if let Some(equipment) = recipe.equipment.as_ref()
+        && equipment.hlt_volume_l.unwrap_or(0.0) > 0.0
+        && equipment.hlt_loss_l.unwrap_or(0.0) > 0.0
+    {
+        to_heat.push(format!(
+            "plus {} extra, which will stay in the hot liquor tank",
+            litres(equipment.hlt_loss_l.unwrap_or(0.0), 1)
+        ));
+    }
+
     found.push(PreInstruction {
         stage: RecipeAdditionStage::Mash,
         step: None,

@@ -78,7 +78,7 @@ impl Ion {
 pub type Ions = BTreeMap<Ion, f64>;
 
 /// What is in the water before anything is added to it.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Profile {
     pub ions_ppm: Ions,
     /// Alkalinity as recorded on the profile, in milliequivalents per litre.  Worked out from
@@ -336,6 +336,25 @@ pub struct Prediction {
     pub mash_ph: Option<f64>,
 }
 
+/// What a stored water profile holds, as the ions the chemistry works in.
+pub fn profile_of(water: &bt_model::tables::WaterRow) -> Profile {
+    Profile {
+        ions_ppm: [
+            (Ion::Calcium, water.calcium),
+            (Ion::Magnesium, water.magnesium),
+            (Ion::Sodium, water.sodium),
+            (Ion::Chloride, water.chloride),
+            (Ion::Sulfate, water.sulfate),
+            (Ion::Bicarbonate, water.bicarbonate),
+            (Ion::Carbonate, water.carbonate_ppm),
+        ]
+        .into_iter()
+        .filter_map(|(ion, ppm)| Some((ion, ppm?)))
+        .collect(),
+        alkalinity_meq_per_l: water.alkalinity,
+    }
+}
+
 /// Work out what a recipe's water comes to.
 ///
 /// The salts are the water agents among its miscellaneous additions; anything else in that
@@ -353,25 +372,7 @@ pub fn predict(recipe: &bt_model::recipe::Recipe) -> Option<Prediction> {
     // Salts go into all the water, not just the mash.
     let total_water_l = if figures.boil_volume_l > 0.0 { figures.boil_volume_l } else { mash_water_l };
 
-    let base = recipe
-        .water_base
-        .as_ref()
-        .map(|water| Profile {
-            ions_ppm: [
-                (Ion::Calcium, water.calcium),
-                (Ion::Magnesium, water.magnesium),
-                (Ion::Sodium, water.sodium),
-                (Ion::Chloride, water.chloride),
-                (Ion::Sulfate, water.sulfate),
-                (Ion::Bicarbonate, water.bicarbonate),
-                (Ion::Carbonate, water.carbonate_ppm),
-            ]
-            .into_iter()
-            .filter_map(|(ion, ppm)| Some((ion, ppm?)))
-            .collect(),
-            alkalinity_meq_per_l: water.alkalinity,
-        })
-        .unwrap_or_default();
+    let base = recipe.water_base.as_ref().map(profile_of).unwrap_or_default();
 
     // How much of the mash water is the base profile rather than reverse osmosis.
     let base_fraction = 1.0 - recipe.row.ro_water_mash_pct.unwrap_or(0.0) / 100.0;

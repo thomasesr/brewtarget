@@ -347,6 +347,12 @@ impl Client {
         format!("{}?format={format}", self.url("/export"))
     }
 
+    /// Where to fetch one recipe as a file.  A recipe carries what it names and what it adds, so
+    /// a file with one in it stands on its own.
+    pub fn export_recipe_url(&self, format: &str, recipe: i32) -> String {
+        format!("{}?format={format}&recipe={recipe}", self.url("/export"))
+    }
+
     /// A recipe with its additions and the ingredients they name.
     pub async fn recipe(&self, id: i32) -> Result<Recipe, ApiError> {
         self.get(&format!("/recipes/{id}/full")).await

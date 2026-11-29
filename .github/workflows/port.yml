@@ -64,8 +64,8 @@ jobs:
           components: rustfmt
       - name: Schema extraction is reproducible
         run: |
-          python3 tools/extract-schema.py --out /tmp/v23.json
-          diff -u schema/v23.json /tmp/v23.json
+          python3 tools/extract-schema.py --out /tmp/v24.json
+          diff -u schema/v24.json /tmp/v24.json
       - name: Migration extraction is reproducible
         run: |
           python3 tools/extract-migrations.py --out /tmp/migrations.json

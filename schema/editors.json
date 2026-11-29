@@ -42,6 +42,7 @@
       "recipe_tabs": [
         "Recipe",
         "Extras",
+        "Notes",
         "Water",
         "Brewday"
       ],
@@ -140,6 +141,15 @@
           "property": "Recipe::finalVolume_l",
           "model": "Recipe",
           "label": "Calculated",
+          "group": "Batch Size",
+          "control": "calculated",
+          "precision": 2,
+          "shown_only": false
+        },
+        {
+          "property": "Recipe::packagedVolume_l",
+          "model": "Recipe",
+          "label": "Packaged",
           "group": "Batch Size",
           "control": "calculated",
           "precision": 2,
@@ -456,6 +466,24 @@
               "control": "measured",
               "precision": 1,
               "read_only": false
+            },
+            {
+              "property": "Equipment::hopAbsorptionPellet_LKg",
+              "label": "Hop absorption (pellets)",
+              "help": "Wort or beer you typically lose with pellet (and powder) hops, per weight of hops, including dry hops",
+              "group": null,
+              "control": "measured",
+              "precision": null,
+              "read_only": false
+            },
+            {
+              "property": "Equipment::hopAbsorptionLeaf_LKg",
+              "label": "Hop absorption (leaf)",
+              "help": "Wort or beer you typically lose with leaf (whole cone) and plug hops, per weight of hops, including dry hops",
+              "group": null,
+              "control": "measured",
+              "precision": null,
+              "read_only": false
             }
           ]
         },
@@ -483,7 +511,7 @@
             {
               "property": "Equipment::hltLoss_l",
               "label": "Evaporation Loss",
-              "help": null,
+              "help": "Water left behind in the hot liquor tank, if you use one.  It is added to the water to heat in the brew day instructions.",
               "group": null,
               "control": "measured",
               "precision": null,
@@ -719,7 +747,7 @@
             {
               "property": "Equipment::fvLoss_l",
               "label": "Deadspace Losses",
-              "help": null,
+              "help": "Beer left behind in the fermentor (yeast cake, trub, etc), not counting what dry hops hold (see Hop absorption on the General tab).  Reduces the packaged volume.",
               "group": null,
               "control": "measured",
               "precision": null,
@@ -751,7 +779,7 @@
             {
               "property": "Equipment::agingVesselLoss_l",
               "label": "Losses",
-              "help": null,
+              "help": "Beer left behind in the aging vessel, if you use one.  Reduces the packaged volume.",
               "group": null,
               "control": "measured",
               "precision": null,
@@ -783,7 +811,7 @@
             {
               "property": "Equipment::packagingVesselLoss_l",
               "label": "Losses",
-              "help": null,
+              "help": "Beer left behind in the packaging vessel (eg bottling bucket), if you use one.  Reduces the packaged volume.",
               "group": null,
               "control": "measured",
               "precision": null,

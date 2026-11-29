@@ -113,7 +113,7 @@ def main() -> int:
     document = {
         "generated_by": "tools/extract-labels.py",
         "source_files": sources,
-        # Keyed by property, as `schema/v23.json` keys its columns.
+        # Keyed by property, as `schema/v24.json` keys its columns.
         "labels": dict(sorted(labels.items())),
         # Keyed by mapping name and then by enum member, as `schema/enums.json` is.
         "display_names": {name: dict(sorted(values.items())) for name, values in sorted(display_names.items())},

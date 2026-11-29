@@ -1,5 +1,5 @@
 {
-  "schema_version": 23,
+  "schema_version": 24,
   "generated_by": "tools/extract-schema.py",
   "source_files": [
     "src/database/ObjectStoreTyped.cpp",
@@ -576,6 +576,22 @@
           "base_type": "double",
           "field_type": "Double",
           "property": "Equipment::grainAbsorption_LKg",
+          "string_mapping": null,
+          "from_common_set": null
+        },
+        {
+          "name": "hop_absorption_pellet_lkg",
+          "base_type": "double",
+          "field_type": "Double",
+          "property": "Equipment::hopAbsorptionPellet_LKg",
+          "string_mapping": null,
+          "from_common_set": null
+        },
+        {
+          "name": "hop_absorption_leaf_lkg",
+          "base_type": "double",
+          "field_type": "Double",
+          "property": "Equipment::hopAbsorptionLeaf_LKg",
           "string_mapping": null,
           "from_common_set": null
         },

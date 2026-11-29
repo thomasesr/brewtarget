@@ -60,10 +60,18 @@ async fn the_shipped_recipes_come_out_as_their_styles_describe_them() {
     // hoppy beer, a milder one and a strong one.  The ranges are the styles' own, widened a
     // little, so a formula that drifts is caught without the test needing to be rewritten every
     // time a constant is refined.
+    //
+    // The gravity bands run a little below the styles' own minima.  The shipped equipment says
+    // nothing about hop absorption, so it gets the typical rates (7 ml/g for pellets, 5 for
+    // leaf), and the wort those hops hold counts towards the volume the sugar is dissolved in --
+    // about 0.4 L on a 20 L batch, which is a point or two of gravity, and with it a little
+    // alcohol and colour.  Schema v24 added the
+    // rates and set them to zero for equipment that already existed, so only equipment made
+    // since, or imported as these are, moves at all.
     let expected = [
-        ("Bt: American IPA", 1.056..1.075, 5.5..7.5, 5.0..9.0, 40.0..80.0),
-        ("Bt: American Pale Ale", 1.045..1.060, 4.0..6.0, 5.0..11.0, 30.0..55.0),
-        ("Bt: Belgian Blonde Ale", 1.060..1.075, 6.0..7.5, 4.0..8.0, 15.0..35.0),
+        ("Bt: American IPA", 1.054..1.075, 5.3..7.5, 4.7..9.0, 40.0..80.0),
+        ("Bt: American Pale Ale", 1.043..1.060, 3.8..6.0, 4.7..11.0, 30.0..55.0),
+        ("Bt: Belgian Blonde Ale", 1.058..1.075, 5.8..7.5, 3.8..8.0, 15.0..35.0),
     ];
 
     for (name, gravity, alcohol, colour, bitterness) in expected {
@@ -124,4 +132,60 @@ async fn the_library_survives_a_trip_out_and_back() {
         let (_, after) = request(&empty, "GET", &format!("/api/{table}"), None).await;
         assert_eq!(count(&before), count(&after), "{table} did not survive the round trip");
     }
+}
+
+/// Exporting one recipe writes that recipe and nothing else.
+///
+/// The Qt tree's "Export" acts on what is selected, so the right-click menu offers the recipe
+/// under the cursor rather than the whole library.  A recipe carries the style, equipment and
+/// schedules it names and the ingredients it adds, so the file stands on its own even though it
+/// has no catalogue in it.
+#[tokio::test]
+async fn one_recipe_exports_on_its_own() {
+    let app = library("one_recipe").await;
+    let id = recipe_named(&app, "Bt: American IPA").await;
+
+    let (status, exported) = request(&app, "GET", &format!("/api/export?format=dot_beer&recipe={id}"), None).await;
+    assert_eq!(status, StatusCode::OK, "{exported}");
+
+    // A `.beer` file wraps everything in one `DotBeer` object.
+    let document = &exported["DotBeer"];
+    let recipes = document["recipes"].as_array().expect("a list of recipes");
+    assert_eq!(recipes.len(), 1, "one recipe, not the library: {exported}");
+    assert_eq!(recipes[0]["name"], "Bt: American IPA");
+
+    assert!(
+        recipes[0]["ingredients"]["hop_additions"].as_array().is_some_and(|hops| !hops.is_empty()),
+        "the hops come with it: {}",
+        recipes[0]
+    );
+
+    // What the recipe names travels with it, by file-local identifier, so those records have to
+    // be in the file for it to mean anything.
+    let named = |field: &str| recipes[0][field].as_str().expect("a local id").to_owned();
+    let collection_holds = |collection: &str, local_id: &str| {
+        document[collection]
+            .as_array()
+            .is_some_and(|rows| rows.iter().any(|row| row["local_id"].as_str() == Some(local_id)))
+    };
+    for (field, collection) in [
+        ("style_id", "styles"),
+        ("equipment_id", "equipments"),
+        ("boil_id", "boils"),
+        ("mash_id", "mashes"),
+        ("fermentation_id", "fermentations"),
+    ] {
+        let local_id = named(field);
+        assert!(collection_holds(collection, &local_id), "{collection} should hold {local_id}: {document}");
+    }
+
+    // ...but the rest of the library does not.  The shipped catalogue has dozens of hops in it;
+    // only the ones this recipe uses come along.
+    let hops = document["hops"].as_array().map(Vec::len).unwrap_or_default();
+    assert!(hops > 0, "the recipe's own hops come with it: {document}");
+    assert!(hops < 20, "the whole hop catalogue should not: {hops} hops");
+
+    // An id nobody has is a plain not-found, not an empty file.
+    let (status, _) = request(&app, "GET", "/api/export?recipe=987654", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }

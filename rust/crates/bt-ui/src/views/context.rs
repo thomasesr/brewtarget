@@ -197,8 +197,22 @@ impl Act {
 
 /// One line of the menu.
 enum Entry {
-    Act { label: String, enabled: bool, act: Act },
-    Submenu { label: String, entries: Vec<Entry> },
+    Act {
+        label: String,
+        enabled: bool,
+        act: Act,
+    },
+    /// A file to save rather than something to do: the browser's own download, as the transfer
+    /// screen offers it, so that exporting one recipe needs no dialog of its own.
+    Download {
+        label: String,
+        href: String,
+        file: String,
+    },
+    Submenu {
+        label: String,
+        entries: Vec<Entry>,
+    },
     Separator,
 }
 
@@ -207,7 +221,13 @@ fn act(label: impl Into<String>, enabled: bool, act: Act) -> Entry {
 }
 
 /// The menu `CommonContextMenus` builds, in its order, for this tree and this target.
-fn entries(of: TreeOf, target: &Target, recipe: &RecipeState, showing_snapshots: bool) -> Vec<Entry> {
+fn entries(
+    of: TreeOf,
+    target: &Target,
+    recipe: &RecipeState,
+    showing_snapshots: bool,
+    exports: Vec<Entry>,
+) -> Vec<Entry> {
     let ingredient = of.ingredient().is_some();
     let one = target.item().is_some();
     let recipes = matches!(of, TreeOf::Recipes);
@@ -253,7 +273,15 @@ fn entries(of: TreeOf, target: &Target, recipe: &RecipeState, showing_snapshots:
     }
 
     out.push(Entry::Separator);
-    out.push(act("Export (to dotBeer, BeerXML or BeerJSON)", true, Act::Transfer));
+    // With a recipe under the cursor, "Export" writes that recipe: it carries the style,
+    // equipment and schedules it names and the ingredients it adds, so a file with one recipe
+    // in it stands on its own.  With anything else under the cursor there is no one thing to
+    // write, so the entry opens the screen that writes the library.
+    if exports.is_empty() {
+        out.push(act("Export (to dotBeer, BeerXML or BeerJSON)", true, Act::Transfer));
+    } else {
+        out.push(Entry::Submenu { label: "Export".to_owned(), entries: exports });
+    }
     out.push(act("Import (from dotBeer, BeerXML or BeerJSON)", true, Act::Transfer));
 
     if recipes {
@@ -302,6 +330,9 @@ fn view(
 ) -> Element {
     match entry {
         Entry::Separator => rsx! { div { class: "bt-context-rule" } },
+        Entry::Download { label, href, file } => rsx! {
+            a { class: "bt-context-item", href: "{href}", download: "{file}", "{label}" }
+        },
         Entry::Act { label, enabled, act } => rsx! {
             button {
                 r#type: "button",
@@ -417,7 +448,28 @@ pub fn TreeContextMenu(of: TreeOf, x: f64, y: f64, target: Target, on_close: Eve
         }
     });
 
-    let offered = entries(of, &target, &recipe, showing);
+    // The three formats, each writing the recipe under the cursor -- and nothing at all where
+    // there is no single recipe to write.
+    let exports: Vec<Entry> = match (recipes, chosen) {
+        (true, Some(id)) => {
+            let stem = target.label().replace(['/', '\\'], "-");
+            let stem = if stem.trim().is_empty() { format!("recipe-{id}") } else { stem };
+            super::transfer::FORMATS
+                .iter()
+                .map(|(format, label, file)| {
+                    let extension = file.rsplit_once('.').map(|(_, ext)| ext).unwrap_or("beer");
+                    Entry::Download {
+                        label: (*label).to_owned(),
+                        href: client.export_recipe_url(format, id),
+                        file: format!("{stem}.{extension}"),
+                    }
+                })
+                .collect()
+        }
+        _ => Vec::new(),
+    };
+
+    let offered = entries(of, &target, &recipe, showing, exports);
 
     rsx! {
         div {

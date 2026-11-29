@@ -61,7 +61,7 @@ fn every_statement_renders_for_every_dialect() {
     }
 }
 
-/// The tables and columns a migrated database ends up with must be the ones `schema/v23.json`
+/// The tables and columns a migrated database ends up with must be the ones `schema/v24.json`
 /// describes -- the same set the Phase 1 renderer would create from scratch.
 async fn assert_matches_v23(pool: &AnyPool) {
     let created: BTreeSet<String> = sqlx::query("SELECT name FROM sqlite_master WHERE type = 'table'")
@@ -72,7 +72,7 @@ async fn assert_matches_v23(pool: &AnyPool) {
         .map(|row| row.get::<String, _>("name"))
         .filter(|name| !name.starts_with("sqlite_"))
         .collect();
-    // `settings` is not in schema/v23.json: the C++ creates it by hand rather than from the
+    // `settings` is not in schema/v24.json: the C++ creates it by hand rather than from the
     // ObjectStore definitions.  It still has to be there, since it holds the schema version.
     let mut expected: BTreeSet<String> = schema().tables.iter().map(|t| t.name.clone()).collect();
     expected.insert("settings".to_owned());
@@ -107,7 +107,7 @@ async fn migrates_the_2_3_1_database_from_v3() {
     let mut connection = pool.acquire().await.expect("connection");
     assert_eq!(schema_version(&mut connection).await.expect("read version"), 3);
     migrate_to_latest(&mut connection, Dialect::Sqlite).await.expect("migrate to latest");
-    assert_eq!(schema_version(&mut connection).await.expect("read version"), 23);
+    assert_eq!(schema_version(&mut connection).await.expect("read version"), 24);
     drop(connection);
     assert_matches_v23(&pool).await;
 }
@@ -119,7 +119,7 @@ async fn migrates_the_default_content_database_from_v13() {
     let mut connection = pool.acquire().await.expect("connection");
     assert_eq!(schema_version(&mut connection).await.expect("read version"), 13);
     migrate_to_latest(&mut connection, Dialect::Sqlite).await.expect("migrate to latest");
-    assert_eq!(schema_version(&mut connection).await.expect("read version"), 23);
+    assert_eq!(schema_version(&mut connection).await.expect("read version"), 24);
     drop(connection);
     assert_matches_v23(&pool).await;
 }
@@ -207,7 +207,7 @@ async fn creating_and_migrating_produce_the_same_database() {
     let fresh = open(&fresh_path).await;
     let mut connection = fresh.acquire().await.expect("connection");
     bt_schema::create_database(&mut connection, Dialect::Sqlite, &Namespace::Default).await.expect("create");
-    assert_eq!(schema_version(&mut connection).await.expect("read version"), 23);
+    assert_eq!(schema_version(&mut connection).await.expect("read version"), 24);
     drop(connection);
 
     let migrated_path = working_copy("testData/Brewtarget_2.3.1_default_database.sqlite", "compare");

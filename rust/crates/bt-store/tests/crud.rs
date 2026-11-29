@@ -25,7 +25,7 @@ async fn fresh_store(label: &str) -> Store {
     std::fs::File::create(&path).expect("create database file");
     let store = Store::connect(&format!("sqlite://{}", path.display())).await.expect("connect");
     let version = store.prepare(&Namespace::Default).await.expect("prepare");
-    assert_eq!(version, 23);
+    assert_eq!(version, 24);
     store
 }
 

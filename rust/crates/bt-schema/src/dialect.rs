@@ -16,7 +16,7 @@ pub enum Dialect {
 impl Dialect {
     pub const ALL: [Dialect; 3] = [Dialect::Sqlite, Dialect::Postgresql, Dialect::Mariadb];
 
-    /// The key this dialect is stored under in `schema/v23.json`.
+    /// The key this dialect is stored under in `schema/v24.json`.
     pub fn key(self) -> &'static str {
         match self {
             Dialect::Sqlite => "sqlite",

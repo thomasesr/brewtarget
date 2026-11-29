@@ -1475,6 +1475,24 @@
           },
           {
             "field_type": "MeasurementWithUnits",
+            "path": "hop_absorption_rate/pellet",
+            "property": "Equipment::hopAbsorptionPellet_LKg",
+            "property_path": null,
+            "decoder": "DOT_BEER_VOLUME_PER_MASS_UNIT_MAPPER",
+            "nested_record_type": null,
+            "validator": null
+          },
+          {
+            "field_type": "MeasurementWithUnits",
+            "path": "hop_absorption_rate/leaf",
+            "property": "Equipment::hopAbsorptionLeaf_LKg",
+            "property_path": null,
+            "decoder": "DOT_BEER_VOLUME_PER_MASS_UNIT_MAPPER",
+            "nested_record_type": null,
+            "validator": null
+          },
+          {
+            "field_type": "MeasurementWithUnits",
             "path": "foundation_volume",
             "property": "Equipment::foundationVolume_l",
             "property_path": null,
@@ -3852,6 +3870,24 @@
               "field_type": "MeasurementWithUnits",
               "path": "grain_absorption_rate",
               "property": "Equipment::grainAbsorption_LKg",
+              "property_path": null,
+              "decoder": "DOT_BEER_VOLUME_PER_MASS_UNIT_MAPPER",
+              "nested_record_type": null,
+              "validator": null
+            },
+            {
+              "field_type": "MeasurementWithUnits",
+              "path": "hop_absorption_rate/pellet",
+              "property": "Equipment::hopAbsorptionPellet_LKg",
+              "property_path": null,
+              "decoder": "DOT_BEER_VOLUME_PER_MASS_UNIT_MAPPER",
+              "nested_record_type": null,
+              "validator": null
+            },
+            {
+              "field_type": "MeasurementWithUnits",
+              "path": "hop_absorption_rate/leaf",
+              "property": "Equipment::hopAbsorptionLeaf_LKg",
               "property_path": null,
               "decoder": "DOT_BEER_VOLUME_PER_MASS_UNIT_MAPPER",
               "nested_record_type": null,

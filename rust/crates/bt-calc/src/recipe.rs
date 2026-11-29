@@ -18,7 +18,7 @@
 //! [`calculate`] keeps that order.
 
 use bt_measure::Unit;
-use bt_model::enums::{FermentableType, RecipeAdditionStage};
+use bt_model::enums::{FermentableType, HopForm, RecipeAdditionStage};
 use bt_model::recipe::{Addition, IngredientAmount, Recipe};
 use bt_model::tables::{EquipmentRow, FermentableInRecipeRow, FermentableRow};
 
@@ -32,6 +32,15 @@ pub const DEFAULT_KETTLE_EVAPORATION_PER_HOUR_L: f64 = 4.0;
 const DEFAULT_GRAIN_ABSORPTION_L_KG: f64 = 1.086;
 const DEFAULT_TOP_UP_KETTLE_L: f64 = 0.0;
 const DEFAULT_TOP_UP_WATER_L: f64 = 0.0;
+/// What a kilogram of hops typically holds onto, when the equipment does not say.
+///
+/// `Equipment::default_hopAbsorptionPellet_LKg` and `..._hopAbsorptionLeaf_LKg`: 7 ml/g for
+/// pellets and 5 ml/g for leaf.  Equipment that came from a database made before schema v24 has
+/// these set to zero rather than left unset, so that upgrading does not move anyone's volumes;
+/// the defaults are for equipment made since, including equipment read from a BeerXML or
+/// BeerJSON file, neither of which has a field for it.
+const DEFAULT_HOP_ABSORPTION_PELLET_L_KG: f64 = 7.0;
+const DEFAULT_HOP_ABSORPTION_LEAF_L_KG: f64 = 5.0;
 
 /// `Yeast::DefaultAttenuation_pct`, used when a recipe has yeast but none of it says how far it
 /// attenuates.
@@ -46,6 +55,9 @@ pub struct Calculated {
     pub boil_volume_l: f64,
     pub post_boil_volume_l: f64,
     pub final_volume_l: f64,
+    /// How much beer there is to package: the batch size, less what is left in the fermenter,
+    /// what the dry hops hold, and the losses of any aging and packaging vessels.
+    pub packaged_volume_l: f64,
     pub color_mcu: f64,
     pub color_srm: f64,
     pub og: f64,
@@ -288,13 +300,144 @@ pub fn volumes(recipe: &Recipe, grains_in_mash_kg: f64) -> (f64, f64, f64, f64) 
 
     let final_volume_l = match equipment {
         Some(equipment) => {
-            post_boil_volume_l + equipment.top_up_water.unwrap_or(DEFAULT_TOP_UP_WATER_L)
-                - equipment.kettle_trub_chiller_loss_l.unwrap_or(0.0)
+            post_boil_volume_l + equipment.top_up_water.unwrap_or(DEFAULT_TOP_UP_WATER_L) - kettle_loss_l(recipe)
         }
-        None => boil_volume_l - 4.0,
+        // Without equipment nothing says what evaporates or what is lost, so the post-boil
+        // volume stands -- which, with no equipment, is the batch size.  The C++ used to shoot
+        // in the dark with `boilVolume_l - 4.0`, which showed a final volume of 0 for a recipe
+        // with no equipment.
+        None => post_boil_volume_l,
     };
 
     (wort_from_mash_l, boil_volume_l, post_boil_volume_l, final_volume_l)
+}
+
+/// How much wort a kilogram of hops of one form holds onto, in litres.
+///
+/// Ported from `Equipment::hopAbsorption_LKg`.  Powder counts as pellet and plug as leaf; an
+/// extract or a wet (fresh, unkilned) hop holds nothing, the first because there is no hop
+/// material to hold it and the second because no reliable figure exists.
+pub fn hop_absorption_lkg(equipment: &EquipmentRow, form: Option<HopForm>) -> f64 {
+    match form.unwrap_or(HopForm::Pellet) {
+        HopForm::Pellet | HopForm::Powder => {
+            equipment.hop_absorption_pellet_lkg.unwrap_or(DEFAULT_HOP_ABSORPTION_PELLET_L_KG)
+        }
+        HopForm::Leaf | HopForm::Plug => equipment.hop_absorption_leaf_lkg.unwrap_or(DEFAULT_HOP_ABSORPTION_LEAF_L_KG),
+        HopForm::Extract | HopForm::WetLeaf => 0.0,
+    }
+}
+
+/// The wort the hops added at one stage hold onto, in litres.
+///
+/// Ported from `Recipe::Impl::hopAbsorptionAtStage_l`.  Only hops measured by weight count: a
+/// hop recorded as a volume says nothing about how much material there is to soak.
+fn hop_absorption_at_stage_l(recipe: &Recipe, equipment: &EquipmentRow, stage: RecipeAdditionStage) -> f64 {
+    let kilograms = Unit::by_name("kilograms").expect("the kilogram");
+    recipe
+        .hops
+        .iter()
+        .filter(|addition| addition.addition.stage().ok().flatten() == Some(stage))
+        .filter_map(|addition| {
+            let amount = addition.addition.canonical_amount()?;
+            if amount.unit != kilograms {
+                return None;
+            }
+            let form = addition.ingredient.as_ref().and_then(|hop| hop.form().ok().flatten());
+            Some(amount.quantity * hop_absorption_lkg(equipment, form))
+        })
+        .sum()
+}
+
+/// The wort left in the kettle with the hops boiled in it.
+///
+/// Ported from `Recipe::kettleHopAbsorption_l`.
+pub fn kettle_hop_absorption_l(recipe: &Recipe, equipment: &EquipmentRow) -> f64 {
+    hop_absorption_at_stage_l(recipe, equipment, RecipeAdditionStage::Boil)
+}
+
+/// The beer left behind with the dry hops.
+///
+/// Ported from `Recipe::dryHopAbsorption_l`.
+pub fn dry_hop_absorption_l(recipe: &Recipe, equipment: &EquipmentRow) -> f64 {
+    hop_absorption_at_stage_l(recipe, equipment, RecipeAdditionStage::Fermentation)
+}
+
+/// Everything left in the kettle: the trub and chiller loss the equipment records, and the wort
+/// the kettle hops hold.
+///
+/// Ported from `Recipe::kettleLoss_l`.  Nothing is lost where there is no equipment, because
+/// there is nothing to say what the vessel keeps.
+pub fn kettle_loss_l(recipe: &Recipe) -> f64 {
+    match recipe.equipment.as_ref() {
+        Some(equipment) => {
+            equipment.kettle_trub_chiller_loss_l.unwrap_or(0.0) + kettle_hop_absorption_l(recipe, equipment)
+        }
+        None => 0.0,
+    }
+}
+
+/// Everything lost between the fermenter being filled and the beer being packaged.
+///
+/// Ported from `Recipe::Impl::lossesAfterFermenterFill_l`: what stays behind in the fermenter,
+/// what the dry hops hold, and the losses of the aging and packaging vessels -- the last two
+/// counted only where the vessel is used at all, which is what having a volume means.
+fn losses_after_fermenter_fill_l(recipe: &Recipe) -> f64 {
+    let Some(equipment) = recipe.equipment.as_ref() else {
+        return 0.0;
+    };
+    let mut losses_l = equipment.fv_loss_l.unwrap_or(0.0) + dry_hop_absorption_l(recipe, equipment);
+    if equipment.aging_vessel_volume_l.unwrap_or(0.0) > 0.0 {
+        losses_l += equipment.aging_vessel_loss_l.unwrap_or(0.0);
+    }
+    if equipment.packaging_vessel_volume_l.unwrap_or(0.0) > 0.0 {
+        losses_l += equipment.packaging_vessel_loss_l.unwrap_or(0.0);
+    }
+    losses_l
+}
+
+/// How much beer there is to package: the batch size, less everything lost after the fermenter
+/// is filled.
+///
+/// Ported from `Recipe::Impl::calculatePackagedVolume_l`.  This is what the priming calculator
+/// starts from, and what a new brew log's final volume is.
+pub fn packaged_volume_l(recipe: &Recipe) -> f64 {
+    (recipe.row.batch_size.unwrap_or(0.0) - losses_after_fermenter_fill_l(recipe)).max(0.0)
+}
+
+/// The pre-boil volume the equipment implies for a boil of this length.
+///
+/// Ported from `Equipment::calculatedPreBoilSize_l`: the batch the fermenter takes, plus what
+/// the kettle keeps, less any water topped up afterwards, plus what boils away.
+pub fn calculated_pre_boil_size_l(equipment: &EquipmentRow, boil_time_mins: f64) -> f64 {
+    equipment.fv_batch_size_l.unwrap_or(0.0) + equipment.kettle_trub_chiller_loss_l.unwrap_or(0.0)
+        - equipment.top_up_water.unwrap_or(DEFAULT_TOP_UP_WATER_L)
+        + (boil_time_mins / 60.0)
+            * equipment.kettle_evaporation_per_hour_l.unwrap_or(DEFAULT_KETTLE_EVAPORATION_PER_HOUR_L)
+}
+
+/// The pre-boil volume to start a recipe off with.
+///
+/// Ported from `Equipment::defaultPreBoilSize_l` and `Recipe::defaultPreBoilSize_l`.  The
+/// equipment's `kettle_boil_size_l` is one figure with no boil time attached: where it is what
+/// a 60 minute boil would work out to -- which is how it was filled in when reading dotBeer or
+/// BeerJSON, neither of which records a pre-boil volume -- it can be adjusted for a boil of a
+/// different length.  Where it is not, somebody chose it, or BeerXML carried it, and it is left
+/// alone.  On top of that goes the wort the kettle hops will hold, and the difference between
+/// the recipe's batch size and the one the equipment is built around.
+pub fn default_pre_boil_size_l(recipe: &Recipe, equipment: &EquipmentRow, batch_size_l: Option<f64>) -> f64 {
+    const TOLERANCE_L: f64 = 0.01;
+    let boil_time_mins = boil_time_mins(recipe);
+    let stored_l = equipment.kettle_boil_size_l.unwrap_or(0.0);
+    let mut pre_boil_l = if (stored_l - calculated_pre_boil_size_l(equipment, 60.0)).abs() < TOLERANCE_L {
+        calculated_pre_boil_size_l(equipment, boil_time_mins)
+    } else {
+        stored_l
+    };
+    pre_boil_l += kettle_hop_absorption_l(recipe, equipment);
+    if let Some(batch_size_l) = batch_size_l {
+        pre_boil_l += batch_size_l - equipment.fv_batch_size_l.unwrap_or(0.0);
+    }
+    pre_boil_l.max(0.0)
 }
 
 /// Colour in malt colour units, and the SRM that approximates.
@@ -419,7 +562,7 @@ pub fn gravities(
         let kettle_wort_l = (wort_from_mash_l - lautering_deadspace_loss_l(equipment))
             + equipment.top_up_kettle.unwrap_or(DEFAULT_TOP_UP_KETTLE_L);
         let post_boil_wort_l = wort_end_of_boil_l(equipment, kettle_wort_l, boil_time_mins(recipe));
-        let mut ratio = (post_boil_wort_l - equipment.kettle_trub_chiller_loss_l.unwrap_or(0.0)) / post_boil_wort_l;
+        let mut ratio = (post_boil_wort_l - kettle_loss_l(recipe)) / post_boil_wort_l;
         // Usually out of range because there is no mash yet, so assume nothing is lost.
         if ratio > 1.0 || ratio.is_nan() {
             ratio = 1.0;
@@ -511,7 +654,9 @@ pub fn calculate_with(
 
     // The C++ works colour and gravity out against the batch size rather than the final volume,
     // because the losses after the kettle do not dilute anything -- they just mean less beer.
-    let final_volume_no_losses_l = recipe.row.batch_size.unwrap_or(final_volume_l);
+    // `batchSizeNoLosses_l` adds back what the kettle keeps, the trub and chiller loss and the
+    // wort the hops hold, for the same reason.
+    let final_volume_no_losses_l = recipe.row.batch_size.unwrap_or(final_volume_l) + kettle_loss_l(recipe);
 
     let (color_mcu, color_srm) = color(recipe, final_volume_no_losses_l, formula);
     let (og, fg, og_fermentable, fg_fermentable) =
@@ -534,6 +679,7 @@ pub fn calculate_with(
         boil_volume_l,
         post_boil_volume_l,
         final_volume_l,
+        packaged_volume_l: packaged_volume_l(recipe),
         color_mcu,
         color_srm,
         og,

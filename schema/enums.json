@@ -1986,6 +1986,11 @@
       "VeryCloudy",
       "ExtremelyCloudy"
     ],
+    "Recipe::Blocker": [
+      "None",
+      "Locked",
+      "Shared"
+    ],
     "Recipe::Type": [
       "Extract",
       "PartialMash",

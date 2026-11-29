@@ -372,3 +372,145 @@ fn calculate_reports_bitterness_alongside_everything_else() {
     assert!(close(calculated.ibus_per_addition.iter().sum::<f64>(), calculated.ibus, 1e-9));
     assert!(calculated.og > 1.0, "and the rest still works");
 }
+
+/// A hop addition of one form, at one stage, by weight.
+fn hop_of(form: HopForm, stage: RecipeAdditionStage, kilograms: f64) -> Addition<HopInRecipeRow, HopRow> {
+    let mut hop = HopRow { alpha_pct: Some(10.0), ..Default::default() };
+    hop.set_form(Some(form));
+    let mut addition = HopInRecipeRow { quantity: Some(kilograms), ..Default::default() };
+    addition.set_unit(bt_measure::Unit::by_name("kilograms"));
+    addition.set_stage(Some(stage));
+    Addition { addition, ingredient: Some(hop) }
+}
+
+/// The equipment `RecipeCalcTests::testKettleHopAbsorption` builds: a 23 L batch, 1 L kept in
+/// the kettle, 3 L an hour boiled away, pellets at 7 ml/g and the leaf rate left unset.
+fn absorbing_equipment() -> EquipmentRow {
+    let mut equipment = EquipmentRow {
+        fv_batch_size_l: Some(23.0),
+        top_up_water: Some(0.0),
+        top_up_kettle: Some(0.0),
+        kettle_trub_chiller_loss_l: Some(1.0),
+        kettle_evaporation_per_hour_l: Some(3.0),
+        hop_absorption_pellet_lkg: Some(7.0),
+        ..Default::default()
+    };
+    equipment.kettle_boil_size_l = Some(calculated_pre_boil_size_l(&equipment, 60.0));
+    equipment
+}
+
+/// Mirrors the rate table at the top of `RecipeCalcTests::testKettleHopAbsorption`.
+#[test]
+fn each_form_of_hop_holds_its_own_amount_of_wort() {
+    let equipment = absorbing_equipment();
+    // Powder counts as pellet and plug as leaf; the leaf rate is unset, so the typical 5 ml/g
+    // stands.  An extract has no material to soak, and no reliable figure exists for wet hops.
+    for (form, expected) in [
+        (Some(HopForm::Pellet), 7.0),
+        (Some(HopForm::Powder), 7.0),
+        (Some(HopForm::Leaf), 5.0),
+        (Some(HopForm::Plug), 5.0),
+        (Some(HopForm::Extract), 0.0),
+        (Some(HopForm::WetLeaf), 0.0),
+        (None, 7.0),
+    ] {
+        assert!(
+            close(hop_absorption_lkg(&equipment, form), expected, 0.0001),
+            "{form:?} should hold {expected} l/kg, not {}",
+            hop_absorption_lkg(&equipment, form)
+        );
+    }
+}
+
+/// Mirrors the absorption and kettle-loss assertions of `testKettleHopAbsorption`.
+#[test]
+fn kettle_hops_hold_wort_back_and_dry_hops_do_not() {
+    let equipment = absorbing_equipment();
+    let mut recipe = a_recipe_with_a_boil();
+    recipe.row.batch_size = Some(23.0);
+    recipe.equipment = Some(equipment.clone());
+
+    // 100 g of pellets at 7 ml/g.
+    recipe.hops = vec![hop_of(HopForm::Pellet, RecipeAdditionStage::Boil, 0.100)];
+    let mut expected_l = 0.100 * 7.0;
+    assert!(close(kettle_hop_absorption_l(&recipe, &equipment), expected_l, 0.0001));
+
+    // ...and 50 g of leaf at the default 5 ml/g.
+    recipe.hops.push(hop_of(HopForm::Leaf, RecipeAdditionStage::Boil, 0.050));
+    expected_l += 0.050 * 5.0;
+    assert!(close(kettle_hop_absorption_l(&recipe, &equipment), expected_l, 0.0001));
+    assert!(close(kettle_loss_l(&recipe), 1.0 + expected_l, 0.0001), "the kettle keeps its trub and its hops");
+
+    // A dry hop is not in the kettle, and a wet hop has no figure, so neither counts.
+    recipe.hops.push(hop_of(HopForm::Pellet, RecipeAdditionStage::Fermentation, 0.200));
+    recipe.hops.push(hop_of(HopForm::WetLeaf, RecipeAdditionStage::Boil, 0.300));
+    assert!(close(kettle_hop_absorption_l(&recipe, &equipment), expected_l, 0.0001));
+    assert!(close(dry_hop_absorption_l(&recipe, &equipment), 0.200 * 7.0, 0.0001));
+}
+
+/// Mirrors `RecipeCalcTests::testPreBoilFollowsBatchSize`: the pre-boil volume the equipment
+/// implies follows the batch size, and carries the wort the kettle hops will hold.
+#[test]
+fn the_default_pre_boil_size_follows_the_batch_and_the_kettle_hops() {
+    let equipment = absorbing_equipment();
+    let mut recipe = a_recipe_with_a_boil();
+    recipe.row.batch_size = Some(23.0);
+    recipe.equipment = Some(equipment.clone());
+    recipe.hops = Vec::new();
+
+    // 23 L batch + 1 L kept in the kettle + 3 L boiled away in the hour.
+    let no_hops_l = 23.0 + 1.0 + 3.0;
+    assert!(close(default_pre_boil_size_l(&recipe, &equipment, None), no_hops_l, 0.0001));
+
+    recipe.hops = vec![hop_of(HopForm::Pellet, RecipeAdditionStage::Boil, 0.100)];
+    assert!(close(default_pre_boil_size_l(&recipe, &equipment, None), no_hops_l + 0.7, 0.0001));
+
+    // A bigger batch than the equipment is built around carries the difference through.
+    assert!(close(default_pre_boil_size_l(&recipe, &equipment, Some(25.0)), no_hops_l + 0.7 + 2.0, 0.0001));
+}
+
+/// Mirrors `RecipeCalcTests::testPackagedVolume`.
+#[test]
+fn the_packaged_volume_is_the_batch_less_what_is_left_behind() {
+    let mut recipe = a_recipe_with_a_boil();
+    recipe.row.batch_size = Some(23.0);
+    recipe.hops = Vec::new();
+
+    // With no equipment nothing is known to be lost, so all of it is packaged.
+    recipe.equipment = None;
+    assert!(close(packaged_volume_l(&recipe), 23.0, 0.0001));
+
+    // The fermenter keeps 2 L.
+    let mut equipment = absorbing_equipment();
+    equipment.fv_loss_l = Some(2.0);
+    recipe.equipment = Some(equipment.clone());
+    assert!(close(packaged_volume_l(&recipe), 21.0, 0.0001));
+
+    // ...and the dry hops hold 200 g at 7 ml/g on top of that.
+    recipe.hops = vec![hop_of(HopForm::Pellet, RecipeAdditionStage::Fermentation, 0.200)];
+    assert!(close(packaged_volume_l(&recipe), 21.0 - 1.4, 0.0001));
+
+    // An aging or packaging vessel only counts where it is used, which is what a volume means.
+    equipment.aging_vessel_loss_l = Some(0.5);
+    equipment.packaging_vessel_loss_l = Some(0.3);
+    recipe.equipment = Some(equipment.clone());
+    assert!(close(packaged_volume_l(&recipe), 21.0 - 1.4, 0.0001), "no volume, so no vessel, so no loss");
+
+    equipment.aging_vessel_volume_l = Some(25.0);
+    equipment.packaging_vessel_volume_l = Some(25.0);
+    recipe.equipment = Some(equipment);
+    assert!(close(packaged_volume_l(&recipe), 21.0 - 1.4 - 0.8, 0.0001));
+}
+
+/// A boil whose steps say nothing lasts no time at all -- and reads as "0", not as "-0".
+///
+/// Summing an empty list of `f64` gives `-0.0`, since that is the identity `Sum` starts from.
+/// The shipped library has boils whose steps are all blank, so this reached the screen.
+#[test]
+fn a_boil_with_nothing_recorded_lasts_no_time() {
+    let steps = vec![BoilStepRow::default(), BoilStepRow::default(), BoilStepRow::default()];
+    let mins = bt_model::boil::boil_time_mins(&steps);
+    assert_eq!(mins, 0.0);
+    assert!(!mins.is_sign_negative(), "a boil time of -0 reads as a mistake");
+    assert_eq!(format!("{mins:.0}"), "0");
+}

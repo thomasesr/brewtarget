@@ -23,7 +23,7 @@ use crate::Client;
 ///
 /// `.beer` first: it is the most expressive of the three and the only one that can hold
 /// everything this application models.
-const FORMATS: [(&str, &str, &str); 3] = [
+pub const FORMATS: [(&str, &str, &str); 3] = [
     ("dot_beer", ".beer", "brewtarget.beer"),
     ("beer_json", "BeerJSON", "brewtarget.json"),
     ("beer_xml", "BeerXML", "brewtarget.xml"),

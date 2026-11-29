@@ -154,15 +154,36 @@ pub fn computed_attenuation_pct(og: f64, fg: f64) -> f64 {
 pub fn defaults(recipe: &Recipe, calculated: &crate::recipe::Calculated) -> BrewLogRow {
     let mut log = BrewLogRow { recipe_id: Some(recipe.id()), ..BrewLogRow::default() };
 
-    // Everything needs volumes of one type or another.  But the individual volumes are fairly
-    // independent of anything.  Do them all first.
-    let boil_size_l = recipe.boil.as_ref().and_then(|(boil, _)| boil.pre_boil_size_l).unwrap_or(0.0);
-    log.expected_pre_boil_volume_l = Some(boil_size_l);
-    log.measured_pre_boil_volume_l = Some(boil_size_l);
-    log.measured_post_boil_volume_l = Some(calculated.post_boil_volume_l);
-    log.expected_volume_into_fv_l = Some(calculated.final_volume_l);
-    log.measured_volume_into_fv_l = Some(calculated.final_volume_l);
-    log.measured_final_volume = Some(calculated.final_volume_l);
+    //
+    // Everything needs volumes of one type or another, so do them first.
+    //
+    // The expected volumes are the ones the recipe is designed around, which are also the ones
+    // its gravities are worked out for: the pre-boil gravity against the target pre-boil volume
+    // (falling back to the batch size where there is none), and the OG against the batch size.
+    // The measured ones start there too, for the brewer to overwrite with what they actually
+    // get.
+    //
+    // These used to come from the volumes the recipe calculates out of the water in the mash,
+    // so a mash short of water showed the full pre-boil volume but less wort reaching the
+    // fermenter than the batch size, which reads as a mistake.  Too little mash water is a
+    // problem with the recipe, and is reported when the brew is started instead.
+    //
+    let batch_size_l = recipe.row.batch_size.unwrap_or(0.0);
+    let pre_boil_l = recipe.boil.as_ref().and_then(|(boil, _)| boil.pre_boil_size_l).unwrap_or(batch_size_l);
+    let boil_time_mins = crate::recipe_ibu::boil_time_or_default(recipe);
+    let post_boil_l = match recipe.equipment.as_ref() {
+        Some(equipment) => crate::recipe::wort_end_of_boil_l(equipment, pre_boil_l, boil_time_mins).max(0.0),
+        None => pre_boil_l,
+    };
+    log.expected_pre_boil_volume_l = Some(pre_boil_l);
+    log.measured_pre_boil_volume_l = Some(pre_boil_l);
+    log.measured_post_boil_volume_l = Some(post_boil_l);
+    log.expected_volume_into_fv_l = Some(batch_size_l);
+    log.measured_volume_into_fv_l = Some(batch_size_l);
+    // The final volume is what goes into the keg or the bottles, so it starts from the volume
+    // the recipe is designed to package: the batch less what the fermenter, the dry hops and
+    // any aging or packaging vessel keep.
+    log.measured_final_volume = Some(calculated.packaged_volume_l);
     // As with other measured values, we start from what the recipe expects.
     log.measured_wort_clarity = recipe.row.wort_clarity.clone();
 

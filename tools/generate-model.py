@@ -9,7 +9,7 @@
 # version.  See <http://www.gnu.org/licenses/>.
 """Generate the Rust row structs and enums for `bt-model`.
 
-Input is `schema/v23.json` and `schema/enums.json`; output is checked into git so that builds are
+Input is `schema/v24.json` and `schema/enums.json`; output is checked into git so that builds are
 hermetic and a schema change shows up as a reviewable diff.
 
     python3 tools/generate-model.py --out rust/crates/bt-model/src/generated
@@ -266,7 +266,7 @@ def generate_accessors(table: dict) -> list[str]:
 def generate_tables(schema: dict, labels: dict, enums: dict, editors: dict) -> str:
     """One Rust struct per table, mirroring its columns exactly."""
     out = [
-        HEADER.format(file="tables.rs", sources="schema/v23.json"),
+        HEADER.format(file="tables.rs", sources="schema/v24.json"),
         "",
         "//! A row of each table in the v23 schema.",
         "//!",
@@ -392,7 +392,7 @@ def generate_tables(schema: dict, labels: dict, enums: dict, editors: dict) -> s
         out += generate_accessors(table)
 
     out += [
-        "/// Every table in the schema, in the order `schema/v23.json` lists them.",
+        "/// Every table in the schema, in the order `schema/v24.json` lists them.",
         f"pub const TABLES: [&str; {len(schema['tables'])}] = [",
     ]
     for table in schema["tables"]:
@@ -658,7 +658,7 @@ def generate_tables(schema: dict, labels: dict, enums: dict, editors: dict) -> s
 def generate_store(schema: dict) -> str:
     """One module per table: insert, get, list, update, delete, and a soft delete."""
     out = [
-        HEADER.format(file="tables.rs", sources="schema/v23.json"),
+        HEADER.format(file="tables.rs", sources="schema/v24.json"),
         "",
         "//! A repository per table.",
         "//!",
@@ -779,7 +779,7 @@ def generate_store(schema: dict) -> str:
 def generate_routes(schema: dict) -> str:
     """One resource group per table, built on the generated repositories."""
     out = [
-        HEADER.format(file="routes.rs", sources="schema/v23.json"),
+        HEADER.format(file="routes.rs", sources="schema/v24.json"),
         "",
         "//! A resource group per table.",
         "//!",
@@ -929,7 +929,7 @@ def main() -> int:
     parser.add_argument("--api-out", type=pathlib.Path, help="directory for the bt-api route files")
     args = parser.parse_args()
 
-    schema = json.loads((REPO / "schema" / "v23.json").read_text(encoding="utf-8"))
+    schema = json.loads((REPO / "schema" / "v24.json").read_text(encoding="utf-8"))
     enums = json.loads((REPO / "schema" / "enums.json").read_text(encoding="utf-8"))
     labels = json.loads((REPO / "schema" / "labels.json").read_text(encoding="utf-8"))
     editors = json.loads((REPO / "schema" / "editors.json").read_text(encoding="utf-8"))
@@ -937,7 +937,7 @@ def main() -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     files = {"enums.rs": generate_enums(enums, labels), "tables.rs": generate_tables(schema, labels, enums, editors)}
     files["mod.rs"] = (
-        HEADER.format(file="mod.rs", sources="schema/v23.json and schema/enums.json")
+        HEADER.format(file="mod.rs", sources="schema/v24.json and schema/enums.json")
         + "\n//! Generated model code.  See `tools/generate-model.py`.\n\npub mod enums;\npub mod tables;\n"
     )
     targets = [(args.out, files)]
@@ -948,7 +948,7 @@ def main() -> int:
                 args.store_out,
                 {
                     "tables.rs": generate_store(schema),
-                    "mod.rs": HEADER.format(file="mod.rs", sources="schema/v23.json")
+                    "mod.rs": HEADER.format(file="mod.rs", sources="schema/v24.json")
                     + "\n//! Generated repositories.  See `tools/generate-model.py`.\n\npub mod tables;\n",
                 },
             )
@@ -961,7 +961,7 @@ def main() -> int:
                 args.api_out,
                 {
                     "routes.rs": generate_routes(schema),
-                    "mod.rs": HEADER.format(file="mod.rs", sources="schema/v23.json")
+                    "mod.rs": HEADER.format(file="mod.rs", sources="schema/v24.json")
                     + "\n//! Generated routes.  See `tools/generate-model.py`.\n\npub mod routes;\n",
                 },
             )

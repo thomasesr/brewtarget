@@ -11,12 +11,12 @@
 
 The schema is declared, not written out, in ``src/database/ObjectStoreTyped.cpp`` as
 specialisations of ``PRIMARY_TABLE<T>``.  Hand-transcribing it would be error-prone and would
-silently drift, so this script parses those declarations and emits ``schema/v23.json``, which is
+silently drift, so this script parses those declarations and emits ``schema/v24.json``, which is
 the single input to the Rust DDL renderer and to the generated model structs.
 
 See PLAN.md Phase 1.  Run:
 
-    python3 tools/extract-schema.py --out schema/v23.json
+    python3 tools/extract-schema.py --out schema/v24.json
 """
 
 from __future__ import annotations

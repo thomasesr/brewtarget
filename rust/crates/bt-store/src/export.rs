@@ -16,7 +16,7 @@
 //! Rows marked deleted are left out.  They are kept in the database so that recipes using them
 //! still resolve, but a file is a thing to hand to somebody and should not carry them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bt_format::document::{Child, Document, Nesting, Owned};
 use bt_format::mapping::MappedRecord;
@@ -199,7 +199,17 @@ pub async fn export(store: &Store) -> Result<Document, StoreError> {
     }
 
     // A recipe names what it uses and owns its additions.
-    let recipe_references: [(&str, &str); 7] = [
+    let recipe_references = recipe_references();
+    for columns in rows_of(store, "recipe").await? {
+        let recipe = one_recipe(store, columns, &recipe_references, &mut folder_trees).await?;
+        document.recipes.push(recipe);
+    }
+    Ok(document)
+}
+
+/// The columns a recipe names what it uses by.
+fn recipe_references() -> [(&'static str, &'static str); 7] {
+    [
         ("style_id", "style"),
         ("equipment_id", "equipment"),
         ("mash_id", "mash"),
@@ -207,33 +217,108 @@ pub async fn export(store: &Store) -> Result<Document, StoreError> {
         ("fermentation_id", "fermentation"),
         ("water_base", "water"),
         ("water_target", "water"),
-    ];
-    for columns in rows_of(store, "recipe").await? {
-        let key = key_in(&columns, "id").unwrap_or_default();
-        let record = to_record(store, "recipe", columns, &recipe_references, &mut folder_trees).await?;
+    ]
+}
 
-        let mut children = Vec::new();
-        for (child_table, field) in RECIPE_OWNED {
-            let ingredient = ingredient_reference(child_table);
-            let mut additions = Vec::new();
-            for child_columns in rows_of(store, child_table).await? {
-                if key_in(&child_columns, "recipe_id") != Some(key) {
+/// One recipe: what it refers to, nested inside it, and what it owns, hanging off it.
+async fn one_recipe(
+    store: &Store,
+    columns: Map<String, Value>,
+    references: &[(&str, &str)],
+    folder_trees: &mut BTreeMap<String, bt_model::FolderTree>,
+) -> Result<Owned, StoreError> {
+    let key = key_in(&columns, "id").unwrap_or_default();
+    let record = to_record(store, "recipe", columns, references, folder_trees).await?;
+
+    let mut children = Vec::new();
+    for (child_table, field) in RECIPE_OWNED {
+        let ingredient = ingredient_reference(child_table);
+        let mut additions = Vec::new();
+        for child_columns in rows_of(store, child_table).await? {
+            if key_in(&child_columns, "recipe_id") != Some(key) {
+                continue;
+            }
+            let mut child_columns = child_columns;
+            child_columns.remove("recipe_id");
+            let references: Vec<(&str, &str)> = ingredient.into_iter().collect();
+            let addition = to_record(store, table_name(child_table), child_columns, &references, folder_trees).await?;
+            additions.push(Owned { record: addition, children: Vec::new() });
+        }
+        if !additions.is_empty() {
+            children.push(Child { path: field.to_owned(), nesting: Nesting::Owned, records: additions });
+        }
+    }
+    Ok(Owned { record, children })
+}
+
+/// One recipe, with what it needs and nothing else.
+///
+/// A file has to stand on its own: the recipe names its style, equipment and schedules by
+/// file-local identifier, and each addition names the ingredient it adds the same way, so those
+/// records have to travel with it.  Everything else in the library is left behind -- which is
+/// the difference between exporting a recipe and exporting the lot, and what the Qt tree's
+/// "Export" does with one row selected.
+pub async fn export_recipe(store: &Store, id: i32) -> Result<Option<Document>, StoreError> {
+    let references = recipe_references();
+    let mut folder_trees = BTreeMap::new();
+
+    let mut found = None;
+    for columns in rows_of(store, "recipe").await? {
+        if key_in(&columns, "id") != Some(id) {
+            continue;
+        }
+        found = Some(one_recipe(store, columns, &references, &mut folder_trees).await?);
+        break;
+    }
+    let Some(recipe) = found else {
+        return Ok(None);
+    };
+
+    // What the recipe and its additions name, and then what those records name in turn, until
+    // nothing new turns up.  A mash names nothing, but an addition names its ingredient and the
+    // recipe names five records of its own, so one pass is not enough to be sure.
+    let mut wanted: BTreeSet<String> = recipe.record.references.values().cloned().collect();
+    for child in &recipe.children {
+        for owned in &child.records {
+            wanted.extend(owned.record.references.values().cloned());
+        }
+    }
+
+    let library = export(store).await?;
+    let mut collections: Vec<(String, Vec<Owned>)> = Vec::new();
+    loop {
+        let before = wanted.len();
+        for (table, records) in &library.collections {
+            for owned in records {
+                let Some(local_id) = owned.record.local_id.as_deref() else {
+                    continue;
+                };
+                if !wanted.contains(local_id) {
                     continue;
                 }
-                let mut child_columns = child_columns;
-                child_columns.remove("recipe_id");
-                let references: Vec<(&str, &str)> = ingredient.into_iter().collect();
-                let addition =
-                    to_record(store, table_name(child_table), child_columns, &references, &mut folder_trees).await?;
-                additions.push(Owned { record: addition, children: Vec::new() });
-            }
-            if !additions.is_empty() {
-                children.push(Child { path: field.to_owned(), nesting: Nesting::Owned, records: additions });
+                wanted.extend(owned.record.references.values().cloned());
+                let entry = match collections.iter_mut().find(|(name, _)| name == table) {
+                    Some(entry) => entry,
+                    None => {
+                        collections.push((table.clone(), Vec::new()));
+                        collections.last_mut().expect("just pushed")
+                    }
+                };
+                if !entry.1.iter().any(|kept| kept.record.local_id.as_deref() == Some(local_id)) {
+                    entry.1.push(owned.clone());
+                }
             }
         }
-        document.recipes.push(Owned { record, children });
+        if wanted.len() == before {
+            break;
+        }
     }
-    Ok(document)
+
+    // Written in the order the library writes them, so that a reader meets a record before the
+    // one that refers to it.
+    collections.sort_by_key(|(table, _)| library.collections.iter().position(|(name, _)| name == table));
+
+    Ok(Some(Document { collections, recipes: vec![recipe] }))
 }
 
 /// Which column of an addition names the ingredient it adds.

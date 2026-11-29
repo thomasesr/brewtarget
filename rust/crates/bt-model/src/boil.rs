@@ -96,12 +96,15 @@ pub fn step_phases(steps: &[BoilStepRow]) -> Vec<StepPhase> {
 
 /// How long the wort is actually at the boil.  Ported from `Boil::boilTime_mins`.
 pub fn boil_time_mins(steps: &[BoilStepRow]) -> f64 {
-    step_phases(steps)
+    let total: f64 = step_phases(steps)
         .into_iter()
         .zip(steps)
         .filter(|(phase, _)| *phase == StepPhase::BoilProper)
         .filter_map(|(_, step)| step.step_time_mins)
-        .sum()
+        .sum();
+    // Summing no numbers at all gives -0.0, because that is the identity `Sum` starts from, and
+    // a boil of "-0 min" is not a thing anyone wants to read.  Adding zero turns it back.
+    total + 0.0
 }
 
 /// How long the wort takes to cool, if the boil ends by cooling.

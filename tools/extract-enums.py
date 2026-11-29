@@ -127,7 +127,7 @@ def build() -> dict:
 
     # Every mapping the schema refers to must have been found, or an Enum column would have no
     # way of being read back.
-    schema = json.loads((REPO / "schema" / "v23.json").read_text(encoding="utf-8"))
+    schema = json.loads((REPO / "schema" / "v24.json").read_text(encoding="utf-8"))
     referenced = sorted({c["string_mapping"] for t in schema["tables"] for c in t["columns"] if c["string_mapping"]})
     missing = [name for name in referenced if name not in mappings]
 

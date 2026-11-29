@@ -117,12 +117,17 @@ pub struct ExportQuery {
     /// Which format to write; `.beer` by default, as the most expressive of the three.
     #[serde(default)]
     pub format: Option<Format>,
+    /// One recipe to write instead of the whole library.  A recipe carries the style, equipment
+    /// and schedules it names and the ingredients it adds, so a file with one recipe in it is
+    /// complete on its own.
+    #[serde(default)]
+    pub recipe: Option<i32>,
 }
 
 #[utoipa::path(
     get, path = "/api/export", tag = "transfer",
     params(ExportQuery),
-    responses((status = 200, description = "The whole database as a file", body = String)),
+    responses((status = 200, description = "The library, or one recipe of it, as a file", body = String)),
 )]
 /// Write out everything in the database.
 ///
@@ -133,7 +138,12 @@ async fn export(
 ) -> ApiResult<axum::response::Response> {
     use axum::response::IntoResponse;
 
-    let document = bt_store::export::export(state.store()).await?;
+    let document = match query.recipe {
+        Some(id) => bt_store::export::export_recipe(state.store(), id)
+            .await?
+            .ok_or_else(|| ApiError::NotFound(format!("there is no recipe with id {id}")))?,
+        None => bt_store::export::export(state.store()).await?,
+    };
     let format = query.format.unwrap_or(Format::DotBeer);
 
     let (body, content_type) = match format {

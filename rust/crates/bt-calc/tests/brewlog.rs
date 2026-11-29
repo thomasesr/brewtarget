@@ -215,11 +215,15 @@ mod from_a_recipe {
         assert_eq!(log.measured_strike_temp_c, log.expected_strike_temp_c);
         assert_eq!(log.measured_mash_final_temp_c, log.expected_mash_final_temp_c);
 
-        // The volumes come off the recipe, not out of thin air.
+        // The volumes come off the recipe, not out of thin air.  They are the ones the recipe is
+        // designed around -- its target pre-boil volume and its batch size -- rather than the
+        // ones worked out from the water in the mash: a mash short of water is a problem with
+        // the recipe, not a reason to tell the brewer they will get less wort than they asked
+        // for.  The final volume is what reaches the keg, so it is the packaged volume.
         assert_eq!(log.expected_pre_boil_volume_l, Some(25.0));
-        assert_eq!(log.expected_volume_into_fv_l, Some(calculated.final_volume_l));
-        assert_eq!(log.measured_final_volume, Some(calculated.final_volume_l));
-        assert_eq!(log.measured_post_boil_volume_l, Some(calculated.post_boil_volume_l));
+        assert_eq!(log.expected_volume_into_fv_l, recipe.row.batch_size);
+        assert_eq!(log.measured_volume_into_fv_l, recipe.row.batch_size);
+        assert_eq!(log.measured_final_volume, Some(calculated.packaged_volume_l));
         assert_eq!(log.measured_wort_clarity.as_deref(), Some("clear"));
         assert_eq!(log.expected_efficiency_pct, Some(72.0));
         assert_eq!(log.computed_efficiency_pct, Some(72.0));

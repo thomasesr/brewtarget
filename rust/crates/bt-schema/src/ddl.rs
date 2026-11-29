@@ -7,7 +7,7 @@
 // License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later
 // version.  See <http://www.gnu.org/licenses/>.
 
-//! Render `schema/v23.json` as DDL.
+//! Render `schema/v24.json` as DDL.
 //!
 //! This is a literal reimplementation of `createTableInDb` and `addForeignKeysToTable` in
 //! `src/database/ObjectStore.cpp`, including their exact whitespace, so that output for SQLite and
@@ -29,9 +29,9 @@ use crate::model::{Table, schema};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum DdlError {
-    #[error("schema/v23.json has no {kind} entry for dialect {dialect}")]
+    #[error("schema/v24.json has no {kind} entry for dialect {dialect}")]
     MissingDialectEntry { kind: &'static str, dialect: Dialect },
-    #[error("schema/v23.json has no native type for base type {0:?}")]
+    #[error("schema/v24.json has no native type for base type {0:?}")]
     UnknownBaseType(String),
 }
 
@@ -92,7 +92,7 @@ pub fn add_foreign_keys(table: &Table, dialect: Dialect, namespace: &Namespace) 
 ///
 /// `DatabaseSchemaHelper::create` makes this one by hand rather than from the `ObjectStore`
 /// definitions, because only the schema helper and the default content loader ever touch it.  It
-/// therefore does not appear in `schema/v23.json`, but a usable database still needs it -- it is
+/// therefore does not appear in `schema/v24.json`, but a usable database still needs it -- it is
 /// where the schema version lives.
 pub fn settings_table(dialect: Dialect, namespace: &Namespace) -> Result<String, DdlError> {
     let schema = schema();

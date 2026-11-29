@@ -20,7 +20,7 @@ use bt_schema::{Dialect, Namespace, add_foreign_keys, create_all, create_table, 
 #[test]
 fn schema_loads() {
     let schema = schema();
-    assert_eq!(schema.schema_version, 23);
+    assert_eq!(schema.schema_version, 24);
     assert_eq!(schema.tables.len(), 39);
     assert_eq!(schema.dialects, ["sqlite", "postgresql", "mariadb"]);
 }

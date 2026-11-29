@@ -1,5 +1,5 @@
 {
-  "latest_version": 23,
+  "latest_version": 24,
   "generated_by": "tools/extract-migrations.py",
   "source_files": [
     "src/database/DatabaseSchemaHelper.cpp"
@@ -2825,6 +2825,26 @@
         },
         {
           "sql": "ALTER TABLE fermentation ADD COLUMN krausen_handling      {{type:string}}"
+        }
+      ]
+    },
+    {
+      "from_version": 23,
+      "to_version": 24,
+      "cpp_function": "migrate_to_24",
+      "statements": [
+        {
+          "sql": "ALTER TABLE equipment ADD COLUMN hop_absorption_pellet_lkg {{type:double}}"
+        },
+        {
+          "sql": "ALTER TABLE equipment ADD COLUMN hop_absorption_leaf_lkg   {{type:double}}"
+        },
+        {
+          "sql": "UPDATE equipment SET hop_absorption_pellet_lkg = ?, hop_absorption_leaf_lkg = ?",
+          "binds": [
+            0.0,
+            0.0
+          ]
         }
       ]
     }

@@ -273,7 +273,7 @@ def build() -> dict:
     # Every property a format maps must exist somewhere in the schema, or a field would be read
     # into nothing.  Reported rather than enforced: some properties are calculated and are
     # deliberately written out without being stored.
-    schema = json.loads((REPO / "schema" / "v23.json").read_text(encoding="utf-8"))
+    schema = json.loads((REPO / "schema" / "v24.json").read_text(encoding="utf-8"))
     stored = {
         column["property"] for table in schema["tables"] for column in table["columns"] if column["property"]
     } | {table["primary_key"]["property"] for table in schema["tables"] if table["primary_key"]["property"]}

@@ -11,7 +11,7 @@
 //!
 //! Byte-comparison against the C++ output is still pending a dump from a Qt6-capable machine, but
 //! executing the DDL catches anything syntactically wrong, and comparing `pragma_table_info`
-//! against `schema/v23.json` catches a column that was dropped, duplicated or mistyped on the way
+//! against `schema/v24.json` catches a column that was dropped, duplicated or mistyped on the way
 //! through the renderer. See PLAN.md Phase 1.
 
 use std::collections::BTreeSet;

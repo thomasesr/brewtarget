@@ -12,7 +12,7 @@
 //! Ported from the reading half of `src/serialization/json/JsonRecord.cpp`.
 //!
 //! A format names a model property; the database names a column; `schema/formats.json` and
-//! `schema/v23.json` between them know how to get from one to the other.  Nothing here is
+//! `schema/v24.json` between them know how to get from one to the other.  Nothing here is
 //! hand-written per entity: the mapping is walked, and the result is a column-keyed object that
 //! deserialises straight into the generated row structs.
 //!
