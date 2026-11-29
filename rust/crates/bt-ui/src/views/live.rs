@@ -527,6 +527,7 @@ fn set_column(recipe: &mut Recipe, edit: &Edit, value: Value) -> Option<Map<Stri
             let addition = recipe.yeasts.iter_mut().find(|found| found.addition.id == edit.id)?;
             amend(&mut addition.addition, edit.column, value)
         }
+        "instruction" => amend(recipe.instructions.iter_mut().find(|step| step.id == edit.id)?, edit.column, value),
         "mash_step" => {
             let (_, steps) = recipe.mash.as_mut()?;
             amend(steps.iter_mut().find(|step| step.id == edit.id)?, edit.column, value)

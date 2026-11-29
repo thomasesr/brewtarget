@@ -144,10 +144,10 @@ fn Loaded(recipe: Recipe) -> Element {
     // is worked out from.  Seeded from what arrived, and re-seeded whenever the screen fetches
     // again -- after an addition is added, say, or a snapshot taken.
     let mut working = use_signal(|| Some(recipe.clone()));
-    use_effect({
-        let arrived = recipe.clone();
-        move || working.set(Some(arrived.clone()))
-    });
+    // Through `use_reactive`, because a prop is not a signal: an effect that merely captured the
+    // recipe would be the first render's recipe for ever, and the screen would go on showing what
+    // it had before a tab below it reported a change.
+    use_effect(use_reactive!(|recipe| working.set(Some(recipe))));
     let saving = use_signal(|| false);
     let problem = use_signal(|| Option::<String>::None);
     use_context_provider(|| live::Editing { recipe: working, saving, problem });

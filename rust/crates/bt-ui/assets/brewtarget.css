@@ -871,9 +871,56 @@ a.bt-tree-item:hover { text-decoration: underline; }
 
 .bt-steps .bt-prose { margin: 0.15rem 0 0; }
 
+/* The sheet is edited where it is read, rather than in a text box beside a list of names as
+   `brewDayScrollWidget.ui` has it: a page has room to show every step's directions at once. */
+.bt-insert-step {
+   display: flex;
+   gap: 0.4rem;
+   align-items: center;
+   flex-wrap: nowrap;
+}
+
+/* A step's name is a phrase, not a figure, so it is not held to the cell width.  The name is
+   also the part that gives way when the toolbar is short of room: a wrapped toolbar reads as
+   two unrelated rows of controls. */
+.bt-insert-step input {
+   flex: 1 1 auto;
+   border-color: var(--bt-rule);
+   min-width: 0;
+   max-width: 14rem;
+}
+
+.bt-insert-step .bt-narrow { flex: 0 0 auto; width: 5rem; min-width: 0; max-width: 5rem; }
+
+.bt-insert-step button { flex: 0 0 auto; }
+
+.bt-steps .bt-step-head {
+   display: flex;
+   gap: 0.5rem;
+   align-items: center;
+   justify-content: space-between;
+}
+
+.bt-steps .bt-step-name { flex: 1; max-width: none; font-weight: 600; }
+
+.bt-steps .bt-step-directions {
+   width: 100%;
+   margin-top: 0.25rem;
+   resize: vertical;
+}
+
 /* The brew day sheet is meant to be printed and carried to the kettle. */
 @media print {
    .bt-nav, .bt-header, .bt-tabs, .bt-toolbar, .bt-back, .bt-print-toolbar { display: none !important; }
+   /* An edited sheet still prints as a sheet: the fields are the text, not boxes to type in. */
+   .bt-row-actions { display: none !important; }
+   .bt-steps .bt-step-name, .bt-steps .bt-step-directions {
+      border: 0;
+      padding: 0;
+      background: none;
+      color: #000;
+      resize: none;
+   }
    /* The classic frame's chrome is a window, not a document: print what is in the pane. */
    .bt-menubar, .bt-tree-strip, .bt-splitter, .bt-drag-overlay { display: none !important; }
    .bt-classic, .bt-classic-body { display: block; height: auto; }
@@ -2075,3 +2122,4 @@ a.bt-context-item { text-decoration: none; }
    align-items: center;
    gap: 0.35rem;
 }
+

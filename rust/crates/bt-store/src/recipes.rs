@@ -188,6 +188,26 @@ async fn delete_children(store: &Store, table: &str, column: &str, id: i32) -> R
     Ok(())
 }
 
+/// Replace a recipe's instructions with the ones given.
+///
+/// Ported from the `m_instructions.removeAll()` at the top of `Recipe::generateInstructions`: a
+/// recipe owns its instructions outright, so writing a fresh sheet throws the old one away
+/// rather than marking it deleted and leaving it to accumulate.
+pub async fn set_instructions(
+    store: &Store,
+    recipe_id: i32,
+    rows: &[InstructionRow],
+) -> Result<Vec<InstructionRow>, StoreError> {
+    delete_children(store, "instruction", "recipe_id", recipe_id).await?;
+    let mut stored = Vec::with_capacity(rows.len());
+    for row in rows {
+        let row = InstructionRow { recipe_id: Some(recipe_id), ..row.clone() };
+        let id = tables::instruction::insert(store, &row).await?;
+        stored.push(InstructionRow { id, ..row });
+    }
+    Ok(stored)
+}
+
 /// How many recipes point at a mash, boil or fermentation.
 async fn recipes_using(store: &Store, column: &str, id: i32) -> Result<i64, StoreError> {
     let sql = store.placeholders(&format!("SELECT COUNT(*) FROM recipe WHERE {column} = ?"));

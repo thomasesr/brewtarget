@@ -94,6 +94,8 @@ async fn the_api_describes_itself() {
     // Brewing is a route of its own: it writes a brew log *and* the stock uses it caused.
     assert!(paths.contains_key("/api/recipes/{id}/brew"));
     assert!(paths.contains_key("/api/recipes/{id}/copy"));
+    // Writing the brew day sheet from the recipe, which replaces whatever it had.
+    assert!(paths.contains_key("/api/recipes/{id}/instructions/generate"));
     // Versioning: a snapshot, and the two ends of a recipe's ancestry.
     assert!(paths.contains_key("/api/recipes/{id}/snapshot"));
     assert!(paths.contains_key("/api/recipes/{id}/ancestors"));
@@ -102,7 +104,7 @@ async fn the_api_describes_itself() {
     assert!(paths.contains_key("/api/folders/{entity}"));
     // One group per table (list and read), plus the recipe, inventory, usage, transfer,
     // preference and folder routes written by hand.
-    assert_eq!(paths.len(), 39 * 2 + 10 + 3 + 1 + 2 + 1 + 1, "one group per table, plus the hand-written routes");
+    assert_eq!(paths.len(), 39 * 2 + 11 + 3 + 1 + 2 + 1 + 1, "one group per table, plus the hand-written routes");
 
     // The schemas the routes mention are described, not left as bare objects.
     let schemas = document["components"]["schemas"].as_object().expect("the schemas");

@@ -90,6 +90,15 @@ pub async fn version_guard(state: State<AppState>, request: Request, next: Next)
         return next.run(request).await;
     }
 
+    // Writing a recipe's brew day sheet throws the old instructions away, which is an edit of
+    // the recipe even though it reaches none of the tables above.
+    if table == "recipes" && segments.clone().eq(["instructions", "generate"]) {
+        if let Some(id) = id {
+            snapshot_if_needed(&state, id).await;
+        }
+        return next.run(request).await;
+    }
+
     // Rows a recipe owns.  For an update or delete the owning recipe comes from the stored row;
     // for a create it is the `recipe_id` in the body.
     if VERSIONED_TABLES.contains(&table) {

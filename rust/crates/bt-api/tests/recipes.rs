@@ -161,6 +161,38 @@ async fn there_is_a_sheet_to_brew_from() {
 }
 
 #[tokio::test]
+async fn the_sheet_can_be_written_into_the_recipe() {
+    let app = app("recipe-instructions").await;
+    let id = imported(&app).await;
+
+    // The file carried no INSTRUCTIONS, so the recipe starts with none of its own.
+    let (status, recipe) = request(&app, "GET", &format!("/api/recipes/{id}/full"), None).await;
+    assert_eq!(status, StatusCode::OK, "{recipe}");
+    assert!(recipe["instructions"].as_array().expect("a list").is_empty(), "nothing to begin with");
+
+    let (status, written) = request(&app, "POST", &format!("/api/recipes/{id}/instructions/generate"), None).await;
+    assert_eq!(status, StatusCode::OK, "{written}");
+    let written = written.as_array().expect("the instructions that were written").clone();
+    assert!(!written.is_empty(), "a recipe with a boil has something to do");
+    for (index, step) in written.iter().enumerate() {
+        assert_eq!(step["step_number"], index as i64 + 1, "numbered from one, in order");
+        assert_eq!(step["recipe_id"], id, "written into this recipe");
+        assert!(step["id"].as_i64().is_some_and(|id| id > 0), "stored, not just worked out: {step}");
+    }
+
+    // And they are the recipe's own from now on, rather than worked out afresh each time.
+    let (_, recipe) = request(&app, "GET", &format!("/api/recipes/{id}/full"), None).await;
+    assert_eq!(recipe["instructions"].as_array().expect("a list").len(), written.len());
+
+    // Asking again replaces the sheet rather than adding a second one to it.
+    let (status, again) = request(&app, "POST", &format!("/api/recipes/{id}/instructions/generate"), None).await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    assert_eq!(again.as_array().expect("a list").len(), written.len());
+    let (_, recipe) = request(&app, "GET", &format!("/api/recipes/{id}/full"), None).await;
+    assert_eq!(recipe["instructions"].as_array().expect("a list").len(), written.len(), "replaced, not appended");
+}
+
+#[tokio::test]
 async fn what_went_in_comes_back_out() {
     let app = app("recipe-export").await;
     imported(&app).await;

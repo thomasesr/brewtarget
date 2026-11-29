@@ -18,7 +18,7 @@ use axum::{Json, Router};
 use bt_calc::recipe::Calculated;
 use bt_model::recipe::{NewRecipe, Recipe};
 use bt_model::stock::Brewed;
-use bt_model::tables::RecipeRow;
+use bt_model::tables::{InstructionRow, RecipeRow};
 use serde::Serialize;
 
 use crate::error::{ApiError, ApiResult, ErrorBody};
@@ -31,6 +31,7 @@ pub fn routes() -> Router<AppState> {
         .route("/{id}/full", get(full))
         .route("/{id}/calculated", get(calculated))
         .route("/{id}/brewday", get(brewday))
+        .route("/{id}/instructions/generate", post(generate_instructions))
         .route("/{id}/brew", post(brew))
         .route("/{id}/copy", post(copy))
         .route("/{id}/snapshot", post(snapshot))
@@ -187,6 +188,46 @@ async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult
 }
 
 #[utoipa::path(
+    post, path = "/api/recipes/{id}/instructions/generate", tag = "recipes",
+    params(("id" = i32, Path, description = "The key of the recipe")),
+    responses(
+        (status = 200, description = "The instructions that were written", body = Vec<InstructionRow>),
+        (status = 404, description = "No recipe with that key", body = ErrorBody),
+        (status = 409, description = "The recipe is locked", body = ErrorBody),
+    ),
+)]
+/// Write a recipe's brew day instructions from the recipe itself.
+///
+/// Ported from `BrewDayScrollWidget::generateInstructions`, which calls
+/// `Recipe::generateInstructions`.  The old sheet goes: the Qt application warns that this is
+/// not undoable and then replaces it wholesale, so the warning is the interface's job and this
+/// is the replacement.
+async fn generate_instructions(
+    State(state): State<AppState>,
+    Path(id): Path<i32>,
+) -> ApiResult<Json<Vec<InstructionRow>>> {
+    let recipe = load(&state, id).await?;
+    if recipe.is_locked() {
+        return Err(ApiError::Locked(format!("recipe {id} is locked")));
+    }
+
+    let written: Vec<InstructionRow> = bt_calc::instructions::generate(&recipe)
+        .into_iter()
+        .map(|instruction| InstructionRow {
+            step_number: Some(instruction.step_number),
+            directions: Some(instruction.directions),
+            interval_mins: Some(instruction.interval_mins),
+            name: Some(instruction.name),
+            deleted: Some(false),
+            recipe_id: Some(id),
+            ..Default::default()
+        })
+        .collect();
+
+    Ok(Json(bt_store::recipes::set_instructions(state.store(), id, &written).await?))
+}
+
+#[utoipa::path(
     post, path = "/api/recipes/{id}/brew", tag = "recipes",
     params(("id" = i32, Path, description = "The key of the recipe")),
     responses(
@@ -296,7 +337,28 @@ async fn descendants(State(state): State<AppState>, Path(id): Path<i32>) -> ApiR
 /// The recipe routes, for the API description.
 #[derive(utoipa::OpenApi)]
 #[openapi(
-    paths(full, calculated, brewday, create, remove, brew, copy, list, snapshot, ancestors, descendants),
-    components(schemas(Brewday, BrewdayStep, NewRecipe, Brewed, RecipeRow, bt_model::stock::Unaccounted))
+    paths(
+        full,
+        calculated,
+        brewday,
+        generate_instructions,
+        create,
+        remove,
+        brew,
+        copy,
+        list,
+        snapshot,
+        ancestors,
+        descendants
+    ),
+    components(schemas(
+        Brewday,
+        BrewdayStep,
+        NewRecipe,
+        Brewed,
+        RecipeRow,
+        InstructionRow,
+        bt_model::stock::Unaccounted
+    ))
 )]
 pub struct RecipeApi;

@@ -376,6 +376,15 @@ impl Client {
         self.send(reqwest::Method::POST, &format!("/recipes/{id}/brew"), &serde_json::Value::Null).await
     }
 
+    /// Write a recipe's brew day instructions from the recipe itself, replacing any it has.
+    ///
+    /// Not undoable, which is why the Qt application asks before doing it.  The asking is this
+    /// interface's job too; by the time this is called the brewer has said yes.
+    pub async fn generate_instructions(&self, id: i32) -> Result<Vec<InstructionRow>, ApiError> {
+        self.send(reqwest::Method::POST, &format!("/recipes/{id}/instructions/generate"), &serde_json::Value::Null)
+            .await
+    }
+
     /// Every folder that things of one kind are filed in, each with its full path.
     pub async fn folders(&self, entity: &str) -> Result<Vec<Folder>, ApiError> {
         self.get(&format!("/folders/{entity}")).await
