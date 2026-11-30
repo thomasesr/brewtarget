@@ -33,17 +33,22 @@ pub enum Align {
 /// One column: what it is called and how it is read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Column {
-    pub header: &'static str,
+    /// What the heading reads, already in the language on screen.
+    ///
+    /// Resolved as the column is built rather than as it is drawn, because a column can be
+    /// named two ways -- by a message of this interface's own, or by the name `bt-model`
+    /// gives the field -- and the drawing should not have to know which.
+    pub header: String,
     pub align: Align,
 }
 
 impl Column {
-    pub fn text(header: &'static str) -> Self {
-        Self { header, align: Align::Start }
+    pub fn text(header: &str) -> Self {
+        Self { header: crate::i18n::message(header), align: Align::Start }
     }
 
-    pub fn number(header: &'static str) -> Self {
-        Self { header, align: Align::End }
+    pub fn number(header: &str) -> Self {
+        Self { header: crate::i18n::message(header), align: Align::End }
     }
 
     /// A column headed by whatever the application calls that column.
@@ -202,7 +207,7 @@ pub fn SortableHeadings(
                                 .unwrap_or(Sort { column: index, descending: false });
                             sort.set(Some(next));
                         },
-                        {crate::i18n::message(column.header)}
+                        "{column.header}"
                         match chosen {
                             Some(chosen) if chosen.column == index => {
                                 if chosen.descending { " ▾" } else { " ▴" }
@@ -235,7 +240,7 @@ pub fn DataTable(columns: Vec<Column>, rows: Vec<Cells>) -> Element {
                 thead {
                     tr {
                         for column in columns.iter() {
-                            th { class: column.class(), {crate::i18n::message(column.header)} }
+                            th { class: column.class(), "{column.header}" }
                         }
                     }
                 }
@@ -273,7 +278,7 @@ pub fn CatalogueTable(
     let mut selected = use_signal(BTreeSet::<i32>::new);
     let mut confirming = use_signal(|| false);
     let add = rsx! {
-        OpenEditor { which, editing: Editing::New, class: "bt-primary bt-add", "New {which.singular()}" }
+        OpenEditor { which, editing: Editing::New, class: "bt-primary bt-add", {which.new_title()} }
     };
 
     if rows.is_empty() {

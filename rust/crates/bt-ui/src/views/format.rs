@@ -53,7 +53,7 @@ pub fn percent(value: Option<f64>) -> String {
 /// `tools/extract-labels.py`.
 pub fn label<T>(value: Result<Option<T>, UnknownValue>, display_name: impl Fn(&T) -> &'static str) -> String {
     match value {
-        Ok(Some(value)) => display_name(&value).to_owned(),
+        Ok(Some(value)) => shown(display_name(&value)),
         Ok(None) => NOTHING.to_owned(),
         // A value this build does not recognise is shown rather than hidden: it is in the
         // database, and a user looking for it should be able to see that it is there.
@@ -65,16 +65,44 @@ pub fn label<T>(value: Result<Option<T>, UnknownValue>, display_name: impl Fn(&T
 ///
 /// For the things the interface shows that no column holds -- the inventory a catalogue ends
 /// with is worked out from the stock purchases, not stored.
-pub fn property_label(property: &'static str) -> &'static str {
-    bt_model::tables::label_for_property(property).unwrap_or(property)
+pub fn property_label(property: &'static str) -> String {
+    shown(bt_model::tables::label_for_property(property).unwrap_or(property))
 }
 
 /// What a column is called when it is shown.
 ///
 /// Falls back to the column name, which is at least true, for the few columns the C++ never
 /// shows and therefore never named.
-pub fn column_label(table: &str, column: &'static str) -> &'static str {
-    bt_model::tables::label_for(table, column).unwrap_or(column)
+pub fn column_label(table: &str, column: &'static str) -> String {
+    shown(bt_model::tables::label_for(table, column).unwrap_or(column))
+}
+
+/// One of the model's own names, in the language on screen.
+///
+/// `bt-model` is shared with the server and is not translated: what the database stores and
+/// what the API answers are the English it has always been.  This is the interface deciding
+/// what to *draw*, and nothing else.  A name the model did not give -- a column the C++ never
+/// labelled -- is shown as it is.
+pub fn shown(english: &str) -> String {
+    let english = without_marker(english);
+    match crate::generated::model_labels::key_for(english) {
+        Some(key) => crate::i18n::message(key),
+        None => english.to_owned(),
+    }
+}
+
+/// A stored enum spelling without the marker that tells two of them apart.
+///
+/// `Fermentable::Type` stores fruit as `Adjunct<!--Fruit-->`: the comment is how the C++
+/// keeps three kinds of adjunct distinct in the database and for its translators, and is not
+/// meant to be read.  Qt shows these through `EnumDisplayNameMapping`, which is not extracted
+/// yet (PLAN.md §7.2), so until it is, the stored spelling is what there is -- and it has to
+/// have the marker taken off it before anyone sees it.
+fn without_marker(value: &str) -> &str {
+    match value.find("<!--") {
+        Some(at) => value[..at].trim_end(),
+        None => value,
+    }
 }
 
 /// A malt's colour in SRM, which is what the catalogue shows, from the degrees Lovibond the

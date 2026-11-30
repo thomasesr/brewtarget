@@ -523,8 +523,8 @@ pub fn Screen(which: super::Which, editing: Editing) -> Element {
     rsx! {
         h2 {
             match editing {
-                Editing::New => format!("New {}", which.singular()),
-                Editing::Existing(_) => format!("Edit {}", which.singular()),
+                Editing::New => which.new_title(),
+                Editing::Existing(_) => which.edit_title(),
             }
         }
         Editor {
@@ -546,8 +546,8 @@ pub fn Screen(which: super::Which, editing: Editing) -> Element {
 #[component]
 pub fn OpenEditor(which: super::Which, editing: Editing, class: String, children: Element) -> Element {
     let title = match editing {
-        Editing::New => format!("New {}", which.singular()),
-        Editing::Existing(_) => format!("Edit {}", which.singular()),
+        Editing::New => which.new_title(),
+        Editing::Existing(_) => which.edit_title(),
     };
     let route = match editing {
         Editing::New => crate::route::Route::NewEntry { which },

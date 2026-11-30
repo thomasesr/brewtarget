@@ -1724,6 +1724,11 @@ select.bt-live-input:focus-visible {
    font-variant-numeric: tabular-nums;
    text-align: inherit;
 }
+/* A translated word is usually longer than its English original -- "Mash" becomes
+   "Mosturação" -- so a cell's control needs room to say so rather than clipping. */
+.bt-table select.bt-cell-input { min-width: 7.5rem; max-width: none; }
+.bt-table input.bt-cell-input { min-width: 4.5rem; }
+
 .bt-cell-input:hover { border-color: var(--bt-rule); }
 .bt-cell-input:focus-visible {
    border-color: var(--bt-wort);

@@ -2391,21 +2391,21 @@ impl WaterIon {
     /// stored and what is shown are different strings, and neither follows from the other.
     pub fn display_name(&self) -> &'static str {
         match self {
-            Self::Bicarbonate => "Bicarbonate (HCOââ»)",
-            Self::Calcium => "Calcium (CaÂ²âº)",
-            Self::Carbonate => "Carbonate (COâÂ²â»)",
-            Self::Chloride => "Chloride (Clâ»)",
-            Self::Copper => "Copper (CuÂ²âº)",
-            Self::Iron => "Iron (FeÂ²âº)",
-            Self::Magnesium => "Magnesium (MgÂ²âº)",
-            Self::Manganese => "Manganese (MnÂ²âº)",
-            Self::Nitrate => "Nitrate (NOââ»)",
-            Self::Nitrite => "Nitrite (NOââ»)",
-            Self::Phosphate => "Phosphate (POâÂ³â»)",
-            Self::Potassium => "Potassium (Kâº)",
-            Self::Sodium => "Sodium (Naâº)",
-            Self::Sulfate => "Sulfate (SOâÂ²â»)",
-            Self::Zinc => "Zinc (ZnÂ²âº)",
+            Self::Bicarbonate => "Bicarbonate (HCO₃⁻)",
+            Self::Calcium => "Calcium (Ca²⁺)",
+            Self::Carbonate => "Carbonate (CO₃²⁻)",
+            Self::Chloride => "Chloride (Cl⁻)",
+            Self::Copper => "Copper (Cu²⁺)",
+            Self::Iron => "Iron (Fe²⁺)",
+            Self::Magnesium => "Magnesium (Mg²⁺)",
+            Self::Manganese => "Manganese (Mn²⁺)",
+            Self::Nitrate => "Nitrate (NO₃⁻)",
+            Self::Nitrite => "Nitrite (NO₂⁻)",
+            Self::Phosphate => "Phosphate (PO₄³⁻)",
+            Self::Potassium => "Potassium (K⁺)",
+            Self::Sodium => "Sodium (Na⁺)",
+            Self::Sulfate => "Sulfate (SO₄²⁻)",
+            Self::Zinc => "Zinc (Zn²⁺)",
         }
     }
 }

@@ -510,7 +510,7 @@ pub fn Tree(kind: String, of: TreeOf, columns: Vec<Column>, nodes: Vec<TreeNode>
                             r#type: "button",
                             class: "bt-tree-heading",
                             onclick: move |_| toggle_sort(&mut sort, index + 1),
-                            {crate::i18n::message(column.header)}
+                            "{column.header}"
                             span { class: "bt-sort", "{sort_mark(sort(), index + 1)}" }
                         }
                         Grip { column: index + 1, start: settled.clone(), scale, widths, resize }

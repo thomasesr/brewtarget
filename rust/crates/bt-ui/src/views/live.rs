@@ -493,7 +493,7 @@ impl Cell {
             Self::Words { value, options, .. } => options
                 .iter()
                 .find(|(stored, _)| Some(*stored) == value.as_deref())
-                .map(|(_, shown)| (*shown).to_owned())
+                .map(|(_, shown)| super::format::shown(shown))
                 .unwrap_or_else(|| super::format::NOTHING.to_owned()),
         }
     }
@@ -632,7 +632,14 @@ pub fn TableCell(cell: Cell, #[props(default)] locked: bool) -> Element {
                     },
                     option { value: "", selected: current.is_empty(), "{super::format::NOTHING}" }
                     for (stored, label) in options.iter() {
-                        option { key: "{stored}", value: "{stored}", selected: *stored == current, "{label}" }
+                        // The value stored is the database's spelling; the words beside it are
+                        // the brewer's, so they are looked up and the spelling is not.
+                        option {
+                            key: "{stored}",
+                            value: "{stored}",
+                            selected: *stored == current,
+                            {super::format::shown(label)}
+                        }
                     }
                 }
             }

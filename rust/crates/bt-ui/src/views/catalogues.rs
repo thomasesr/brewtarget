@@ -73,7 +73,12 @@ macro_rules! catalogue {
 
             let mut columns: Vec<Column> = vec![$(Column::of($table, $column, $align)),+];
             if super::Which::stocked($table).is_some() {
-                columns.push(Column::number(super::format::property_label("Ingredient::totalInventory")));
+                // The label is the model's, so it is looked up there and arrives translated;
+                // `Column::number` is for a message of this interface's own.
+                columns.push(Column {
+                    header: super::format::property_label("Ingredient::totalInventory"),
+                    align: super::table::Align::End,
+                });
             }
             columns.push(Column::number("catalogues-n-recipes"));
             match &*rows.read_unchecked() {

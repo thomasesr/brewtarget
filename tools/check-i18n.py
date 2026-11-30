@@ -92,7 +92,9 @@ def literals_left() -> list[tuple[str, str]]:
     """Strings still written into the markup, which a brewer would read untranslated."""
     left: list[tuple[str, str]] = []
     for path in sorted(SOURCE.rglob("*.rs")):
-        if path.name == "i18n.rs":
+        # Generated code is not written by hand and so is not work to do by hand; the model's
+        # label table is English on purpose, being the thing the keys are looked up by.
+        if path.name == "i18n.rs" or "generated" in path.parts:
             continue
         in_test = False
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):

@@ -103,6 +103,26 @@ impl Addable {
         }
     }
 
+    /// "Add Hop", and the rest.  One phrase each, for the reason `Which::new_title` gives.
+    pub fn add_title(self) -> String {
+        match self {
+            Self::Fermentable => t!("additions-add-fermentable"),
+            Self::Hop => t!("additions-add-hop"),
+            Self::Misc => t!("additions-add-misc"),
+            Self::Yeast => t!("additions-add-yeast"),
+        }
+    }
+
+    /// "Edit Hop", and the rest.
+    pub fn edit_title(self) -> String {
+        match self {
+            Self::Fermentable => t!("additions-edit-fermentable"),
+            Self::Hop => t!("additions-edit-hop"),
+            Self::Misc => t!("additions-edit-misc"),
+            Self::Yeast => t!("additions-edit-yeast"),
+        }
+    }
+
     pub fn singular(self) -> String {
         match self {
             Self::Fermentable => t!("kind-fermentable"),
@@ -222,6 +242,42 @@ impl Which {
             Self::Mashes => t!("kind-mash"),
             Self::Boils => t!("kind-boil"),
             Self::Fermentations => t!("kind-fermentation"),
+        }
+    }
+
+    /// "New Style", and the rest.
+    ///
+    /// A phrase each rather than the word "New" joined to the thing's name: in most languages
+    /// an adjective agrees with its noun -- "novo estilo" but "nova receita" -- so the two
+    /// cannot be assembled from separate messages and come out right.
+    pub fn new_title(self) -> String {
+        match self {
+            Self::Fermentables => t!("catalogue-new-fermentable"),
+            Self::Hops => t!("catalogue-new-hop"),
+            Self::Miscs => t!("catalogue-new-misc"),
+            Self::Yeasts => t!("catalogue-new-yeast"),
+            Self::Waters => t!("catalogue-new-water"),
+            Self::Styles => t!("catalogue-new-style"),
+            Self::Equipments => t!("catalogue-new-equipment"),
+            Self::Mashes => t!("catalogue-new-mash"),
+            Self::Boils => t!("catalogue-new-boil"),
+            Self::Fermentations => t!("catalogue-new-fermentation"),
+        }
+    }
+
+    /// "Edit Style", and the rest.  Separate for the same reason.
+    pub fn edit_title(self) -> String {
+        match self {
+            Self::Fermentables => t!("catalogue-edit-fermentable"),
+            Self::Hops => t!("catalogue-edit-hop"),
+            Self::Miscs => t!("catalogue-edit-misc"),
+            Self::Yeasts => t!("catalogue-edit-yeast"),
+            Self::Waters => t!("catalogue-edit-water"),
+            Self::Styles => t!("catalogue-edit-style"),
+            Self::Equipments => t!("catalogue-edit-equipment"),
+            Self::Mashes => t!("catalogue-edit-mash"),
+            Self::Boils => t!("catalogue-edit-boil"),
+            Self::Fermentations => t!("catalogue-edit-fermentation"),
         }
     }
 

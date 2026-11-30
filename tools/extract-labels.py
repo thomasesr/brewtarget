@@ -54,8 +54,17 @@ DISPLAY_ENTRY_RE = re.compile(
 
 
 def unescape(text: str) -> str:
-    """Resolve the escapes a C++ string literal may contain."""
-    return text.encode().decode("unicode_escape")
+    """Resolve the escapes a C++ string literal may contain.
+
+    Through latin-1 rather than UTF-8: `unicode_escape` decodes its input one byte at a
+    time, so encoding to UTF-8 first turns `N°` into `NÂ°` -- every character above ASCII
+    comes out doubly encoded.  `backslashreplace` carries anything above U+00FF through as
+    an escape, which `unicode_escape` then puts back.
+    """
+    text = text.encode("latin-1", "backslashreplace").decode("unicode_escape")
+    # Qt writes a literal percent as `%%`, the way it writes a literal ampersand as `&&`.
+    # Neither means anything outside Qt, and both were being shown as typed.
+    return text.replace("%%", "%").replace("&&", "&")
 
 
 def labels_in(text: str, file_name: str) -> dict[str, str]:

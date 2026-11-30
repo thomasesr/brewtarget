@@ -503,7 +503,7 @@ fn UnitConversion() -> Element {
                     value: "{from()}",
                     onchange: move |event| from.set(event.value()),
                     for unit in units.iter() {
-                        option { key: "{unit.name()}", value: "{unit.name()}", "{unit.name()}" }
+                        option { key: "{unit.name()}", value: "{unit.name()}", {super::format::shown(unit.name())} }
                     }
                 }
             }
@@ -514,7 +514,7 @@ fn UnitConversion() -> Element {
                     value: "{to()}",
                     onchange: move |event| to.set(event.value()),
                     for unit in units.iter() {
-                        option { key: "{unit.name()}", value: "{unit.name()}", "{unit.name()}" }
+                        option { key: "{unit.name()}", value: "{unit.name()}", {super::format::shown(unit.name())} }
                     }
                 }
             }

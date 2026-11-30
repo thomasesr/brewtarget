@@ -393,7 +393,7 @@ fn hop_note(
 ) -> String {
     let name = addition.ingredient.as_ref().and_then(|hop| hop.name.clone()).unwrap_or_default();
     match addition.addition.amount() {
-        Some(amount) => format!("{} {} {}", amount.quantity, amount.unit.name(), name),
+        Some(amount) => format!("{} {} {}", amount.quantity, super::format::shown(amount.unit.name()), name),
         None => name,
     }
 }

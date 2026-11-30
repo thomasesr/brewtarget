@@ -600,7 +600,7 @@ fn perform(mut context: Context) {
                     &mut context.dialog,
                     context.navigator,
                     DialogKind::Editor {
-                        title: format!("New {}", which.singular()),
+                        title: which.new_title(),
                         table: table.to_owned(),
                         editing: Editing::New,
                         fixed: Vec::new(),
@@ -625,7 +625,7 @@ fn perform(mut context: Context) {
                     &mut context.dialog,
                     context.navigator,
                     DialogKind::Editor {
-                        title: format!("Edit {}", which.singular()),
+                        title: which.edit_title(),
                         table: table.to_owned(),
                         editing: Editing::Existing(id),
                         fixed: Vec::new(),
@@ -646,7 +646,7 @@ fn perform(mut context: Context) {
                 &mut context.dialog,
                 context.navigator,
                 DialogKind::Editor {
-                    title: t!("add-thing", thing = kind.singular()),
+                    title: kind.add_title(),
                     table: kind.table().to_owned(),
                     editing: Editing::New,
                     fixed: vec![

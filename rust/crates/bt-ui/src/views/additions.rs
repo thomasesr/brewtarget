@@ -279,8 +279,8 @@ pub fn AdditionEditor(recipe: i32, kind: super::Addable, editing: super::editor:
         Link { to: back.clone(), class: "bt-link bt-back", {t!("back-to-recipe")} }
         h2 {
             match editing {
-                super::editor::Editing::New => t!("add-thing", thing = kind.singular()),
-                super::editor::Editing::Existing(_) => format!("Edit {}", kind.singular()),
+                super::editor::Editing::New => kind.add_title(),
+                super::editor::Editing::Existing(_) => kind.edit_title(),
             }
         }
         super::editor::Editor {
@@ -313,14 +313,14 @@ fn AdditionTable(
     let add = rsx! {
         Open {
             kind: DialogKind::Editor {
-                title: t!("add-thing", thing = kind.singular()),
+                title: kind.add_title(),
                 table: kind.table().to_owned(),
                 editing: super::editor::Editing::New,
                 fixed: vec![("recipe_id".to_owned(), serde_json::Value::from(recipe))],
             },
             route: Route::AddToRecipe { recipe, kind },
             class: "bt-primary bt-add",
-            {t!("add-thing", thing = kind.singular())}
+            {kind.add_title()}
         }
     };
 
@@ -336,7 +336,7 @@ fn AdditionTable(
                     thead {
                         tr {
                             for column in columns.iter() {
-                                th { class: column.class(), {crate::i18n::message(column.header)} }
+                                th { class: column.class(), "{column.header}" }
                             }
                             if !locked {
                                 th { class: "bt-cell", span { class: "bt-hidden", {t!("classic-menu-edit")} } }
@@ -355,7 +355,7 @@ fn AdditionTable(
                                     td { class: "bt-cell bt-row-actions",
                                         Open {
                                             kind: DialogKind::Editor {
-                                                title: format!("Edit {}", kind.singular()),
+                                                title: kind.edit_title(),
                                                 table: kind.table().to_owned(),
                                                 editing: super::editor::Editing::Existing(*id),
                                                 fixed: vec![("recipe_id".to_owned(), serde_json::Value::from(recipe))],
@@ -461,7 +461,7 @@ fn addition_cells<Row: IngredientAmount + bt_model::recipe::HasStage + serde::Se
         live::Cell::Number {
             value: amount.as_ref().map(|amount| amount.quantity),
             precision: 3,
-            suffix: amount.as_ref().map(|amount| amount.unit.name().to_owned()).unwrap_or_default(),
+            suffix: amount.as_ref().map(|amount| super::format::shown(amount.unit.name())).unwrap_or_default(),
             edit: edit("quantity"),
         },
         live::Cell::Words {

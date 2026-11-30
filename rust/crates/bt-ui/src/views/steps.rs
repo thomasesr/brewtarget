@@ -76,6 +76,24 @@ impl StepKind {
         self.owner_column()
     }
 
+    /// "Add Mash Step", and the rest.  One phrase each, as the other kinds have.
+    pub fn add_title(self) -> String {
+        match self {
+            Self::Mash => t!("steps-add-mash-step"),
+            Self::Boil => t!("steps-add-boil-step"),
+            Self::Fermentation => t!("steps-add-fermentation-step"),
+        }
+    }
+
+    /// "Edit Mash Step", and the rest.
+    pub fn edit_title(self) -> String {
+        match self {
+            Self::Mash => t!("steps-edit-mash-step"),
+            Self::Boil => t!("steps-edit-boil-step"),
+            Self::Fermentation => t!("steps-edit-fermentation-step"),
+        }
+    }
+
     pub fn singular(self) -> String {
         match self {
             Self::Mash => t!("steps-mash-step"),
@@ -371,7 +389,7 @@ fn StepTable(
                     kind: DialogKind::Step { recipe, kind, editing: super::editor::Editing::New },
                     route: Route::NewStep { recipe, kind },
                     class: "bt-primary bt-add",
-                    {t!("add-thing", thing = kind.singular())}
+                    {kind.add_title()}
                 }
             }
         }
@@ -383,7 +401,7 @@ fn StepTable(
                     thead {
                         tr {
                             for column in columns.iter() {
-                                th { class: column.class(), {crate::i18n::message(column.header)} }
+                                th { class: column.class(), "{column.header}" }
                             }
                             if !locked {
                                 th { class: "bt-cell", span { class: "bt-hidden", {t!("classic-menu-edit")} } }
@@ -479,8 +497,8 @@ pub fn StepEditor(recipe: i32, kind: StepKind, editing: super::editor::Editing) 
         Link { to: back.clone(), class: "bt-link bt-back", {t!("back-to-recipe")} }
         h2 {
             match editing {
-                super::editor::Editing::New => t!("add-thing", thing = kind.singular()),
-                super::editor::Editing::Existing(_) => format!("Edit {}", kind.singular()),
+                super::editor::Editing::New => kind.add_title(),
+                super::editor::Editing::Existing(_) => kind.edit_title(),
             }
         }
         StepForm {
