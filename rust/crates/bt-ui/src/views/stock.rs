@@ -169,6 +169,9 @@ pub fn Purchase(kind: StockKind, ingredient: Option<i32>) -> Element {
             let (client, kind) = (client.clone(), kind);
             async move {
                 let mut rows = client.rows(kind.table()).await.unwrap_or_default();
+                // Nothing deleted is offered to buy, as `getAllDisplayable` has it: the row
+                // stays so that what refers to it still resolves, and is listed nowhere.
+                rows.retain(|row| !row.get("deleted").and_then(Value::as_bool).unwrap_or(false));
                 rows.sort_by_key(name_of);
                 rows
             }

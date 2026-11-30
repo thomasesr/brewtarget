@@ -76,7 +76,7 @@ a text box the brewer has to spell into. The Qt dialogs work this way and so mus
 | An enumerated column (`stage`, `ftype`, `form`) | `select` of its values, stored spelling in, shown name out |
 | A row of another table (`style_id`, `equipment_id`) | `select` of those rows, by name, storing the key |
 | A unit (`unit`) | `select` from `bt-measure`, not typed |
-| Yes or no | `select`, with "not set" where the column is nullable |
+| Yes or no | a checkbox -- unticked is false, which is how an unset flag already reads |
 | A number | `inputmode="decimal"`, never `type="number"` -- see below |
 | A date | `type="date"` |
 | A name, a note, free prose | a text box, which is the only case that earns one |

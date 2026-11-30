@@ -477,13 +477,14 @@ pub fn FieldControl(
                 }
             }
         } else if field.kind == BaseType::Bool {
-            select {
+            // A yes-or-no is a checkbox.  The column is nullable, as nearly all of them are,
+            // but there is no third thing a flag can be: unticked is false, which is how the
+            // rest of the interface already reads an unset one.
+            input {
                 id: "{id}",
-                value: "{value}",
-                onchange: move |event| on_change.call(event.value()),
-                option { value: "", "—" }
-                option { value: "true", {t!("classic-yes")} }
-                option { value: "false", {t!("common-no")} }
+                r#type: "checkbox",
+                checked: value == "true",
+                onchange: move |event| on_change.call(event.checked().to_string()),
             }
         } else if is_long_text(&field) {
             textarea { id: "{id}", rows: "3", value: "{value}", oninput: move |event| on_change.call(event.value()) }
@@ -653,7 +654,7 @@ pub fn arrangement(table: &str, fixed: &[(String, Value)]) -> Vec<Page> {
             title: "Details",
             fields: editable_columns(table)
                 .iter()
-                .filter(|field| !is_fixed(field.column) && !is_internal(field.column))
+                .filter(|field| !is_fixed(field.column))
                 .map(|field| Shown { label: field.label, group: None, read_only: false, editable: Some(*field) })
                 .collect(),
         }],
@@ -661,15 +662,6 @@ pub fn arrangement(table: &str, fixed: &[(String, Value)]) -> Vec<Page> {
 }
 
 /// The Qt dialog's tabs, with anything it does not cover added on the end.
-/// Columns the interface manages for itself, which no form should offer.
-///
-/// `deleted` is the soft-delete flag: an addition is removed with the Remove button, which
-/// sets it.  Offering it as a field is one more way to get a recipe into a state nobody
-/// asked for -- see "Forms offer choices, not blank boxes" in AGENTS.md.
-fn is_internal(column: &str) -> bool {
-    matches!(column, "deleted" | "display" | "folder")
-}
-
 fn from_dialog(
     table: &str,
     form: &'static [FormTab],
@@ -683,7 +675,7 @@ fn from_dialog(
             fields: tab
                 .fields
                 .iter()
-                .filter(|field| !is_fixed(field.column) && !is_internal(field.column))
+                .filter(|field| !is_fixed(field.column))
                 .map(|field| Shown {
                     label: field.label,
                     group: field.group,
