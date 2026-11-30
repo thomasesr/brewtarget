@@ -403,6 +403,18 @@ pub fn Editor(
     }
 }
 
+/// The units an amount may be given in, by the name the database stores.
+///
+/// Sorted by what they measure and then by name, so the list reads as three groups rather
+/// than as one alphabet.
+fn amount_units() -> Vec<(&'static str, String)> {
+    let mut units: Vec<bt_measure::Unit> = bt_measure::Unit::all()
+        .filter(|unit| matches!(unit.physical_quantity(), "Mass" | "Volume" | "Count"))
+        .collect();
+    units.sort_by_key(|unit| (unit.physical_quantity(), unit.name()));
+    units.into_iter().map(|unit| (unit.name(), super::format::shown(unit.name()))).collect()
+}
+
 /// The control for one column: an input, a select or a textarea, with no label and no wrapper.
 ///
 /// This is what the two renderers share.  The modern editor puts it under a label in a grid
@@ -437,6 +449,19 @@ pub fn FieldControl(
                 option { value: "", "—" }
                 for (key, name) in choices.iter() {
                     option { key: "{key}", value: "{key}", "{name}" }
+                }
+            }
+        } else if field.column == "unit" {
+            // A unit is not free text: the database stores a unit's name, and `bt-measure`
+            // is the list of names there are.  An amount is given by mass, by volume or by
+            // count -- `IngredientAmount` -- so those are the ones offered.
+            select {
+                id: "{id}",
+                value: "{value}",
+                onchange: move |event| on_change.call(event.value()),
+                option { value: "", "—" }
+                for (stored, shown) in amount_units() {
+                    option { key: "{stored}", value: "{stored}", "{shown}" }
                 }
             }
         } else if !field.choices.is_empty() {
@@ -628,7 +653,7 @@ pub fn arrangement(table: &str, fixed: &[(String, Value)]) -> Vec<Page> {
             title: "Details",
             fields: editable_columns(table)
                 .iter()
-                .filter(|field| !is_fixed(field.column))
+                .filter(|field| !is_fixed(field.column) && !is_internal(field.column))
                 .map(|field| Shown { label: field.label, group: None, read_only: false, editable: Some(*field) })
                 .collect(),
         }],
@@ -636,6 +661,15 @@ pub fn arrangement(table: &str, fixed: &[(String, Value)]) -> Vec<Page> {
 }
 
 /// The Qt dialog's tabs, with anything it does not cover added on the end.
+/// Columns the interface manages for itself, which no form should offer.
+///
+/// `deleted` is the soft-delete flag: an addition is removed with the Remove button, which
+/// sets it.  Offering it as a field is one more way to get a recipe into a state nobody
+/// asked for -- see "Forms offer choices, not blank boxes" in AGENTS.md.
+fn is_internal(column: &str) -> bool {
+    matches!(column, "deleted" | "display" | "folder")
+}
+
 fn from_dialog(
     table: &str,
     form: &'static [FormTab],
@@ -649,7 +683,7 @@ fn from_dialog(
             fields: tab
                 .fields
                 .iter()
-                .filter(|field| !is_fixed(field.column))
+                .filter(|field| !is_fixed(field.column) && !is_internal(field.column))
                 .map(|field| Shown {
                     label: field.label,
                     group: field.group,

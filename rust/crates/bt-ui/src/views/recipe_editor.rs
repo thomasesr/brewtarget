@@ -155,7 +155,7 @@ pub fn New(#[props(default)] on_done: Option<EventHandler<()>>) -> Element {
         event.prevent_default();
         let client = client.clone();
         if name().trim().is_empty() {
-            problem.set(Some("a recipe needs a name".to_owned()));
+            problem.set(Some(t!("recipe-editor-needs-a-name").to_owned()));
             return;
         }
         let blank = NewRecipe::named("");
@@ -352,7 +352,7 @@ fn Editing(recipe: Recipe, #[props(default)] on_done: Option<EventHandler<()>>) 
             event.prevent_default();
             let client = client.clone();
             if name().trim().is_empty() {
-                problem.set(Some("a recipe needs a name".to_owned()));
+                problem.set(Some(t!("recipe-editor-needs-a-name").to_owned()));
                 return;
             }
             let wanted_folder = folder().trim().to_owned();

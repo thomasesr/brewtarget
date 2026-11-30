@@ -677,7 +677,7 @@ fn perform(mut context: Context) {
         Act::NewFolder => {
             let name = context.typed.trim().trim_matches('/').to_owned();
             if name.is_empty() {
-                context.failed("give the folder a name");
+                context.failed(t!("context-name-the-folder"));
                 return;
             }
             let path = match context.target.parent() {
@@ -695,7 +695,7 @@ fn perform(mut context: Context) {
         Act::Rename => {
             let name = context.typed.trim().to_owned();
             if name.is_empty() {
-                context.failed("give it a name");
+                context.failed(t!("context-name-it"));
                 return;
             }
             // A folder's path is rebuilt from its name and its parent, so renaming one is a

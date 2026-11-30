@@ -56,7 +56,11 @@ DEFINED_RE = re.compile(r"^([a-zA-Z][a-zA-Z0-9_-]*)\s*=", re.MULTILINE)
 # A literal may span lines too, so the scan is over the whole file rather than line by line.
 LITERAL_RE = re.compile(r'"((?:[^"\\]|\\.)*)"', re.S)
 # A CSS media feature, a Rust path and a lower-case identifier are not things anyone reads.
-NOT_PROSE_RE = re.compile(r"^[a-z0-9_\-/.]+$|^bt-|^/|^#|::|^\([a-z-]+:")
+NOT_PROSE_RE = re.compile(
+    r"^[a-z0-9_\-/.]+$|^bt-|^/|^#|::|^\([a-z-]+:"
+    # A value that is only an interpolation, or is CSS, is not words anyone reads.
+    r"|^\{|rgb\(|linear-gradient|^[a-z-]+:\s"
+)
 # A chemical formula and a unit symbol are written the same in every language.  Translating
 # them would be a mistake rather than an improvement, so they are not work.
 SYMBOLS = {
@@ -124,6 +128,9 @@ def literals_left() -> list[tuple[str, str]]:
         # Comments are not shown to anyone either.  Emptied rather than removed, so that what
         # is left still falls on the line it came from.
         text = re.sub(r"^[ \t]*(?://|#\[|#!).*$", "", text, flags=re.M)
+        # An `expect`/`unwrap_or_else` message explains a panic to whoever reads the log; it
+        # is never drawn on a screen.
+        text = re.sub(r"\.expect\(\s*\"(?:[^\"\\]|\\.)*\"\s*\)", ".expect()", text)
         for match in LITERAL_RE.finditer(text):
             value = " ".join(match.group(1).split())
             if len(value) < 2 or not re.search(r"[A-Za-z]", value):
@@ -133,7 +140,12 @@ def literals_left() -> list[tuple[str, str]]:
             # A leading arrow or bullet is decoration; what follows it is still prose.
             # Requiring a letter first missed every "← Recipes" in the interface.
             stripped_value = value.lstrip("←→↑↓•·-— ")
-            if NOT_PROSE_RE.search(stripped_value) or not re.match(r"[A-Z0-9%(]", stripped_value):
+            if NOT_PROSE_RE.search(stripped_value):
+                continue
+            # A sentence is prose whatever it starts with: "amount received is not a number"
+            # is a message a brewer reads, and insisting on a capital let it through.
+            words = len(stripped_value.split())
+            if not re.match(r"[A-Z0-9%(]", stripped_value) and words < 4:
                 continue
             number = text.count("\n", 0, match.start()) + 1
             left.append((f"{path.relative_to(REPO)}:{number}", value))

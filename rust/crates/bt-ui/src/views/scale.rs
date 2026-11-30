@@ -74,15 +74,15 @@ fn ScaleForm(id: i32, recipe: Recipe) -> Element {
             let recipe = recipe.clone();
 
             let Some(new_batch) = batch().trim().parse::<f64>().ok().filter(|value| *value > 0.0) else {
-                problem.set(Some("batch size is not a number".to_owned()));
+                problem.set(Some(t!("scale-batch-not-a-number").to_owned()));
                 return;
             };
             let Some(new_efficiency) = efficiency().trim().parse::<f64>().ok().filter(|value| *value > 0.0) else {
-                problem.set(Some("efficiency is not a number".to_owned()));
+                problem.set(Some(t!("scale-efficiency-not-a-number").to_owned()));
                 return;
             };
             let Some(current_batch) = recipe.row.batch_size.filter(|value| *value > 0.0) else {
-                problem.set(Some("this recipe records no batch size to scale from".to_owned()));
+                problem.set(Some(t!("scale-no-batch-size").to_owned()));
                 return;
             };
 

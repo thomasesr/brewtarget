@@ -677,7 +677,7 @@ fn ProfileChoice(
             let Some(id) = current else { return };
             let name = naming().trim().to_owned();
             if name.is_empty() {
-                problem.set(Some("give the profile a name".to_owned()));
+                problem.set(Some(t!("steps-name-the-profile").to_owned()));
                 return;
             }
             let client = client.clone();

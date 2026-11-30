@@ -137,8 +137,10 @@ impl Client {
         let body = response.text().await.map_err(|error| ApiError::Unreadable(error.to_string()))?;
         if !status.is_success() {
             // The server describes what it refused; if it did not, the status is all there is.
-            let refusal = serde_json::from_str::<Refusal>(&body)
-                .unwrap_or(Refusal { kind: "unknown".to_owned(), message: format!("the server answered {status}") });
+            let refusal = serde_json::from_str::<Refusal>(&body).unwrap_or(Refusal {
+                kind: "unknown".to_owned(),
+                message: crate::t!("client-server-answered", status = status.to_string()),
+            });
             return Err(ApiError::Refused { status: status.as_u16(), kind: refusal.kind, message: refusal.message });
         }
         serde_json::from_str(&body).map_err(|error| ApiError::Unreadable(error.to_string()))
@@ -217,7 +219,7 @@ macro_rules! table_calls {
                     Err(ApiError::Refused {
                         status: status.as_u16(),
                         kind: "unknown".to_owned(),
-                        message: format!("the server answered {status}"),
+                        message: crate::t!("client-server-answered", status = status.to_string()),
                     })
                 }
             )+
@@ -285,7 +287,7 @@ impl Client {
         Err(ApiError::Refused {
             status: status.as_u16(),
             kind: "unknown".to_owned(),
-            message: format!("the server answered {status}"),
+            message: crate::t!("client-server-answered", status = status.to_string()),
         })
     }
 
@@ -458,7 +460,7 @@ impl Client {
         Err(ApiError::Refused {
             status: status.as_u16(),
             kind: "unknown".to_owned(),
-            message: format!("the server answered {status}"),
+            message: crate::t!("client-server-answered", status = status.to_string()),
         })
     }
 }

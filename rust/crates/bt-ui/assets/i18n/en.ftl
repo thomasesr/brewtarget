@@ -1364,3 +1364,18 @@ options-decimal-separator = Decimal separator
 options-decimal-language = Follow the language
 options-decimal-point = Point — 25.55
 options-decimal-comma = Comma — 25,55
+
+## What a form says when it cannot accept what was typed
+
+client-server-answered = the server answered { $status }
+brewlog-no-such-log = this recipe has no brew log #{ $log }
+context-name-the-folder = give the folder a name
+context-name-it = give it a name
+recipe-editor-needs-a-name = a recipe needs a name
+scale-batch-not-a-number = batch size is not a number
+scale-efficiency-not-a-number = efficiency is not a number
+scale-no-batch-size = this recipe records no batch size to scale from
+steps-name-the-profile = give the profile a name
+stock-choose-ingredient = choose which ingredient is being bought
+stock-amount-received-not-a-number = amount received is not a number
+stock-amount-used-not-a-number = amount used is not a number

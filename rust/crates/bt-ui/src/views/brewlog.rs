@@ -194,7 +194,7 @@ pub fn BrewLogEditor(id: i32, log: Option<i32>, #[props(default)] on_done: Optio
             Some(log) => match recipe.brew_logs.iter().find(|row| row.id == log) {
                 Some(row) => rsx! { Editing { recipe: recipe.clone(), existing: Some(row.clone()), on_done } },
                 None => rsx! {
-                    Failed { message: format!("this recipe has no brew log #{log}") }
+                    Failed { message: t!("brewlog-no-such-log", log = log) }
                 },
             },
         },

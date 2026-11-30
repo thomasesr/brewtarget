@@ -191,7 +191,7 @@ pub fn Purchase(kind: StockKind, ingredient: Option<i32>) -> Element {
         event.prevent_default();
         let client = client.clone();
         let Some(ingredient_id) = ingredient_id() else {
-            problem.set(Some("choose which ingredient is being bought".to_owned()));
+            problem.set(Some(t!("stock-choose-ingredient").to_owned()));
             return;
         };
 
@@ -201,7 +201,7 @@ pub fn Purchase(kind: StockKind, ingredient: Option<i32>) -> Element {
         if let Some(number) = parse_number(&amount_received()) {
             row.insert("quantity".to_owned(), json!(number));
         } else {
-            problem.set(Some("amount received is not a number".to_owned()));
+            problem.set(Some(t!("stock-amount-received-not-a-number").to_owned()));
             return;
         }
         if let Some(number) = parse_number(&amount_ordered()) {
@@ -321,7 +321,7 @@ pub fn Use(kind: StockKind, purchase: i32) -> Element {
                 row.insert("quantity_used".to_owned(), json!(number));
             }
             None => {
-                problem.set(Some("amount used is not a number".to_owned()));
+                problem.set(Some(t!("stock-amount-used-not-a-number").to_owned()));
                 return;
             }
         }

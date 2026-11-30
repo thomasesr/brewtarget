@@ -66,6 +66,42 @@ disagree, the C++ is right unless `PLAN.md` says otherwise.
 - **Styling is plain CSS** in `bt-ui/assets/`. A utility framework would mean a Node
   toolchain, which is the thing this avoids.
 
+### Forms offer choices, not blank boxes
+
+**A field whose valid values are a known set is a control that only offers that set.** Never
+a text box the brewer has to spell into. The Qt dialogs work this way and so must these:
+
+| What the field holds | What it is |
+| --- | --- |
+| An enumerated column (`stage`, `ftype`, `form`) | `select` of its values, stored spelling in, shown name out |
+| A row of another table (`style_id`, `equipment_id`) | `select` of those rows, by name, storing the key |
+| A unit (`unit`) | `select` from `bt-measure`, not typed |
+| Yes or no | `select`, with "not set" where the column is nullable |
+| A number | `inputmode="decimal"`, never `type="number"` -- see below |
+| A date | `type="date"` |
+| A name, a note, free prose | a text box, which is the only case that earns one |
+
+The catalogue and ingredient editors are built from the schema and go through
+`editor::FieldControl`, which decides all of the above from the column. A field that renders
+wrongly there is nearly always a column whose `choices` were never extracted -- fix the
+extractor, not the screen.
+
+The hand-written forms -- the brew log, a stock purchase, scaling, the tools -- choose their
+own controls, so the table above is a rule they have to be *held to* rather than one they get
+for free. When adding a field to one, check it against the table.
+
+A form also has to say why it will not accept something, and that message is a catalogue
+message like any other: `scale-batch-not-a-number`, not a sentence in the source.
+
+Two rules follow from it:
+
+- **A number input is `type="text"` with `inputmode="decimal"`.** A browser renders the inside
+  of `type="number"` in *its own* locale, so a figure the interface wrote as `25.55` appears
+  as `25,55` on a Brazilian machine and disagrees with the line beside it. Parsing accepts
+  either separator; `format::decimal` decides which one is written.
+- **The stored value and the shown value are two different strings.** A `select` stores
+  `add_to_mash` and shows "Mash"; it never stores what was shown.
+
 Desktop and mobile builds render the same components and are not yet written. Desktop
 needs a system WebView (`webkit2gtk-4.1` on Linux), which is **not** installed here, so
 those targets cannot be built or verified in this environment — only the web one can.
