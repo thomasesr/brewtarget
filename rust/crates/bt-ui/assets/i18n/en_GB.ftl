@@ -6,6 +6,7 @@
 
 brewday-boil-volume = Boil Volume
 brewday-grain = Grain
+brewlog-cancel = Cancel
 classic-about-brewtarget = About Brewtarget
 classic-inventory = Inventory
 common-delete = Delete
@@ -17,6 +18,7 @@ extras-notes = Notes
 figure-abv = ABV
 figure-boil-time = Boil Time
 figure-color = Colour
+inventory-use = Use
 kind-equipment = Equipment
 kind-equipments = Equipment
 kind-fermentable = Fermentable
@@ -25,6 +27,10 @@ kind-style = Style
 kind-yeast = Yeast
 nav-inventory = Inventory
 options-ibu = IBU
+options-save = Save
+options-scale = Scale
+print-instructions = Instructions
+recipe-editor-folder = Folder
 recipe-efficiency = Efficiency
 recipe-equipment = Equipment
 recipe-style = Style

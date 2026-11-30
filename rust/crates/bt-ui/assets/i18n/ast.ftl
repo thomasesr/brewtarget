@@ -11,6 +11,7 @@ figure-abv = Alcohol per volume
 figure-boil-time = Tiempu de fervíu
 kind-style = Estilu
 options-ibu = IBU
+print-instructions = Instrucciones
 recipe-efficiency = Eficiencia
 recipe-style = Estilu
 stock-date = Data

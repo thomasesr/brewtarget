@@ -22,6 +22,8 @@ use bt_model::tables::{FermentableInRecipeRow, FermentableRow, MiscInRecipeRow, 
 use super::live;
 use dioxus::prelude::*;
 
+use crate::t;
+
 use super::dialog::{DialogKind, Open};
 use super::format::{NOTHING, color_srm, label, number, percent, text};
 use super::table::{Align, Column};
@@ -327,7 +329,7 @@ fn AdditionTable(
             div { class: "bt-toolbar", {add} }
         }
         if rows.is_empty() {
-            p { class: "bt-empty", "Nothing added yet." }
+            p { class: "bt-empty", {t!("additions-nothing-added-yet")} }
         } else {
             div { class: "bt-table-scroll",
                 table { class: "bt-table",
@@ -360,7 +362,7 @@ fn AdditionTable(
                                             },
                                             route: Route::EditAddition { recipe, kind, id: *id },
                                             class: "bt-link",
-                                            "Edit"
+                                            {t!("classic-menu-edit")}
                                         }
                                         Remove { kind, id: *id, what: cells.first().map(live::Cell::text).unwrap_or_default() }
                                     }
@@ -413,15 +415,15 @@ fn Remove(kind: super::Addable, id: i32, what: String) -> Element {
         if confirming() {
             span { class: "bt-confirm",
                 "Remove {what}?"
-                button { r#type: "button", class: "bt-danger", disabled: working(), onclick: remove, "Remove" }
-                button { r#type: "button", class: "bt-secondary", onclick: move |_| confirming.set(false), "Keep" }
+                button { r#type: "button", class: "bt-danger", disabled: working(), onclick: remove, {t!("common-remove")} }
+                button { r#type: "button", class: "bt-secondary", onclick: move |_| confirming.set(false), {t!("common-keep")} }
             }
         } else {
             button {
                 r#type: "button",
                 class: "bt-link bt-quiet-action",
                 onclick: move |_| confirming.set(true),
-                "Remove"
+                {t!("common-remove")}
             }
         }
     }

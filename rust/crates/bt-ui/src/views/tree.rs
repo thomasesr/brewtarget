@@ -21,6 +21,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use bt_model::tables::RecipeRow;
 use dioxus::html::input_data::MouseButton;
 use dioxus::prelude::*;
+
+use crate::t;
 use serde_json::{Map, Value};
 
 use crate::client::Folder;
@@ -492,7 +494,7 @@ pub fn Tree(kind: String, of: TreeOf, columns: Vec<Column>, nodes: Vec<TreeNode>
                         r#type: "button",
                         class: "bt-tree-heading",
                         onclick: move |_| toggle_sort(&mut sort, 0),
-                        "Name"
+                        {t!("common-name")}
                         span { class: "bt-sort", "{name_mark}" }
                     }
                     Grip { column: 0, start: settled.clone(), scale, widths, resize }

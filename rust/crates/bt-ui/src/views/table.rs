@@ -178,7 +178,7 @@ pub fn SortableHeadings(
                     input {
                         r#type: "checkbox",
                         checked: all_selected,
-                        aria_label: "Select all",
+                        aria_label: t!("table-select-all"),
                         onchange: move |_| on_toggle_all.call(()),
                     }
                 }
@@ -280,7 +280,7 @@ pub fn CatalogueTable(
         // An empty catalogue is a normal state, not a failure: a fresh database has none of
         // anything until the default content is loaded or a file is imported.
         return rsx! {
-            p { class: "bt-empty", "Nothing here yet." }
+            p { class: "bt-empty", {t!("table-nothing-here-yet")} }
             div { class: "bt-toolbar", {add} }
         };
     }
@@ -327,11 +327,11 @@ pub fn CatalogueTable(
                 if confirming() {
                     span { class: "bt-confirm",
                         "Delete {selected().len()} items?"
-                        button { r#type: "button", class: "bt-danger", onclick: delete, "Yes" }
-                        button { r#type: "button", class: "bt-secondary", onclick: move |_| confirming.set(false), "No" }
+                        button { r#type: "button", class: "bt-danger", onclick: delete, {t!("classic-yes")} }
+                        button { r#type: "button", class: "bt-secondary", onclick: move |_| confirming.set(false), {t!("common-no")} }
                     }
                 } else {
-                    button { r#type: "button", class: "bt-danger", onclick: delete, "Delete selected" }
+                    button { r#type: "button", class: "bt-danger", onclick: delete, {t!("recipes-delete-selected")} }
                 }
             }
         }
@@ -369,7 +369,7 @@ pub fn CatalogueTable(
                                 td { class: column.class(), "{cell}" }
                             }
                             td { class: "bt-cell",
-                                OpenEditor { which, editing: Editing::Existing(id), class: "bt-link", "Edit" }
+                                OpenEditor { which, editing: Editing::Existing(id), class: "bt-link", {t!("classic-menu-edit")} }
                             }
                         }
                     }

@@ -20,6 +20,8 @@ use std::str::FromStr;
 
 use bt_model::recipe::Recipe;
 use dioxus::prelude::*;
+
+use crate::t;
 use serde_json::{Value, json};
 
 use super::dialog::{DialogKind, Open};
@@ -374,7 +376,7 @@ fn StepTable(
             }
         }
         if rows.is_empty() {
-            p { class: "bt-empty", "No steps yet." }
+            p { class: "bt-empty", {t!("steps-no-steps-yet")} }
         } else {
             div { class: "bt-table-scroll",
                 table { class: "bt-table",
@@ -402,7 +404,7 @@ fn StepTable(
                                             kind: DialogKind::Step { recipe, kind, editing: super::editor::Editing::Existing(*id) },
                                             route: Route::EditStep { recipe, kind, id: *id },
                                             class: "bt-link",
-                                            "Edit"
+                                            {t!("classic-menu-edit")}
                                         }
                                         RemoveStep { kind, id: *id }
                                     }
@@ -449,16 +451,16 @@ fn RemoveStep(kind: StepKind, id: i32) -> Element {
         }
         if confirming() {
             span { class: "bt-confirm",
-                "Remove this step?"
-                button { r#type: "button", class: "bt-danger", disabled: working(), onclick: remove, "Remove" }
-                button { r#type: "button", class: "bt-secondary", onclick: move |_| confirming.set(false), "Keep" }
+                {t!("brewday-remove-step")}
+                button { r#type: "button", class: "bt-danger", disabled: working(), onclick: remove, {t!("common-remove")} }
+                button { r#type: "button", class: "bt-secondary", onclick: move |_| confirming.set(false), {t!("common-keep")} }
             }
         } else {
             button {
                 r#type: "button",
                 class: "bt-link bt-quiet-action",
                 onclick: move |_| confirming.set(true),
-                "Remove"
+                {t!("common-remove")}
             }
         }
     }
@@ -713,12 +715,12 @@ fn ProfileChoice(
                     span { class: "bt-profile-save",
                         input {
                             r#type: "text",
-                            placeholder: "Save as profile…",
+                            placeholder: t!("steps-save-as-profile"),
                             value: "{naming()}",
                             oninput: move |event| naming.set(event.value()),
                         }
                         button { r#type: "button", class: "bt-secondary", disabled: working(), onclick: save_as_profile,
-                            "Save as profile"
+                            {t!("steps-save-as-profile-2")}
                         }
                     }
                 }

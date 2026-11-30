@@ -544,7 +544,7 @@ fn Ask(action: Act, typed: String, asking: Signal<Option<(Act, String)>>, run: C
                 oninput: move |event| asking.set(Some((action.clone(), event.value()))),
                 onkeydown: keyed,
             }
-            button { r#type: "button", class: "bt-primary", onclick: submit, "OK" }
+            button { r#type: "button", class: "bt-primary", onclick: submit, {t!("context-ok")} }
         }
     }
 }

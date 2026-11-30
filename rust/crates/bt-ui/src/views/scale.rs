@@ -19,6 +19,8 @@
 use bt_calc::recipe::is_existing_sugar_type;
 use bt_model::recipe::Recipe;
 use dioxus::prelude::*;
+
+use crate::t;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -180,7 +182,7 @@ fn ScaleForm(id: i32, recipe: Recipe) -> Element {
             }
             div { class: "bt-fields",
                 div { class: "bt-field",
-                    label { r#for: "scale-batch", "New batch size (L)" }
+                    label { r#for: "scale-batch", {t!("scale-new-batch-size-l")} }
                     input {
                         id: "scale-batch",
                         r#type: "number",
@@ -190,7 +192,7 @@ fn ScaleForm(id: i32, recipe: Recipe) -> Element {
                     }
                 }
                 div { class: "bt-field",
-                    label { r#for: "scale-efficiency", "New efficiency (%)" }
+                    label { r#for: "scale-efficiency", {t!("scale-new-efficiency")} }
                     input {
                         id: "scale-efficiency",
                         r#type: "number",
@@ -210,7 +212,7 @@ fn ScaleForm(id: i32, recipe: Recipe) -> Element {
                     onclick: move |_| {
                         navigator.push(Route::Recipe { id });
                     },
-                    "Cancel"
+                    {t!("brewlog-cancel")}
                 }
             }
         }

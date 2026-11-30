@@ -18,6 +18,8 @@
 use bt_model::recipe::Recipe;
 use dioxus::prelude::*;
 
+use crate::t;
+
 use super::format::number;
 use super::table::{Failed, Loading};
 use crate::Client;
@@ -146,26 +148,26 @@ fn Form(id: i32, recipe: Recipe) -> Element {
 
         div { class: "bt-fields",
             div { class: "bt-field",
-                label { r#for: "ogc-target", "Target OG" }
+                label { r#for: "ogc-target", {t!("og-correction-target-og")} }
                 input { id: "ogc-target", value: "{number(Some(target_og), 3)}", disabled: true, readonly: true }
             }
             div { class: "bt-field",
-                label { r#for: "ogc-measured", "Measured Gravity (SG)" }
+                label { r#for: "ogc-measured", {t!("og-correction-measured-gravity-sg")} }
                 input { id: "ogc-measured", r#type: "number", step: "any", value: "{measured()}",
                     oninput: move |event| measured.set(event.value()) }
             }
             div { class: "bt-field",
-                label { r#for: "ogc-temp", "At Temperature (°C)" }
+                label { r#for: "ogc-temp", {t!("og-correction-at-temperature-c")} }
                 input { id: "ogc-temp", r#type: "number", step: "any", value: "{temp()}",
                     oninput: move |event| temp.set(event.value()) }
             }
             div { class: "bt-field",
-                label { r#for: "ogc-calibration", "Hydrometer Calibration (°C)" }
+                label { r#for: "ogc-calibration", {t!("og-correction-hydrometer-calibration-c")} }
                 input { id: "ogc-calibration", r#type: "number", step: "any", value: "{calibration()}",
                     oninput: move |event| calibration.set(event.value()) }
             }
             div { class: "bt-field",
-                label { r#for: "ogc-volume", "Pre-Boil Volume (L)" }
+                label { r#for: "ogc-volume", {t!("og-correction-pre-boil-volume-l")} }
                 input { id: "ogc-volume", r#type: "number", step: "any", value: "{volume()}",
                     oninput: move |event| volume.set(event.value()) }
             }

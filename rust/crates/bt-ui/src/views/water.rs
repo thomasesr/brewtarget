@@ -21,6 +21,8 @@ use bt_model::recipe::Recipe;
 use bt_model::tables::WaterRow;
 use dioxus::prelude::*;
 
+use crate::t;
+
 use super::format::number;
 use super::live;
 use super::{additions, wheel};
@@ -198,17 +200,17 @@ pub fn Water(recipe: Recipe) -> Element {
         wheel::Wheel { series: wheel_series(&recipe) }
 
         if let Some(base) = recipe.water_base.as_ref() {
-            h3 { class: "bt-group", "Base Profile" }
+            h3 { class: "bt-group", {t!("water-base-profile")} }
             Ions { water: base.clone() }
         }
         if let Some(target) = recipe.water_target.as_ref() {
-            h3 { class: "bt-group", "Target Profile" }
+            h3 { class: "bt-group", {t!("water-target-profile")} }
             Ions { water: target.clone() }
         }
 
         match bt_calc::water::predict(&recipe) {
             Some(prediction) => rsx! {
-                h3 { class: "bt-group", "Actual" }
+                h3 { class: "bt-group", {t!("water-actual")} }
                 dl { class: "bt-facts bt-ions",
                     for ion in bt_calc::water::Ion::SHOWN {
                         Entry {
@@ -324,7 +326,7 @@ fn Adjustments(recipe: Recipe) -> Element {
     let open = tab();
 
     rsx! {
-        h3 { class: "bt-group", "Adjustments" }
+        h3 { class: "bt-group", {t!("water-adjustments")} }
         div { class: "bt-tabs bt-subtabs", role: "tablist",
             for (index, title) in ["Water Agents", "Acid Malts"].into_iter().enumerate() {
                 button {

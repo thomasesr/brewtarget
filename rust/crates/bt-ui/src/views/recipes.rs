@@ -38,7 +38,7 @@ fn batch_size(litres: Option<f64>) -> String {
 #[component]
 fn NewRecipeLink() -> Element {
     rsx! {
-        Open { kind: DialogKind::Recipe { id: None }, route: Route::NewRecipe {}, class: "bt-link bt-primary", "New recipe" }
+        Open { kind: DialogKind::Recipe { id: None }, route: Route::NewRecipe {}, class: "bt-link bt-primary", {t!("classic-new-recipe")} }
     }
 }
 
@@ -121,7 +121,7 @@ pub fn Recipes() -> Element {
                             r#type: "button",
                             class: "bt-secondary",
                             onclick: move |_| tree_view.set(false),
-                            "List"
+                            {t!("recipes-list")}
                         }
                     }
                     super::tree::Tree {
@@ -174,7 +174,7 @@ pub fn Recipes() -> Element {
             if rows.is_empty() {
                 return rsx! {
                     div { class: "bt-toolbar", NewRecipeLink {} }
-                    p { class: "bt-empty", "No recipes yet." }
+                    p { class: "bt-empty", {t!("recipes-no-recipes-yet")} }
                 };
             }
 
@@ -237,12 +237,12 @@ pub fn Recipes() -> Element {
                         r#type: "button",
                         class: "bt-secondary",
                         onclick: move |_| tree_view.set(true),
-                        "Tree"
+                        {t!("recipes-tree")}
                     }
                     if !folder_paths.is_empty() {
                         select {
                             class: "bt-folder-filter",
-                            aria_label: "Folder",
+                            aria_label: t!("recipe-editor-folder"),
                             value: "{folder_filter()}",
                             onchange: move |event| folder_filter.set(event.value()),
                             option { value: "", "Every folder" }
@@ -256,16 +256,16 @@ pub fn Recipes() -> Element {
                         if confirming() {
                             span { class: "bt-confirm",
                                 "Delete {selected().len()} recipes?"
-                                button { r#type: "button", class: "bt-danger", onclick: delete, "Yes" }
-                                button { r#type: "button", class: "bt-secondary", onclick: move |_| confirming.set(false), "No" }
+                                button { r#type: "button", class: "bt-danger", onclick: delete, {t!("classic-yes")} }
+                                button { r#type: "button", class: "bt-secondary", onclick: move |_| confirming.set(false), {t!("common-no")} }
                             }
                         } else {
-                            button { r#type: "button", class: "bt-danger", onclick: delete, "Delete selected" }
+                            button { r#type: "button", class: "bt-danger", onclick: delete, {t!("recipes-delete-selected")} }
                         }
                     }
                 }
                 if shown.is_empty() {
-                    p { class: "bt-empty", "No recipe matches what you typed." }
+                    p { class: "bt-empty", {t!("recipes-no-recipe-matches-what-you-typed")} }
                 }
                 div { class: "bt-table-scroll",
                     table { class: "bt-table",

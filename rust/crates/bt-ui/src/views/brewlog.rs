@@ -24,6 +24,8 @@ use bt_model::tables::BrewLogRow;
 use chrono::NaiveDate;
 use dioxus::prelude::*;
 
+use crate::t;
+
 use super::dialog::{DialogKind, Open};
 use super::format::{NOTHING, number, percent, text};
 use super::table::{Failed, Loading};
@@ -40,11 +42,11 @@ pub fn BrewLogs(recipe: Recipe) -> Element {
     rsx! {
         div { class: "bt-brewlogs",
             div { class: "bt-actions",
-                Open { kind: DialogKind::BrewLog { id, log: None }, route: Route::NewBrewLog { id }, class: "bt-link bt-primary", "Add brew log" }
+                Open { kind: DialogKind::BrewLog { id, log: None }, route: Route::NewBrewLog { id }, class: "bt-link bt-primary", {t!("brewlog-add-brew-log")} }
                 BrewIt { id }
             }
             if recipe.brew_logs.is_empty() {
-                p { class: "bt-empty", "This recipe has not been brewed yet." }
+                p { class: "bt-empty", {t!("brewlog-this-recipe-has-not-been-brewed-yet")} }
             } else {
                 ul { class: "bt-brewlog-list",
                     for log in recipe.brew_logs.iter() {
@@ -331,7 +333,7 @@ fn Editing(
                         on_change: move |value| fields.write().measured_pitch_temp_c = value,
                     }
                     div { class: "bt-field",
-                        label { r#for: "brewlog-clarity", "Measured wort clarity" }
+                        label { r#for: "brewlog-clarity", {t!("brewlog-measured-wort-clarity")} }
                         select {
                             id: "brewlog-clarity",
                             value: "{fields().measured_wort_clarity}",
@@ -370,7 +372,7 @@ fn Editing(
             }
 
             div { class: "bt-field bt-brewlog-notes",
-                label { r#for: "brewlog-notes", "Notes" }
+                label { r#for: "brewlog-notes", {t!("extras-notes")} }
                 textarea {
                     id: "brewlog-notes",
                     rows: "4",
@@ -396,7 +398,7 @@ fn Editing(
                             }
                         }
                     },
-                    "Cancel"
+                    {t!("brewlog-cancel")}
                 }
             }
         }
@@ -486,14 +488,14 @@ fn BrewIt(id: i32) -> Element {
     rsx! {
         if confirming() {
             span { class: "bt-confirm",
-                "Start a brew log and take the ingredients out of stock?"
+                {t!("brewlog-start-a-brew-log-and-take-the-ingredients-out-of-stock")}
                 button { r#type: "button", class: "bt-primary", disabled: working(), onclick: brew,
                     if working() { "Brewing…" } else { "Brew it" }
                 }
-                button { r#type: "button", class: "bt-secondary", onclick: move |_| confirming.set(false), "Cancel" }
+                button { r#type: "button", class: "bt-secondary", onclick: move |_| confirming.set(false), {t!("brewlog-cancel")} }
             }
         } else {
-            button { r#type: "button", class: "bt-secondary", onclick: move |_| confirming.set(true), "Brew it" }
+            button { r#type: "button", class: "bt-secondary", onclick: move |_| confirming.set(true), {t!("brewlog-brew-it")} }
         }
         if let Some(message) = problem() {
             p { class: "bt-error", role: "alert", "{message}" }
@@ -501,16 +503,16 @@ fn BrewIt(id: i32) -> Element {
         if let Some(brewed) = outcome() {
             div { class: "bt-brewed", role: "status",
                 p {
-                    "Brewed. "
+                    {t!("brewlog-brewed")}
                     Open { kind: DialogKind::BrewLog { id, log: Some(brewed.brew_log.id) }, route: Route::EditBrewLog { id, log: brewed.brew_log.id }, class: "bt-link",
-                        "Fill in the readings"
+                        {t!("brewlog-fill-in-the-readings")}
                     }
                 }
                 if brewed.unaccounted.is_empty() {
-                    p { class: "bt-note", "Everything it used came out of stock." }
+                    p { class: "bt-note", {t!("brewlog-everything-it-used-came-out-of-stock")} }
                 } else {
                     p { class: "bt-note",
-                        "These could not be taken from stock, so the inventory needs adjusting by hand:"
+                        {t!("brewlog-these-could-not-be-taken-from-stock-so-the-inventory-needs-adjusting-by-hand")}
                     }
                     ul { class: "bt-note",
                         for short in brewed.unaccounted.iter() {

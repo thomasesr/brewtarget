@@ -43,7 +43,7 @@ ASKED_RE = re.compile(r"\bt!\s*\(\s*\"([^\"]+)\"")
 CALLED_RE = re.compile(r"\bmessage(?:_with)?\s*\(\s*\"([^\"]+)\"")
 # `label: "recipe-style"` -- the live:: fields take the key and look it up where they draw
 # it, so the key is named at the call site rather than passed to a macro there.
-LABELLED_RE = re.compile(r"\blabel:\s*\"([a-z][a-z0-9-]*)\"")
+LABELLED_RE = re.compile(r"\b(?:label|title):\s*\"([a-z][a-z0-9-]*)\"")
 # A Fluent message: an identifier at the start of a line, then `=`.
 DEFINED_RE = re.compile(r"^([a-zA-Z][a-zA-Z0-9_-]*)\s*=", re.MULTILINE)
 

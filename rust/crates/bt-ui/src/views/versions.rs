@@ -16,6 +16,8 @@
 use bt_model::tables::RecipeRow;
 use dioxus::prelude::*;
 
+use crate::t;
+
 use super::format::{NOTHING, text};
 use super::table::{Failed, Loading};
 use crate::Client;
@@ -67,10 +69,10 @@ pub fn Versions(id: i32) -> Element {
              one.  Automatic snapshots do the same when a brewed recipe is first changed."
         }
 
-        h3 { class: "bt-group", "Older versions" }
+        h3 { class: "bt-group", {t!("versions-older-versions")} }
         {version_list(ancestors())}
 
-        h3 { class: "bt-group", "Newer versions" }
+        h3 { class: "bt-group", {t!("versions-newer-versions")} }
         {version_list(descendants())}
     }
 }

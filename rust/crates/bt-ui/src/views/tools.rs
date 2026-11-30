@@ -21,6 +21,8 @@
 
 use dioxus::prelude::*;
 
+use crate::t;
+
 use bt_measure::Unit;
 
 use super::format::NOTHING;
@@ -197,7 +199,7 @@ fn StrikeWater() -> Element {
     };
 
     rsx! {
-        h3 { class: "bt-group", "Initial Infusion" }
+        h3 { class: "bt-group", {t!("tools-initial-infusion")} }
         div { class: "bt-fields",
             Input { label: "tools-original-grain-temperature", field: grain_temp, suffix: "°C" }
             Input { label: "tools-target-mash-temperature", field: target, suffix: "°C" }
@@ -207,7 +209,7 @@ fn StrikeWater() -> Element {
             Answer { label: "tools-strike-water-temperature", value: answer(strike, 1, " °C") }
         }
 
-        h3 { class: "bt-group", "Mash Infusion" }
+        h3 { class: "bt-group", {t!("tools-mash-infusion")} }
         div { class: "bt-fields",
             Input { label: "tools-actual-mash-temperature", field: mash_from, suffix: "°C" }
             Input { label: "tools-target-mash-temperature", field: mash_to, suffix: "°C" }
@@ -338,7 +340,7 @@ fn Alcohol() -> Element {
             Input { label: "tools-original-gravity-og", field: og }
             Input { label: "tools-final-gravity-fg", field: fg }
             div { class: "bt-field",
-                label { r#for: "alcohol-advanced", "Advanced Mode" }
+                label { r#for: "alcohol-advanced", {t!("tools-advanced-mode")} }
                 input {
                     id: "alcohol-advanced",
                     r#type: "checkbox",
@@ -489,7 +491,7 @@ fn UnitConversion() -> Element {
         div { class: "bt-fields",
             Input { label: "tools-value", field: value }
             div { class: "bt-field",
-                label { r#for: "convert-from", "From" }
+                label { r#for: "convert-from", {t!("tools-from")} }
                 select {
                     id: "convert-from",
                     value: "{from()}",
@@ -500,7 +502,7 @@ fn UnitConversion() -> Element {
                 }
             }
             div { class: "bt-field",
-                label { r#for: "convert-to", "To" }
+                label { r#for: "convert-to", {t!("tools-to")} }
                 select {
                     id: "convert-to",
                     value: "{to()}",

@@ -17,6 +17,8 @@
 //! one out again, and each is recorded against the ingredient or the lot it concerns.
 
 use dioxus::prelude::*;
+
+use crate::t;
 use serde_json::Value;
 
 use super::format::{number, text};
@@ -33,7 +35,7 @@ pub fn Inventory() -> Element {
     rsx! {
         h2 { "Inventory" }
         div { class: "bt-print-toolbar",
-            button { r#type: "button", class: "bt-primary", onclick: |_| super::print::print_page(), "Print" }
+            button { r#type: "button", class: "bt-primary", onclick: |_| super::print::print_page(), {t!("common-print")} }
         }
         div { class: "bt-tabs", role: "tablist",
             for entry in StockKind::ALL {
@@ -70,10 +72,10 @@ fn Holdings(kind: StockKind) -> Element {
         Some(Err(error)) => rsx! { Failed { message: error.to_string() } },
         Some(Ok(found)) if found.is_empty() => rsx! {
             div { class: "bt-toolbar",
-                Link { to: Route::Buy { kind }, class: "bt-primary", "Record a purchase" }
+                Link { to: Route::Buy { kind }, class: "bt-primary", {t!("inventory-record-a-purchase")} }
             }
             p { class: "bt-empty",
-                "Nothing has been bought of any of these.  Record a purchase to open the first lot."
+                {t!("inventory-nothing-has-been-bought-of-any-of-these-record-a-purchase-to-open-the-first-lot")}
             }
         },
         Some(Ok(found)) => {
@@ -82,15 +84,15 @@ fn Holdings(kind: StockKind) -> Element {
 
             rsx! {
                 div { class: "bt-toolbar",
-                    Link { to: Route::Buy { kind }, class: "bt-primary", "Record a purchase" }
+                    Link { to: Route::Buy { kind }, class: "bt-primary", {t!("inventory-record-a-purchase")} }
                 }
                 div { class: "bt-table-scroll",
                     table { class: "bt-table",
                         thead {
                             tr {
-                                th { class: "bt-cell", "Name" }
-                                th { class: "bt-number", "On Hand" }
-                                th { class: "bt-cell", "Lots" }
+                                th { class: "bt-cell", {t!("common-name")} }
+                                th { class: "bt-number", {t!("inventory-on-hand")} }
+                                th { class: "bt-cell", {t!("inventory-lots")} }
                                 th { class: "bt-cell", span { class: "bt-hidden", "Actions" } }
                             }
                         }
@@ -109,7 +111,7 @@ fn Holdings(kind: StockKind) -> Element {
                                                     Link {
                                                         to: Route::Use { kind, purchase },
                                                         class: "bt-link",
-                                                        "Use"
+                                                        {t!("inventory-use")}
                                                     }
                                                 }
                                             }
@@ -119,7 +121,7 @@ fn Holdings(kind: StockKind) -> Element {
                                         Link {
                                             to: Route::BuyFor { kind, ingredient: ingredient_of(holding) },
                                             class: "bt-link",
-                                            "Buy"
+                                            {t!("inventory-buy")}
                                         }
                                     }
                                 }

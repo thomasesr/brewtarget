@@ -21,6 +21,8 @@ use std::str::FromStr;
 
 use bt_model::enums::StockUseReason;
 use dioxus::prelude::*;
+
+use crate::t;
 use serde_json::{Map, Value, json};
 
 use crate::Client;
@@ -256,7 +258,7 @@ pub fn Purchase(kind: StockKind, ingredient: Option<i32>) -> Element {
                 Input { label: "stock-date-received", field: date_received(), on_change: move |v| date_received.set(v), r#type: "date" }
                 Input { label: "stock-amount-received", field: amount_received(), on_change: move |v| amount_received.set(v), r#type: "number" }
                 div { class: "bt-field",
-                    label { r#for: "stock-unit", "Unit" }
+                    label { r#for: "stock-unit", {t!("stock-unit")} }
                     select {
                         id: "stock-unit",
                         value: "{unit()}",
@@ -278,7 +280,7 @@ pub fn Purchase(kind: StockKind, ingredient: Option<i32>) -> Element {
                     onclick: move |_| {
                         navigator.push(Route::Inventory {});
                     },
-                    "Cancel"
+                    {t!("brewlog-cancel")}
                 }
             }
         }
@@ -343,7 +345,7 @@ pub fn Use(kind: StockKind, purchase: i32) -> Element {
             div { class: "bt-fields",
                 Input { label: "stock-date", field: date(), on_change: move |v| date.set(v), r#type: "date" }
                 div { class: "bt-field",
-                    label { r#for: "stock-reason", "Reason" }
+                    label { r#for: "stock-reason", {t!("stock-reason")} }
                     select {
                         id: "stock-reason",
                         value: "{reason()}",
@@ -366,7 +368,7 @@ pub fn Use(kind: StockKind, purchase: i32) -> Element {
                     onclick: move |_| {
                         navigator.push(Route::Inventory {});
                     },
-                    "Cancel"
+                    {t!("brewlog-cancel")}
                 }
             }
         }

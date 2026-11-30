@@ -19,6 +19,8 @@ use bt_calc::recipe::boil_time_mins;
 use bt_model::recipe::Recipe;
 use dioxus::prelude::*;
 
+use crate::t;
+
 use super::format::{number, percent, text};
 use super::table::{Failed, Loading};
 use super::{additions, rulers, steps};
@@ -70,7 +72,7 @@ fn Page(id: i32, recipe: Recipe) -> Element {
     rsx! {
         div { class: "bt-print-toolbar",
             Link { to: Route::Recipe { id }, class: "bt-link", "← Recipe" }
-            button { r#type: "button", class: "bt-primary", onclick: |_| print_page(), "Print" }
+            button { r#type: "button", class: "bt-primary", onclick: |_| print_page(), {t!("common-print")} }
         }
 
         header { class: "bt-print-header",
@@ -86,29 +88,29 @@ fn Page(id: i32, recipe: Recipe) -> Element {
 
         rulers::Rulers { recipe: recipe.clone(), figures: figures.clone() }
 
-        h3 { class: "bt-group", "Fermentables" }
+        h3 { class: "bt-group", {t!("kind-fermentables")} }
         additions::Fermentables { recipe: recipe.clone() }
-        h3 { class: "bt-group", "Hops" }
+        h3 { class: "bt-group", {t!("kind-hops")} }
         additions::Hops { recipe: recipe.clone(), figures: figures.clone() }
-        h3 { class: "bt-group", "Miscellaneous" }
+        h3 { class: "bt-group", {t!("kind-miscs")} }
         additions::Miscs { recipe: recipe.clone() }
-        h3 { class: "bt-group", "Yeast" }
+        h3 { class: "bt-group", {t!("kind-yeast")} }
         additions::Yeasts { recipe: recipe.clone() }
 
-        h3 { class: "bt-group", "Mash" }
+        h3 { class: "bt-group", {t!("recipe-tab-mash")} }
         steps::MashSteps { recipe: recipe.clone() }
-        h3 { class: "bt-group", "Boil" }
+        h3 { class: "bt-group", {t!("recipe-tab-boil")} }
         steps::BoilSteps { recipe: recipe.clone() }
-        h3 { class: "bt-group", "Fermentation" }
+        h3 { class: "bt-group", {t!("recipe-tab-fermentation")} }
         steps::FermentationSteps { recipe: recipe.clone() }
 
         if let Some(notes) = recipe.row.notes.as_deref().filter(|notes| !notes.trim().is_empty()) {
-            h3 { class: "bt-group", "Notes" }
+            h3 { class: "bt-group", {t!("extras-notes")} }
             p { class: "bt-prose", "{notes}" }
         }
 
         if !instructions.is_empty() {
-            h3 { class: "bt-group", "Instructions" }
+            h3 { class: "bt-group", {t!("print-instructions")} }
             ol { class: "bt-steps",
                 for step in instructions {
                     li {

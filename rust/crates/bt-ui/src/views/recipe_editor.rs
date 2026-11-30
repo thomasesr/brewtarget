@@ -19,6 +19,8 @@ use bt_model::recipe::{NewRecipe, Recipe};
 use bt_model::tables::{BoilRow, RecipeRow};
 use dioxus::prelude::*;
 
+use crate::t;
+
 use super::table::{Failed, Loading};
 use crate::Client;
 use crate::route::Route;
@@ -236,7 +238,7 @@ pub fn New(#[props(default)] on_done: Option<EventHandler<()>>) -> Element {
             // two volumes above with the kit's own, which is what the Qt application does.
             if equipment_id().is_some() {
                 p { class: "bt-note",
-                    "The equipment's own batch and pre-boil volumes are used where it states them."
+                    {t!("recipe-editor-the-equipment-s-own-batch-and-pre-boil-volumes-are-used-where-it-states-them")}
                 }
             }
             div { class: "bt-actions",
@@ -245,9 +247,9 @@ pub fn New(#[props(default)] on_done: Option<EventHandler<()>>) -> Element {
                     class: "bt-primary",
                     disabled: saving(),
                     if saving() {
-                        "Creating…"
+                        {t!("recipe-editor-creating")}
                     } else {
-                        "Create recipe"
+                        {t!("recipe-editor-create-recipe")}
                     }
                 }
                 button {
@@ -261,7 +263,7 @@ pub fn New(#[props(default)] on_done: Option<EventHandler<()>>) -> Element {
                             }
                         }
                     },
-                    "Cancel"
+                    {t!("brewlog-cancel")}
                 }
             }
         }
@@ -465,12 +467,12 @@ fn Editing(recipe: Recipe, #[props(default)] on_done: Option<EventHandler<()>>) 
                     on_change: move |key| equipment_id.set(key),
                 }
                 div { class: "bt-field",
-                    label { r#for: "recipe-folder", "Folder" }
+                    label { r#for: "recipe-folder", {t!("recipe-editor-folder")} }
                     input {
                         id: "recipe-folder",
                         r#type: "text",
                         list: "recipe-folders",
-                        placeholder: "Ales/Bitters",
+                        placeholder: t!("recipe-editor-ales-bitters"),
                         value: "{folder()}",
                         oninput: move |event| folder.set(event.value()),
                     }
@@ -504,7 +506,7 @@ fn Editing(recipe: Recipe, #[props(default)] on_done: Option<EventHandler<()>>) 
                 }
             }
             div { class: "bt-field bt-wide",
-                label { r#for: "recipe-notes", "Notes" }
+                label { r#for: "recipe-notes", {t!("extras-notes")} }
                 textarea {
                     id: "recipe-notes",
                     rows: "4",
@@ -518,9 +520,9 @@ fn Editing(recipe: Recipe, #[props(default)] on_done: Option<EventHandler<()>>) 
                     class: "bt-primary",
                     disabled: saving(),
                     if saving() {
-                        "Saving…"
+                        {t!("recipe-saving")}
                     } else {
-                        "Save"
+                        {t!("options-save")}
                     }
                 }
                 button {
@@ -534,25 +536,25 @@ fn Editing(recipe: Recipe, #[props(default)] on_done: Option<EventHandler<()>>) 
                             }
                         }
                     },
-                    "Cancel"
+                    {t!("brewlog-cancel")}
                 }
                 if locked {
                     // "locked recipes cannot be deleted"
                 } else if confirming() {
                     span { class: "bt-confirm",
-                        "Delete this recipe, its ingredients and its brew logs?"
+                        {t!("recipe-editor-delete-this-recipe-its-ingredients-and-its-brew-logs")}
                         button {
                             r#type: "button",
                             class: "bt-danger",
                             disabled: saving(),
                             onclick: remove,
-                            "Delete"
+                            {t!("common-delete")}
                         }
                         button {
                             r#type: "button",
                             class: "bt-secondary",
                             onclick: move |_| confirming.set(false),
-                            "Keep it"
+                            {t!("recipe-editor-keep-it")}
                         }
                     }
                 } else {
@@ -561,7 +563,7 @@ fn Editing(recipe: Recipe, #[props(default)] on_done: Option<EventHandler<()>>) 
                         class: "bt-danger bt-push",
                         disabled: saving(),
                         onclick: move |_| confirming.set(true),
-                        "Delete recipe"
+                        {t!("recipe-editor-delete-recipe")}
                     }
                 }
             }

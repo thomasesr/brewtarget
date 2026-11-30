@@ -402,7 +402,7 @@ fn ModernShell() -> Element {
                         Link {
                             to: Route::Options {},
                             class: if matches!(route, Route::Options {}) { "bt-nav-item bt-chosen" } else { "bt-nav-item" },
-                            "Options"
+                            {t!("nav-options")}
                         }
                     }
                 }

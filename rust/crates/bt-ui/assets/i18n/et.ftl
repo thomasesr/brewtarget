@@ -8,6 +8,7 @@ brewday-boil-volume = Keedukogus
 figure-boil-time = Keeduaeg
 kind-style = Õlletüüp
 options-ibu = IBU
+print-instructions = Juhised
 recipe-efficiency = Efektiivsus
 recipe-style = Õlletüüp
 stock-date = Kuupäev

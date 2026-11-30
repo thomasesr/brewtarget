@@ -8,6 +8,7 @@ brewday-boil-volume = Irekite-bolumena
 figure-boil-time = Irekite-denbora
 kind-style = Estiloa
 options-ibu = IBU
+print-instructions = Instrukzioak
 recipe-efficiency = Eraginkortasuna
 recipe-style = Estiloa
 stock-date = Data

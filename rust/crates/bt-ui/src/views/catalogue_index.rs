@@ -14,6 +14,8 @@
 
 use dioxus::prelude::*;
 
+use crate::t;
+
 use super::Which;
 use crate::route::Route;
 
@@ -22,7 +24,7 @@ use crate::route::Route;
 pub fn CatalogueIndex() -> Element {
     rsx! {
         h2 { "Ingredients && Profiles" }
-        p { class: "bt-note", "Pick a table to browse, add to or edit it." }
+        p { class: "bt-note", {t!("catalogue-index-pick-a-table-to-browse-add-to-or-edit-it")} }
         {group("Ingredients", &[Which::Fermentables, Which::Hops, Which::Miscs, Which::Yeasts, Which::Waters])}
         {group("Profiles", &[Which::Styles, Which::Equipments, Which::Mashes, Which::Boils, Which::Fermentations])}
     }

@@ -19,6 +19,8 @@
 //! the `DialogHost` renders whatever it names.
 
 use dioxus::prelude::*;
+
+use crate::t;
 use serde_json::Value;
 
 use super::editor::{Editing, Editor};
@@ -93,7 +95,7 @@ pub fn DialogHost(children: Element) -> Element {
                     button {
                         r#type: "button",
                         class: "bt-dialog-close",
-                        aria_label: "Close",
+                        aria_label: t!("dialog-close"),
                         onclick: move |_| dialog.set(None),
                         "×"
                     }

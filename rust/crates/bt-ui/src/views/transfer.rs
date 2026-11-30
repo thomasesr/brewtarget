@@ -17,6 +17,8 @@
 
 use dioxus::prelude::*;
 
+use crate::t;
+
 use crate::Client;
 
 /// The formats a library can be written out as, with what to call the file.
@@ -93,7 +95,7 @@ pub fn Transfer() -> Element {
 
         section { class: "bt-transfer",
             h3 { "Export" }
-            p { class: "bt-note", "Everything in the database, as one file." }
+            p { class: "bt-note", {t!("transfer-everything-in-the-database-as-one-file")} }
             div { class: "bt-actions",
                 for (format, label, file_name) in FORMATS {
                     a {

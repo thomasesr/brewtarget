@@ -23,6 +23,8 @@ use std::collections::BTreeMap;
 
 use bt_model::tables::{BaseType, Editable, FormTab, editable_columns, form_for};
 use dioxus::prelude::*;
+
+use crate::t;
 use serde_json::{Map, Value};
 
 use super::table::{Failed, Loading};
@@ -275,7 +277,7 @@ pub fn Editor(
                                     class: if index == tab() { "bt-west-tab bt-chosen" } else { "bt-west-tab" },
                                     aria_selected: "{index == tab()}",
                                     onclick: move |_| tab.set(index),
-                                    "{page.title}"
+                                    {crate::i18n::message(page.title)}
                                 }
                             }
                         }
@@ -284,7 +286,7 @@ pub fn Editor(
                         div {
                             key: "{page.title}",
                             role: "tabpanel",
-                            aria_label: "{page.title}",
+                            aria_label: "{crate::i18n::message(page.title)}",
                             class: "bt-editor-page",
                             hidden: index != tab(),
                             for section in page.sections() {
@@ -326,7 +328,7 @@ pub fn Editor(
                                 class: if index == tab() { "bt-tab bt-chosen" } else { "bt-tab" },
                                 aria_selected: "{index == tab()}",
                                 onclick: move |_| tab.set(index),
-                                "{page.title}"
+                                {crate::i18n::message(page.title)}
                             }
                         }
                     }
@@ -338,7 +340,7 @@ pub fn Editor(
                     div {
                         key: "{page.title}",
                         role: "tabpanel",
-                        aria_label: "{page.title}",
+                        aria_label: "{crate::i18n::message(page.title)}",
                         hidden: index != tab(),
                         for section in page.sections() {
                             if let Some(heading) = section.heading {
@@ -372,19 +374,19 @@ pub fn Editor(
                 button { r#type: "submit", class: "bt-primary", disabled: saving(),
                     if saving() { "Saving…" } else { "Save" }
                 }
-                button { r#type: "button", class: "bt-secondary", onclick: move |_| on_done.call(None), "Cancel" }
+                button { r#type: "button", class: "bt-secondary", onclick: move |_| on_done.call(None), {t!("brewlog-cancel")} }
                 if matches!(editing, Editing::Existing(_)) {
                     // Asked for twice, because this is the one action here that cannot be
                     // undone from this screen.
                     if confirming() {
                         span { class: "bt-confirm",
-                            "Delete this?"
-                            button { r#type: "button", class: "bt-danger", onclick: remove, "Yes, delete" }
+                            {t!("editor-delete-this")}
+                            button { r#type: "button", class: "bt-danger", onclick: remove, {t!("recipe-delete-yes")} }
                             button {
                                 r#type: "button",
                                 class: "bt-secondary",
                                 onclick: move |_| confirming.set(false),
-                                "No"
+                                {t!("common-no")}
                             }
                         }
                     } else {
@@ -392,7 +394,7 @@ pub fn Editor(
                             r#type: "button",
                             class: "bt-danger bt-push",
                             onclick: move |_| confirming.set(true),
-                            "Delete"
+                            {t!("common-delete")}
                         }
                     }
                 }
@@ -450,8 +452,8 @@ pub fn FieldControl(
                 value: "{value}",
                 onchange: move |event| on_change.call(event.value()),
                 option { value: "", "—" }
-                option { value: "true", "Yes" }
-                option { value: "false", "No" }
+                option { value: "true", {t!("classic-yes")} }
+                option { value: "false", {t!("common-no")} }
             }
         } else if is_long_text(&field) {
             textarea { id: "{id}", rows: "3", value: "{value}", oninput: move |event| on_change.call(event.value()) }
@@ -621,7 +623,7 @@ pub fn arrangement(table: &str, fixed: &[(String, Value)]) -> Vec<Page> {
     match form_for(table) {
         Some(form) => from_dialog(table, form, &is_fixed, &editable),
         None => vec![Page {
-            title: "Details",
+            title: "editor-details",
             fields: editable_columns(table)
                 .iter()
                 .filter(|field| !is_fixed(field.column))

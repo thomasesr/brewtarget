@@ -19,6 +19,8 @@ use std::collections::BTreeMap;
 
 use bt_measure::UnitSystem;
 use dioxus::prelude::*;
+
+use crate::t;
 use serde_json::{Map, Value, json};
 
 use super::table::{Failed, Loading};
@@ -115,7 +117,7 @@ pub fn Options() -> Element {
                 p { class: "bt-error", role: "alert", "{message}" }
             }
             if saved() {
-                p { class: "bt-done", role: "status", "Saved." }
+                p { class: "bt-done", role: "status", {t!("options-saved")} }
             }
 
             match open {
@@ -150,7 +152,7 @@ pub fn Options() -> Element {
                             chosen,
                         }
                     }
-                    h3 { class: "bt-group", "IBU Adjustments" }
+                    h3 { class: "bt-group", {t!("options-ibu-adjustments")} }
                     p { class: "bt-note",
                         "How much of a hop's bitterness to credit when it is added somewhere the
                          formulae were not written for."
@@ -186,7 +188,7 @@ pub fn Options() -> Element {
             }
 
             div { class: "bt-actions",
-                button { r#type: "button", class: "bt-primary", onclick: save, "Save" }
+                button { r#type: "button", class: "bt-primary", onclick: save, {t!("options-save")} }
             }
         }
     }
@@ -287,7 +289,7 @@ fn ScaleChoice(chosen: Signal<Map<String, Value>>) -> Element {
 
     rsx! {
         div { class: "bt-field",
-            label { r#for: "scale", "Scale" }
+            label { r#for: "scale", {t!("options-scale")} }
             div { class: "bt-scale",
                 input {
                     r#type: "range",
@@ -304,7 +306,7 @@ fn ScaleChoice(chosen: Signal<Map<String, Value>>) -> Element {
                 input {
                     r#type: "number",
                     class: "bt-scale-number",
-                    aria_label: "Scale",
+                    aria_label: t!("options-scale"),
                     min: "{crate::theme::MIN_SCALE}",
                     max: "{crate::theme::MAX_SCALE}",
                     step: "0.05",
@@ -319,12 +321,12 @@ fn ScaleChoice(chosen: Signal<Map<String, Value>>) -> Element {
                     class: "bt-secondary",
                     disabled: !classic,
                     onclick: move |_| set_scale(&reset, state, chosen, 1.0),
-                    "Reset"
+                    {t!("options-reset")}
                 }
             }
         }
         if !classic {
-            p { class: "bt-note", "The scale applies to the classic theme.  The modern one lays itself out to the window." }
+            p { class: "bt-note", {t!("options-the-scale-applies-to-the-classic-theme-the-modern-one-lays-itself-out-to-the-window")} }
         }
     }
 }

@@ -259,9 +259,9 @@ fn Toolbar() -> Element {
             ToolButton { src: icon::named("new"), title: "New recipe", on_click: move |_| dialog.set(Some(DialogKind::Recipe { id: None })) }
             if confirming() {
                 span { class: "bt-confirm",
-                    "Delete this recipe?"
-                    button { r#type: "button", class: "bt-danger", onclick: move |_| delete.call(()), "Yes" }
-                    button { r#type: "button", class: "bt-secondary", onclick: move |_| confirming.set(false), "No" }
+                    {t!("recipe-delete-confirm")}
+                    button { r#type: "button", class: "bt-danger", onclick: move |_| delete.call(()), {t!("classic-yes")} }
+                    button { r#type: "button", class: "bt-secondary", onclick: move |_| confirming.set(false), {t!("common-no")} }
                 }
             } else {
                 ToolButton { src: icon::named("delete"), title: "Delete recipe", disabled: recipe_id.is_none(), on_click: delete }
@@ -334,8 +334,8 @@ fn TreeStrip(width: f64) -> Element {
                         r#type: "button",
                         role: "tab",
                         class: if tab() == 0 { "bt-strip-tab bt-chosen" } else { "bt-strip-tab" },
-                        title: "Recipes",
-                        aria_label: "Recipes",
+                        title: t!("nav-recipes"),
+                        aria_label: t!("nav-recipes"),
                         aria_selected: "{tab() == 0}",
                         onclick: move |_| tab.set(0),
                         icon::Icon { src: icon::logo(), alt: "Recipes", size: "1.1rem" }

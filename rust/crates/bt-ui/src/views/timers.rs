@@ -21,6 +21,8 @@ use std::time::Duration;
 use bt_model::enums::RecipeAdditionStage;
 use bt_model::recipe::{IngredientAmount, Recipe};
 use dioxus::prelude::*;
+
+use crate::t;
 use futures_timer::Delay;
 
 use crate::Client;
@@ -283,7 +285,7 @@ pub fn Timers() -> Element {
         div { class: "bt-tool",
             div { class: "bt-fields",
                 div { class: "bt-field",
-                    label { r#for: "timer-boil", "Boil time (minutes)" }
+                    label { r#for: "timer-boil", {t!("timers-boil-time-minutes")} }
                     input {
                         id: "timer-boil",
                         r#type: "number",
@@ -306,16 +308,16 @@ pub fn Timers() -> Element {
                 button { r#type: "button", class: "bt-secondary", onclick: move |_| running.set(false),
                     disabled: !running(), "Stop"
                 }
-                button { r#type: "button", class: "bt-secondary", onclick: reset, "Reset" }
+                button { r#type: "button", class: "bt-secondary", onclick: reset, {t!("options-reset")} }
             }
         }
 
-        h3 { class: "bt-group", "Additions" }
-        button { r#type: "button", class: "bt-secondary", onclick: add, "Add timer" }
+        h3 { class: "bt-group", {t!("timers-additions")} }
+        button { r#type: "button", class: "bt-secondary", onclick: add, {t!("timers-add-timer")} }
 
         if timers().is_empty() {
             p { class: "bt-empty",
-                "No addition timers.  Add one, or load a recipe's boil hops."
+                {t!("timers-no-addition-timers-add-one-or-load-a-recipe-s-boil-hops")}
             }
         } else {
             ul { class: "bt-timers",
@@ -331,13 +333,13 @@ pub fn Timers() -> Element {
             }
         }
 
-        h3 { class: "bt-group", "From a recipe" }
+        h3 { class: "bt-group", {t!("timers-from-a-recipe")} }
         p { class: "bt-note",
-            "A timer for each hop addition during the boil, ringing when the hop goes in."
+            {t!("timers-a-timer-for-each-hop-addition-during-the-boil-ringing-when-the-hop-goes-in")}
         }
         div { class: "bt-fields",
             div { class: "bt-field",
-                label { r#for: "timer-recipe", "Recipe" }
+                label { r#for: "timer-recipe", {t!("context-recipe")} }
                 select {
                     id: "timer-recipe",
                     onchange: move |event| {
@@ -364,7 +366,7 @@ pub fn Timers() -> Element {
                             stop_alarm();
                             alarm.set(None);
                         },
-                        "Stop"
+                        {t!("timers-stop")}
                     }
                 }
             }
@@ -465,9 +467,9 @@ fn AdditionRow(
                     if timer.fired { "done" } else { "{time_to_string(remaining)}" }
                 }
                 button { r#type: "button", class: "bt-secondary", onclick: move |_| play_sound(&sound_url(&timer.sound)),
-                    "Test"
+                    {t!("timers-test")}
                 }
-                button { r#type: "button", class: "bt-danger", onclick: remove, "Remove" }
+                button { r#type: "button", class: "bt-danger", onclick: remove, {t!("common-remove")} }
             }
         }
     }

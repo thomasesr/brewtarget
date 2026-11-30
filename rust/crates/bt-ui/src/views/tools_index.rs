@@ -11,6 +11,8 @@
 
 use dioxus::prelude::*;
 
+use crate::t;
+
 use super::icon;
 use super::tools::Tool;
 use crate::route::Route;
@@ -31,7 +33,7 @@ pub fn ToolsIndex() -> Element {
             li {
                 Link { to: Route::Timers {}, class: "bt-index-item",
                     icon::Icon { src: icon::named("timers"), alt: "Timers", size: "1.25rem" }
-                    "Timers"
+                    {t!("nav-timers")}
                 }
             }
         }
