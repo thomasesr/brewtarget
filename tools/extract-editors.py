@@ -79,6 +79,29 @@ def split_arguments(body: str) -> list[str]:
     return [argument for argument in arguments if argument]
 
 
+# A `.ui` label may be rich text: `SO<sub>4</sub>` is how Qt draws a subscript.  A browser
+# would show the tags, so the digits are written as the characters they stand for.
+SUBSCRIPTS = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
+SUPERSCRIPTS = str.maketrans("0123456789+-", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻")
+TAG_RE = re.compile(r"<(sub|sup)>(.*?)</\1>|<[^>]+>")
+
+
+def as_text(label: str | None) -> str | None:
+    """One label's words, with the markup Qt draws them with resolved."""
+    if not label:
+        return label
+
+    def resolve(match: re.Match[str]) -> str:
+        kind, inner = match.group(1), match.group(2)
+        if kind == "sub":
+            return inner.translate(SUBSCRIPTS)
+        if kind == "sup":
+            return inner.translate(SUPERSCRIPTS)
+        return ""
+
+    return TAG_RE.sub(resolve, label).strip()
+
+
 def editor_fields(text: str) -> list[dict]:
     """Every `EDITOR_FIELD*` in one editor, in the order it is declared."""
     found = []
@@ -234,7 +257,7 @@ def build(editor: str, source: pathlib.Path) -> dict | None:
                 # The label as the dialog writes it.  A `SmartLabel` carries no text of its
                 # own -- it takes it from the property at run time -- which is what
                 # `schema/labels.json` is for, so this is left null and filled in there.
-                "label": label.get("text") or None,
+                "label": as_text(label.get("text")) or None,
                 "help": label.get("tool_tip") or widget.get("tool_tip") or None,
                 "tab": widget.get("page"),
                 "group": widget.get("group"),

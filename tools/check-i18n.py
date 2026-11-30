@@ -88,9 +88,23 @@ def keys_defined_in(catalogue: pathlib.Path) -> set[str]:
     return set(DEFINED_RE.findall(catalogue.read_text(encoding="utf-8")))
 
 
+def names_looked_up_by_text() -> set[str]:
+    """The English names the interface resolves by their own text.
+
+    A field label, an enumerated value, a unit and an editor's tab are looked up by what they
+    say rather than by a key -- see `format::shown` and `generated/model_labels.rs`.  A
+    literal that is one of those is already translated, so it is not work left to do.
+    """
+    table = SOURCE / "generated/model_labels.rs"
+    if not table.is_file():
+        return set()
+    return set(re.findall(r'^\s*\("((?:[^"\\]|\\.)*)",\s*"[a-z0-9-]+"\),$', table.read_text(encoding="utf-8"), re.M))
+
+
 def literals_left() -> list[tuple[str, str]]:
     """Strings still written into the markup, which a brewer would read untranslated."""
     left: list[tuple[str, str]] = []
+    by_text = names_looked_up_by_text()
     for path in sorted(SOURCE.rglob("*.rs")):
         # Generated code is not written by hand and so is not work to do by hand; the model's
         # label table is English on purpose, being the thing the keys are looked up by.
@@ -112,7 +126,7 @@ def literals_left() -> list[tuple[str, str]]:
                 value = match.group(1).strip()
                 if not value or not re.search(r"[A-Za-z]", value):
                     continue
-                if value in SYMBOLS:
+                if value in SYMBOLS or value in by_text:
                     continue
                 # A leading arrow or bullet is decoration; what follows it is still prose.
                 # Requiring a letter first missed every "← Recipes" in the interface.

@@ -37,6 +37,7 @@ REPO = pathlib.Path(__file__).resolve().parent.parent
 LABELS = REPO / "schema/labels.json"
 UNITS = REPO / "schema/units.json"
 ENUMS = REPO / "rust/crates/bt-model/src/generated/enums.rs"
+TABLES = REPO / "rust/crates/bt-model/src/generated/tables.rs"
 FTL = REPO / "rust/crates/bt-ui/assets/i18n/en.ftl"
 OUT = REPO / "rust/crates/bt-ui/src/generated/model_labels.rs"
 
@@ -45,6 +46,12 @@ END = "## End of the model's own names"
 
 # `Self::Grain => "Grain",` -- what an enumerated value reads as.
 ARM_RE = re.compile(r'^\s*Self::\w+\s*=>\s*"([^"\\]+)"\s*,\s*$', re.M)
+# The editor dialogs: a tab's title, a field's label, the heading over a group of fields.
+# `title: "Main"`, `label: "Name"`, `group: Some("Appearance")`.
+FORM_RE = re.compile(r'(?:\btitle|\blabel):\s*"([^"\\]+)"|\bgroup:\s*Some\("([^"\\]+)"\)')
+
+# Names the interface composes itself, which no extractor sees.
+OWN = ["Details", "Other"]
 
 
 def slug(text: str) -> str:
@@ -56,6 +63,11 @@ def slug(text: str) -> str:
 def shown_names() -> list[str]:
     """Every English name the interface might draw for a field or an enumerated value."""
     names = set(json.load(LABELS.open(encoding="utf-8"))["labels"].values())
+    names.update(OWN)
+    # The editor forms: their tabs, their fields and the headings between them.  These come
+    # from `ui/*Editor.ui` by way of `bt-model`'s generated `FORM` constants.
+    for title, group in FORM_RE.findall(TABLES.read_text(encoding="utf-8")):
+        names.add(title or group)
     # A unit is written out in full beside a quantity -- "5.443 kilograms" -- so its name is
     # read like any other word.  Its abbreviation is not: `kg` is `kg` everywhere.
     names.update(unit["name"] for unit in json.load(UNITS.open(encoding="utf-8"))["units"])

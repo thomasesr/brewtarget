@@ -277,7 +277,7 @@ pub fn Editor(
                                     class: if index == tab() { "bt-west-tab bt-chosen" } else { "bt-west-tab" },
                                     aria_selected: "{index == tab()}",
                                     onclick: move |_| tab.set(index),
-                                    {crate::i18n::message(page.title)}
+                                    {super::format::shown(page.title)}
                                 }
                             }
                         }
@@ -286,13 +286,13 @@ pub fn Editor(
                         div {
                             key: "{page.title}",
                             role: "tabpanel",
-                            aria_label: "{crate::i18n::message(page.title)}",
+                            aria_label: "{super::format::shown(page.title)}",
                             class: "bt-editor-page",
                             hidden: index != tab(),
                             for section in page.sections() {
                                 fieldset { class: "bt-groupbox",
                                     if let Some(heading) = section.heading {
-                                        legend { "{heading}" }
+                                        legend { {super::format::shown(heading)} }
                                     }
                                     for shown in section.fields.iter().copied() {
                                         if let Some(field) = shown.editable {
@@ -328,7 +328,7 @@ pub fn Editor(
                                 class: if index == tab() { "bt-tab bt-chosen" } else { "bt-tab" },
                                 aria_selected: "{index == tab()}",
                                 onclick: move |_| tab.set(index),
-                                {crate::i18n::message(page.title)}
+                                {super::format::shown(page.title)}
                             }
                         }
                     }
@@ -340,11 +340,11 @@ pub fn Editor(
                     div {
                         key: "{page.title}",
                         role: "tabpanel",
-                        aria_label: "{crate::i18n::message(page.title)}",
+                        aria_label: "{super::format::shown(page.title)}",
                         hidden: index != tab(),
                         for section in page.sections() {
                             if let Some(heading) = section.heading {
-                                h3 { class: "bt-group", "{heading}" }
+                                h3 { class: "bt-group", {super::format::shown(heading)} }
                             }
                             div { class: "bt-fields",
                                 for shown in section.fields.iter().copied() {
@@ -488,7 +488,7 @@ fn Field(
 
     rsx! {
         div { class: if is_long_text(&field) { "bt-field bt-wide" } else { "bt-field" },
-            label { r#for: "{id}", {crate::i18n::message(label)} }
+            label { r#for: "{id}", {super::format::shown(label)} }
             FieldControl { field, value, read_only, choices, on_change }
         }
     }
@@ -508,7 +508,7 @@ fn FormField(
 
     rsx! {
         div { class: "bt-form-row",
-            label { r#for: "{id}", class: "bt-form-label", {crate::i18n::message(label)} }
+            label { r#for: "{id}", class: "bt-form-label", {super::format::shown(label)} }
             FieldControl { field, value, read_only, choices, on_change }
         }
     }
@@ -623,7 +623,7 @@ pub fn arrangement(table: &str, fixed: &[(String, Value)]) -> Vec<Page> {
     match form_for(table) {
         Some(form) => from_dialog(table, form, &is_fixed, &editable),
         None => vec![Page {
-            title: "editor-details",
+            title: "Details",
             fields: editable_columns(table)
                 .iter()
                 .filter(|field| !is_fixed(field.column))
@@ -665,7 +665,7 @@ fn from_dialog(
     let shown: Vec<&str> = form.iter().flat_map(|tab| tab.fields.iter()).map(|field| field.column).collect();
     let rest: Vec<Shown> = leftovers(table, &shown, is_fixed);
     if !rest.is_empty() {
-        pages.push(Page { title: "editor-other", fields: rest });
+        pages.push(Page { title: "Other", fields: rest });
     }
     pages
 }

@@ -3095,7 +3095,7 @@
             },
             {
               "property": "Water::sulfate_ppm",
-              "label": "SO<sub>4</sub>",
+              "label": "SO\u2084",
               "help": null,
               "group": null,
               "control": "measured",

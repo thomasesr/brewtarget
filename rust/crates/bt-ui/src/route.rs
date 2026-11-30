@@ -230,7 +230,7 @@ pub fn EditEntry(which: views::Which, id: i32) -> Element {
 pub fn Missing(segments: Vec<String>) -> Element {
     let path = segments.join("/");
     rsx! {
-        p { class: "bt-error", role: "alert", "There is nothing at /{path}." }
+        p { class: "bt-error", role: "alert", {t!("route-nothing-at", path = path.clone())} }
         Link { to: Route::Recipes {}, class: "bt-link", {t!("route-back-to-the-recipes")} }
     }
 }

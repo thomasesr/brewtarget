@@ -70,7 +70,10 @@ def without_accelerators(text: str) -> str:
     with the ampersand in it.  Qt writes a literal percent as `%%` for the same reason.
     """
     text = text.replace("%%", "%").replace("&&", "\x00")
-    return re.sub(r"&(?=\w)", "", text).replace("\x00", "&")
+    text = re.sub(r"&(?=\w)", "", text).replace("\x00", "&")
+    # A soft hyphen is an invisible hint about where a word may be broken.  Qt's translators
+    # left a few in; in a browser they are unsearchable and serve no purpose.
+    return text.replace("\u00ad", "")
 
 
 def normalised(text: str) -> str:

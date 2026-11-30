@@ -7736,7 +7736,7 @@ impl WaterRow {
             FormField { column: "calcium", label: "Ca", group: None, precision: Some(2), read_only: false },
             FormField { column: "chloride", label: "Cl", group: None, precision: Some(2), read_only: false },
             FormField { column: "magnesium", label: "Mg", group: None, precision: Some(2), read_only: false },
-            FormField { column: "sulfate", label: "SO<sub>4</sub>", group: None, precision: Some(2), read_only: false },
+            FormField { column: "sulfate", label: "SO₄", group: None, precision: Some(2), read_only: false },
             FormField { column: "sodium", label: "Na", group: None, precision: Some(2), read_only: false },
             FormField { column: "alkalinity", label: "Alkalinity", group: None, precision: Some(2), read_only: false },
             FormField { column: "ph", label: "pH", group: None, precision: Some(2), read_only: false },
