@@ -417,6 +417,11 @@ pub fn FieldControl(
     on_change: EventHandler<String>,
 ) -> Element {
     let id = format!("field-{}", field.column);
+    let (kind, mode) = super::format::input_kind(match field.kind {
+        BaseType::Int | BaseType::Double => "number",
+        BaseType::Date => "date",
+        _ => "text",
+    });
 
     rsx! {
         if read_only {
@@ -460,11 +465,8 @@ pub fn FieldControl(
         } else {
             input {
                 id: "{id}",
-                r#type: match field.kind {
-                    BaseType::Int | BaseType::Double => "number",
-                    BaseType::Date => "date",
-                    _ => "text",
-                },
+                r#type: kind,
+                inputmode: mode,
                 step: if field.kind == BaseType::Double { "any" },
                 value: "{value}",
                 oninput: move |event| on_change.call(event.value()),

@@ -138,10 +138,18 @@ const MASS_UNITS: [&str; 5] = ["kilograms", "grams", "milligrams", "pounds", "ou
 #[component]
 fn Input(label: &'static str, field: String, on_change: EventHandler<String>, r#type: &'static str) -> Element {
     let id = format!("stock-{}", label.replace(' ', "-").to_lowercase());
+    let (kind, mode) = super::format::input_kind(r#type);
     rsx! {
         div { class: "bt-field",
             label { r#for: "{id}", {crate::i18n::message(label)} }
-            input { id: "{id}", r#type, step: "any", value: "{field}", oninput: move |event| on_change.call(event.value()) }
+            input {
+                id: "{id}",
+                r#type: kind,
+                inputmode: mode,
+                step: "any",
+                value: "{field}",
+                oninput: move |event| on_change.call(event.value()),
+            }
         }
     }
 }

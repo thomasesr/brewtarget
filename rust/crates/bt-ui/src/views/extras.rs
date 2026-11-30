@@ -33,7 +33,7 @@ fn calories(per_litre: f64, unit_name: &str) -> String {
     match Unit::by_name(unit_name) {
         // The unit table converts *to* the canonical unit, which for energy per volume is
         // kilocalories per litre; a serving is the other direction.
-        Some(unit) => format!("{:.0}", unit.from_canonical(per_litre)),
+        Some(unit) => super::format::decimal(unit.from_canonical(per_litre), 0),
         None => NOTHING.to_owned(),
     }
 }

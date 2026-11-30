@@ -22,7 +22,7 @@ use dioxus::prelude::*;
 
 use crate::t;
 
-use super::format::{NOTHING, color_srm, label, number, text};
+use super::format::{NOTHING, color_srm, decimal, label, number, text};
 
 /// The eighty-character separator between the sections of the plain-text view.
 fn separator() -> String {
@@ -32,7 +32,7 @@ fn separator() -> String {
 /// An amount as the C++ shows it: `5.50 kg`.
 fn amount<Row: IngredientAmount, Ingredient>(addition: &bt_model::recipe::Addition<Row, Ingredient>) -> String {
     match addition.addition.amount() {
-        Some(amount) => format!("{:.2} {}", amount.quantity, amount.unit.abbreviation()),
+        Some(amount) => format!("{} {}", decimal(amount.quantity, 2), amount.unit.abbreviation()),
         None => NOTHING.to_owned(),
     }
 }
@@ -59,13 +59,13 @@ fn stat_table(recipe: &Recipe, figures: &Calculated) -> String {
     let values = [
         format!("{} L", number(Some(figures.final_volume_l), 1)),
         format!("{} L", number(Some(figures.boil_volume_l), 1)),
-        format!("{:.0} min", boil_time_mins(recipe)),
+        format!("{} min", decimal(boil_time_mins(recipe), 0)),
         format!("{}%", number(recipe.row.efficiency, 0)),
-        format!("{:.3}", figures.og),
-        format!("{:.3}", figures.fg),
-        format!("{:.1}%", figures.abv_pct),
-        format!("{:.1} IBU", figures.ibus),
-        format!("{:.1} SRM", figures.color_srm),
+        decimal(figures.og, 3),
+        decimal(figures.fg, 3),
+        format!("{}%", decimal(figures.abv_pct, 1)),
+        format!("{} IBU", decimal(figures.ibus, 1)),
+        format!("{} SRM", decimal(figures.color_srm, 1)),
     ];
     pairs(&entries, &values)
 }
@@ -134,7 +134,7 @@ fn hops(recipe: &Recipe, figures: &Calculated) -> String {
             format!("{}%", number(hop.and_then(|hop| hop.alpha_pct), 1)),
             amount(addition),
             label(addition.addition.stage(), |value| value.display_name()),
-            format!("{:.0} min", addition.addition.add_at_time_mins.unwrap_or(0.0)),
+            format!("{} min", decimal(addition.addition.add_at_time_mins.unwrap_or(0.0), 0)),
             hop.map(|hop| label(hop.form(), |value| value.display_name())).unwrap_or_else(|| NOTHING.to_owned()),
             number(figures.ibus_per_addition.get(index).copied(), 1),
         ]);
@@ -164,7 +164,7 @@ fn miscs(recipe: &Recipe) -> String {
             text(misc.and_then(|misc| misc.name.as_deref())),
             misc.map(|misc| label(misc.mtype(), |value| value.display_name())).unwrap_or_else(|| NOTHING.to_owned()),
             amount(addition),
-            format!("{:.0} min", addition.addition.add_at_time_mins.unwrap_or(0.0)),
+            format!("{} min", decimal(addition.addition.add_at_time_mins.unwrap_or(0.0), 0)),
         ]);
     }
     if rows.is_empty() {
@@ -215,7 +215,7 @@ fn mash(recipe: &Recipe) -> String {
             amount,
             temp,
             number(step.step_temp_c, 1),
-            format!("{:.0}", step.step_time_mins.unwrap_or(0.0)),
+            decimal(step.step_time_mins.unwrap_or(0.0), 0),
         ]);
     }
     table(
@@ -298,7 +298,7 @@ fn title(recipe: &Recipe) -> String {
 
 fn percent_of(value: Option<f64>) -> String {
     match value {
-        Some(value) => format!("{:.0}%", value),
+        Some(value) => format!("{}%", decimal(value, 0)),
         None => NOTHING.to_owned(),
     }
 }

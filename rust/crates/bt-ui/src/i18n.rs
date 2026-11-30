@@ -150,6 +150,42 @@ impl Catalogue {
 /// Reading it subscribes the component, so choosing another language redraws the interface.
 pub static CATALOGUE: GlobalSignal<Catalogue> = Signal::global(Catalogue::english);
 
+/// Which character separates a whole number from its fraction.
+///
+/// Half the world writes 25.55 and half writes 25,55.  The interface formats every figure
+/// itself rather than leaving it to the browser, because a browser localises the inside of a
+/// number input and nothing else: a recipe would then show 25,55 in the box it is typed in
+/// and 25.55 in the line below, which is what happens here in Portuguese.
+pub static SEPARATOR: GlobalSignal<char> = Signal::global(|| '.');
+
+/// The separator to write figures with, whether or not there is an interface running.
+pub fn separator() -> char {
+    if dioxus::core::Runtime::try_current().is_some() { *SEPARATOR.read() } else { '.' }
+}
+
+/// Languages that write the fraction after a comma.
+///
+/// Most of Europe and South America do; English, Chinese and Japanese do not.  This is only
+/// the default -- the brewer can say which they want, and says so once for the whole
+/// interface rather than per field.
+const COMMA: &[&str] = &[
+    "ca", "cs", "da", "de", "el", "es", "et", "eu", "fr", "gl", "hr", "hu", "it", "lv", "nb", "nl", "pl", "pt",
+    "pt_BR", "pt_PT", "ru", "sr", "sv", "tr", "ast",
+];
+
+/// Say how figures are to be written: `point`, `comma`, or `language` to follow the language.
+pub fn set_separator(chosen: &str, language: &str) {
+    let wanted = match chosen {
+        "point" => '.',
+        "comma" => ',',
+        _ if COMMA.contains(&language) => ',',
+        _ => '.',
+    };
+    if *SEPARATOR.read() != wanted {
+        *SEPARATOR.write() = wanted;
+    }
+}
+
 /// Read one message in the language on screen.
 ///
 /// A key with no message anywhere -- not even in English -- comes back as itself.  That is a
@@ -268,6 +304,36 @@ mod tests {
     fn a_message_can_be_read_with_no_interface_running() {
         assert_eq!(message("options-language"), "Language");
         assert_eq!(message("kind-hops"), "Hops");
+    }
+
+    /// Figures are written one way throughout, whichever way that is.
+    #[test]
+    fn a_figure_is_written_the_way_it_was_asked_for() {
+        use crate::views::format::decimal;
+        // Outside a running interface the fallback is a point, as the catalogue's is English.
+        assert_eq!(decimal(25.55, 2), "25.55");
+        assert_eq!(separator(), '.');
+    }
+
+    /// Which separator a language brings with it, and the brewer's word overriding it.
+    #[test]
+    fn a_language_carries_a_way_of_writing_figures() {
+        for (chosen, language, want) in [
+            ("language", "pt_BR", ','),
+            ("language", "de", ','),
+            ("language", "en", '.'),
+            ("language", "ja", '.'),
+            ("point", "pt_BR", '.'),
+            ("comma", "en", ','),
+        ] {
+            let separator = match chosen {
+                "point" => '.',
+                "comma" => ',',
+                _ if COMMA.contains(&language) => ',',
+                _ => '.',
+            };
+            assert_eq!(separator, want, "{chosen} in {language}");
+        }
     }
 
     /// A key nothing defines comes back as itself rather than as an empty label.

@@ -1357,3 +1357,10 @@ table-nothing-matches = Nothing matches “{ $query }”.
 table-select-row = Select row { $id }
 table-could-not-load = Could not load this: { $message }
 transfer-read-as = Read as { $format }: { $rows } rows stored, { $recipes } of them recipes.
+
+## How figures are written
+
+options-decimal-separator = Decimal separator
+options-decimal-language = Follow the language
+options-decimal-point = Point — 25.55
+options-decimal-comma = Comma — 25,55

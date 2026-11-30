@@ -183,7 +183,8 @@ fn ScaleForm(id: i32, recipe: Recipe) -> Element {
                     label { r#for: "scale-batch", {t!("scale-new-batch-size-l")} }
                     input {
                         id: "scale-batch",
-                        r#type: "number",
+                        r#type: "text",
+                        inputmode: "decimal",
                         step: "any",
                         value: "{batch()}",
                         oninput: move |event| batch.set(event.value()),
@@ -193,7 +194,8 @@ fn ScaleForm(id: i32, recipe: Recipe) -> Element {
                     label { r#for: "scale-efficiency", {t!("scale-new-efficiency")} }
                     input {
                         id: "scale-efficiency",
-                        r#type: "number",
+                        r#type: "text",
+                        inputmode: "decimal",
                         step: "any",
                         value: "{efficiency()}",
                         oninput: move |event| efficiency.set(event.value()),

@@ -29,7 +29,7 @@ use crate::route::Route;
 /// A batch size with its unit, or a dash.
 fn batch_size(litres: Option<f64>) -> String {
     match litres {
-        Some(litres) => format!("{litres:.1} L"),
+        Some(litres) => format!("{} L", super::format::decimal(litres, 1)),
         None => NOTHING.to_owned(),
     }
 }

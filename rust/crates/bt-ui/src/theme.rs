@@ -33,6 +33,7 @@ pub struct ThemeState {
     pub mode: Signal<String>,
     pub scale: Signal<f64>,
     pub language: Signal<String>,
+    pub separator: Signal<String>,
 }
 
 /// What the scale may be set to.  Below this the hit targets stop being usable; above it the
@@ -92,8 +93,24 @@ impl ThemeState {
     pub fn set_language(&self, client: &Client, value: &str) {
         let mut language = self.language;
         language.set(value.to_owned());
-        crate::i18n::set_language(crate::i18n::resolve(value));
+        let resolved = crate::i18n::resolve(value);
+        crate::i18n::set_language(resolved);
+        // A language carries a way of writing figures with it, which the brewer may have
+        // overridden; either way it is settled here rather than left to the browser.
+        crate::i18n::set_separator(&self.separator(), resolved);
         persist(client, "language", value);
+    }
+
+    pub fn separator(&self) -> String {
+        self.separator.read().clone()
+    }
+
+    /// Say how figures are written: `language`, `point` or `comma`.
+    pub fn set_separator(&self, client: &Client, value: &str) {
+        let mut separator = self.separator;
+        separator.set(value.to_owned());
+        crate::i18n::set_separator(value, crate::i18n::resolve(&self.language()));
+        persist(client, "decimal_separator", value);
     }
 
     pub fn set_mode(&self, client: &Client, value: &str) {
@@ -206,6 +223,7 @@ pub fn ThemeProvider() -> Element {
     let mut mode = use_signal(|| "system".to_owned());
     let mut scale = use_signal(|| 1.0f64);
     let mut language = use_signal(|| "system".to_owned());
+    let mut separator = use_signal(|| "language".to_owned());
 
     use_effect(move || {
         if let Some(Ok(prefs)) = &*prefs.read_unchecked() {
@@ -214,18 +232,25 @@ pub fn ThemeProvider() -> Element {
             scale
                 .set(prefs.get("scale").and_then(serde_json::Value::as_f64).unwrap_or(1.0).clamp(MIN_SCALE, MAX_SCALE));
             language.set(prefs.get("language").and_then(serde_json::Value::as_str).unwrap_or("system").to_owned());
+            separator.set(
+                prefs.get("decimal_separator").and_then(serde_json::Value::as_str).unwrap_or("language").to_owned(),
+            );
         }
     });
 
     // Reading the catalogue is what every label does, so setting it redraws the interface.
-    use_effect(move || crate::i18n::set_language(crate::i18n::resolve(&language())));
+    use_effect(move || {
+        let resolved = crate::i18n::resolve(&language());
+        crate::i18n::set_language(resolved);
+        crate::i18n::set_separator(&separator(), resolved);
+    });
 
     use_effect(move || {
         // The modern frame is responsive and is always drawn at its own size.
         apply(&theme(), &mode(), if theme() == "classic" { scale() } else { 1.0 });
     });
 
-    use_context_provider(|| ThemeState { theme, mode, scale, language });
+    use_context_provider(|| ThemeState { theme, mode, scale, language, separator });
 
     rsx! { Router::<Route> {} }
 }

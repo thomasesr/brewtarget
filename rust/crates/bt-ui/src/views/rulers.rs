@@ -126,7 +126,7 @@ fn specs(recipe: &Recipe, figures: &Calculated) -> Vec<Ruler> {
     vec![
         Ruler {
             label: "rulers-og",
-            value_text: format!("{:.3}", figures.og),
+            value_text: super::format::decimal(figures.og, 3),
             marker: frac(figures.og, 1.000, 1.120),
             band: band(style.and_then(|style| style.og_min), style.and_then(|style| style.og_max), 1.000, 1.120),
             ticks: ticks(1.000, 1.120, 0.010),
@@ -136,7 +136,7 @@ fn specs(recipe: &Recipe, figures: &Calculated) -> Vec<Ruler> {
         },
         Ruler {
             label: "rulers-fg",
-            value_text: format!("{:.3}", figures.fg),
+            value_text: super::format::decimal(figures.fg, 3),
             marker: frac(figures.fg, 1.000, 1.030),
             band: band(style.and_then(|style| style.fg_min), style.and_then(|style| style.fg_max), 1.000, 1.030),
             ticks: ticks(1.000, 1.030, 0.010),
@@ -146,7 +146,7 @@ fn specs(recipe: &Recipe, figures: &Calculated) -> Vec<Ruler> {
         },
         Ruler {
             label: "figure-abv",
-            value_text: format!("{:.1}%", figures.abv_pct),
+            value_text: format!("{}%", super::format::decimal(figures.abv_pct, 1)),
             marker: frac(figures.abv_pct, 0.0, 15.0),
             band: band(style.and_then(|style| style.abv_min), style.and_then(|style| style.abv_max), 0.0, 15.0),
             ticks: ticks(0.0, 15.0, 1.0),
@@ -156,7 +156,7 @@ fn specs(recipe: &Recipe, figures: &Calculated) -> Vec<Ruler> {
         },
         Ruler {
             label: "rulers-bitterness-ibu",
-            value_text: format!("{:.1}", figures.ibus),
+            value_text: super::format::decimal(figures.ibus, 1),
             marker: frac(figures.ibus, 0.0, 120.0),
             band: band(style.and_then(|style| style.ibu_min), style.and_then(|style| style.ibu_max), 0.0, 120.0),
             ticks: ticks(0.0, 120.0, 10.0),
@@ -166,7 +166,7 @@ fn specs(recipe: &Recipe, figures: &Calculated) -> Vec<Ruler> {
         },
         Ruler {
             label: "figure-color",
-            value_text: format!("{:.1}", figures.color_srm),
+            value_text: super::format::decimal(figures.color_srm, 1),
             marker: frac(figures.color_srm, 0.0, 50.0),
             band: band(style.and_then(|style| style.color_min), style.and_then(|style| style.color_max), 0.0, 50.0),
             ticks: ticks(0.0, 50.0, 10.0),
@@ -176,7 +176,7 @@ fn specs(recipe: &Recipe, figures: &Calculated) -> Vec<Ruler> {
         },
         Ruler {
             label: "rulers-ibu-gu",
-            value_text: format!("{:.2}", ibu_gu),
+            value_text: super::format::decimal(ibu_gu, 2),
             marker: frac(ibu_gu, 0.0, 1.0),
             band: None,
             ticks: Vec::new(),

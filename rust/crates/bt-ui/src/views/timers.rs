@@ -288,7 +288,8 @@ pub fn Timers() -> Element {
                     label { r#for: "timer-boil", {t!("timers-boil-time-minutes")} }
                     input {
                         id: "timer-boil",
-                        r#type: "number",
+                        r#type: "text",
+                        inputmode: "decimal",
                         step: "any",
                         value: "{boil_minutes()}",
                         oninput: move |event| boil_minutes.set(event.value()),
@@ -434,7 +435,8 @@ fn AdditionRow(
                 label { r#for: "timer-at-{timer.id}", "Minutes before end" }
                 input {
                     id: "timer-at-{timer.id}",
-                    r#type: "number",
+                    r#type: "text",
+                    inputmode: "decimal",
                     step: "any",
                     value: "{timer.at_minutes}",
                     oninput: move |event| {

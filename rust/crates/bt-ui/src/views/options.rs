@@ -176,6 +176,7 @@ pub fn Options() -> Element {
                     }
                     div { class: "bt-fields",
                         LanguageChoice { chosen }
+                        SeparatorChoice { chosen }
                         ThemeChoice { label: "options-theme", field: "theme", options: vec!["modern", "classic"], chosen }
                         ThemeChoice { label: "options-mode", field: "mode", options: vec!["system", "light", "dark"], chosen }
                         ScaleChoice { chosen }
@@ -300,7 +301,8 @@ fn ScaleChoice(chosen: Signal<Map<String, Value>>) -> Element {
                     },
                 }
                 input {
-                    r#type: "number",
+                    r#type: "text",
+                    inputmode: "decimal",
                     class: "bt-scale-number",
                     aria_label: t!("options-scale"),
                     min: "{crate::theme::MIN_SCALE}",
@@ -366,6 +368,39 @@ fn LanguageChoice(chosen: Signal<Map<String, Value>>) -> Element {
                         {name_of(language)}
                     }
                 }
+            }
+        }
+    }
+}
+
+/// How figures are written: following the language, or said outright.
+///
+/// Worth asking rather than inferring.  A brewer reading the interface in one language may
+/// well write figures the way another does, and until this existed the browser decided -- so
+/// a recipe showed 25,55 in the box it was typed in and 25.55 in the line below.
+#[component]
+fn SeparatorChoice(chosen: Signal<Map<String, Value>>) -> Element {
+    let client = use_context::<Client>();
+    let state = use_context::<crate::theme::ThemeState>();
+    let mut chosen = chosen;
+    let current = chosen().get("decimal_separator").and_then(Value::as_str).unwrap_or("language").to_owned();
+
+    rsx! {
+        div { class: "bt-field",
+            label { r#for: "decimal_separator", {crate::t!("options-decimal-separator")} }
+            select {
+                id: "decimal_separator",
+                value: "{current}",
+                onchange: move |event| {
+                    let value = event.value();
+                    state.set_separator(&client, &value);
+                    let mut all = chosen();
+                    all.insert("decimal_separator".to_owned(), json!(value));
+                    chosen.set(all);
+                },
+                option { value: "language", {crate::t!("options-decimal-language")} }
+                option { value: "point", {crate::t!("options-decimal-point")} }
+                option { value: "comma", {crate::t!("options-decimal-comma")} }
             }
         }
     }
@@ -442,7 +477,8 @@ fn Percentage(label: &'static str, field: &'static str, chosen: Signal<Map<Strin
             label { r#for: "{field}", {crate::i18n::message(label)} }
             input {
                 id: "{field}",
-                r#type: "number",
+                r#type: "text",
+                inputmode: "decimal",
                 step: "any",
                 value: "{current}",
                 oninput: move |event| {

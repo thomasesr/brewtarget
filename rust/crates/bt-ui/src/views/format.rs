@@ -29,18 +29,43 @@ pub fn text(value: Option<&str>) -> String {
     }
 }
 
+/// What kind of input a field asks for, and what keyboard it should raise.
+///
+/// Never `number`: a browser renders the inside of a number input in *its* locale, so a
+/// recipe would show 25,55 in the box and 25.55 in the line below it.  Text with a decimal
+/// keyboard shows exactly the figure it was given, written the way the brewer asked for.
+pub fn input_kind(requested: &str) -> (&'static str, &'static str) {
+    match requested {
+        "number" => ("text", "decimal"),
+        "date" => ("date", ""),
+        _ => ("text", ""),
+    }
+}
+
 /// A number to a fixed number of decimal places.
 pub fn number(value: Option<f64>, decimals: usize) -> String {
     match value {
-        Some(value) => format!("{value:.decimals$}"),
+        Some(value) => decimal(value, decimals),
         None => NOTHING.to_owned(),
+    }
+}
+
+/// One figure, written the way the brewer has asked for figures to be written.
+///
+/// Every number shown anywhere goes through here, so that a recipe does not say 25,55 in one
+/// place and 25.55 in the next.  See `i18n::separator`.
+pub fn decimal(value: f64, decimals: usize) -> String {
+    let written = format!("{value:.decimals$}");
+    match crate::i18n::separator() {
+        ',' => written.replace('.', ","),
+        _ => written,
     }
 }
 
 /// A percentage, as the Qt tables show them: one decimal place and a sign.
 pub fn percent(value: Option<f64>) -> String {
     match value {
-        Some(value) => format!("{value:.1}%"),
+        Some(value) => format!("{}%", decimal(value, 1)),
         None => NOTHING.to_owned(),
     }
 }
@@ -113,7 +138,7 @@ fn without_marker(value: &str) -> &str {
 pub fn color_srm(lovibond: Option<f64>) -> String {
     let Some(lovibond) = lovibond else { return NOTHING.to_owned() };
     match Unit::by_name("lovibond") {
-        Some(unit) => format!("{:.1}", unit.to_canonical(lovibond).quantity),
+        Some(unit) => decimal(unit.to_canonical(lovibond).quantity, 1),
         None => NOTHING.to_owned(),
     }
 }

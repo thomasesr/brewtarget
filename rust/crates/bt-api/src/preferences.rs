@@ -59,6 +59,9 @@ pub struct Preferences {
     /// Which language the interface is read in: an ISO 639-1 code, or `system` to follow the
     /// device.  `Localization`'s setting in the Qt application.
     pub language: String,
+    /// Which character separates a whole number from its fraction: `language` to follow the
+    /// language chosen, or `point` or `comma` to say outright.
+    pub decimal_separator: String,
     /// Which look the interface has: `modern` or `classic`.
     pub theme: String,
     /// Whether the palette follows the system, or is forced light or dark: `system`, `light`, `dark`.
@@ -85,6 +88,7 @@ impl Default for Preferences {
             delete_snapshots: false,
             show_snapshots: false,
             language: "system".to_owned(),
+            decimal_separator: "language".to_owned(),
             theme: "modern".to_owned(),
             mode: "system".to_owned(),
             scale: 1.0,

@@ -156,5 +156,5 @@ fn litres(value: Option<f64>) -> String {
 }
 
 fn minutes(value: f64) -> String {
-    format!("{value:.0} min")
+    format!("{} min", super::format::decimal(value, 0))
 }

@@ -121,7 +121,10 @@ pub fn typed(value: &str) -> Option<Option<f64>> {
     if value.is_empty() {
         return Some(None);
     }
-    value.parse::<f64>().ok().map(Some)
+    // Whichever separator the brewer typed, and whichever their keyboard gave them: a comma
+    // is a decimal point here, because every figure the interface shows uses one or the
+    // other and a number typed back in should not have to match.
+    value.replace(',', ".").parse::<f64>().ok().map(Some)
 }
 
 /// How a figure is shown when it is not being typed in.
@@ -131,7 +134,9 @@ pub fn typed(value: &str) -> Option<Option<f64>> {
 /// the box is not being used.
 pub fn shown(value: Option<f64>, precision: usize) -> String {
     match value {
-        Some(value) => format!("{value:.precision$}"),
+        // Through `decimal`, so the figure in the box is written the same way as the figure
+        // in the line below it.  These disagreeing is the whole of the complaint.
+        Some(value) => super::format::decimal(value, precision),
         None => String::new(),
     }
 }
@@ -162,7 +167,8 @@ pub fn Number(
             } else {
                 span { class: "bt-live-input",
                     input {
-                        r#type: "number",
+                        r#type: "text",
+                        inputmode: "decimal",
                         step: if step.is_empty() { "any" } else { "{step}" },
                         value: "{shown(value, precision)}",
                         aria_label: "{shown_label(label)}",
@@ -603,7 +609,8 @@ pub fn TableCell(cell: Cell, #[props(default)] locked: bool) -> Element {
         Cell::Number { value, precision, suffix, edit } => rsx! {
             span { class: "bt-cell-edit",
                 input {
-                    r#type: "number",
+                    r#type: "text",
+                    inputmode: "decimal",
                     class: "bt-cell-input",
                     step: "any",
                     value: "{shown(value, precision)}",

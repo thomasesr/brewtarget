@@ -23,7 +23,7 @@ use bt_model::tables::InstructionRow;
 use dioxus::prelude::*;
 use serde_json::{Map, Value};
 
-use super::format::{number, text};
+use super::format::{decimal, number, text};
 use super::live;
 use super::recipe::Refresh;
 use crate::client::ApiError;
@@ -82,8 +82,8 @@ pub fn Brewday(recipe: Recipe, figures: Calculated) -> Element {
             Entry { label: t!("brewday-boil-volume"), value: litres(figures.boil_volume_l) }
             Entry { label: t!("brewday-post-boil-volume"), value: litres(figures.post_boil_volume_l) }
             Entry { label: t!("brewday-into-fermenter"), value: litres(figures.final_volume_l) }
-            Entry { label: t!("figure-boil-time"), value: format!("{:.0} min", bt_calc::recipe::boil_time_mins(&recipe)) }
-            Entry { label: t!("brewday-grain"), value: format!("{:.3} kg", figures.grains_kg) }
+            Entry { label: t!("figure-boil-time"), value: format!("{} min", decimal(bt_calc::recipe::boil_time_mins(&recipe), 0)) }
+            Entry { label: t!("brewday-grain"), value: format!("{} kg", decimal(figures.grains_kg, 3)) }
             Entry { label: t!("brewday-wort-from-mash"), value: litres(figures.wort_from_mash_l) }
         }
 
@@ -269,7 +269,8 @@ fn Tools(recipe: i32, steps: Vec<InstructionRow>) -> Element {
                     oninput: move |event| name.set(event.value()),
                 }
                 input {
-                    r#type: "number",
+                    r#type: "text",
+                    inputmode: "decimal",
                     class: "bt-cell-input bt-narrow",
                     min: "1",
                     placeholder: "{at_placeholder}",

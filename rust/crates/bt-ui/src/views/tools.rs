@@ -119,7 +119,8 @@ fn Input(label: &'static str, field: Field, #[props(default)] suffix: &'static s
             div { class: "bt-input-row",
                 input {
                     id: "{id}",
-                    r#type: "number",
+                    r#type: "text",
+                    inputmode: "decimal",
                     step: "any",
                     value: "{value}",
                     oninput: move |event| value.set(event.value()),
@@ -146,7 +147,7 @@ fn Answer(label: &'static str, value: String) -> Element {
 /// Format an answer, or a dash where there is not enough to work one out.
 fn answer(value: Option<f64>, precision: usize, suffix: &str) -> String {
     match value {
-        Some(value) if value.is_finite() => format!("{value:.precision$}{suffix}"),
+        Some(value) if value.is_finite() => format!("{}{suffix}", super::format::decimal(value, precision)),
         _ => NOTHING.to_owned(),
     }
 }
@@ -477,7 +478,11 @@ fn UnitConversion() -> Element {
         // A quantity converted into a unit that measures something else is not an answer.
         (Some(value), Some(from), Some(to)) if from.physical_quantity() == to.physical_quantity() => {
             let converted = from.convert_to(to, value);
-            if converted.is_finite() { format!("{converted:.4} {}", to.name()) } else { NOTHING.to_owned() }
+            if converted.is_finite() {
+                format!("{} {}", super::format::decimal(converted, 4), super::format::shown(to.name()))
+            } else {
+                NOTHING.to_owned()
+            }
         }
         _ => NOTHING.to_owned(),
     };

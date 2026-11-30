@@ -436,12 +436,14 @@ fn Figure(label: &'static str, value: String) -> Element {
 #[component]
 fn Input(label: &'static str, field: String, on_change: EventHandler<String>, r#type: &'static str) -> Element {
     let id = format!("brewlog-{}", label.replace(' ', "-").to_lowercase());
+    let (kind, mode) = super::format::input_kind(r#type);
     rsx! {
         div { class: "bt-field",
             label { r#for: "{id}", {crate::i18n::message(label)} }
             input {
                 id: "{id}",
-                r#type,
+                r#type: kind,
+                inputmode: mode,
                 step: "any",
                 value: "{field}",
                 oninput: move |event| on_change.call(event.value()),

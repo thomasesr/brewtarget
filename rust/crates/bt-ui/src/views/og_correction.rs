@@ -207,7 +207,7 @@ fn parse(value: &str) -> Option<f64> {
 
 fn answer(label: &'static str, value: Option<f64>, precision: usize, suffix: &str) -> Element {
     let shown = match value {
-        Some(value) if value.is_finite() => format!("{value:.precision$}{suffix}"),
+        Some(value) if value.is_finite() => format!("{}{suffix}", super::format::decimal(value, precision)),
         _ => super::format::NOTHING.to_owned(),
     };
     rsx! {

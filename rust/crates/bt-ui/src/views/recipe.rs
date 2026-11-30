@@ -566,7 +566,7 @@ fn Header(recipe: Recipe, figures: Calculated) -> Element {
             }
             PreBoilVolume { value: pre_boil_l, locked }
             BoilTime { value: boil_time_mins, locked }
-            live::Shown { label: "recipe-boil-sg", value: format!("{:.3}", bt_calc::recipe::boil_grav(&recipe)) }
+            live::Shown { label: "recipe-boil-sg", value: super::format::decimal(bt_calc::recipe::boil_grav(&recipe), 3) }
             live::Text {
                 label: "recipe-brewer",
                 value: recipe.row.brewer.clone(),
