@@ -25,6 +25,7 @@ model-notes = Notes
 model-step = Pasu
 model-style = Estilu
 model-time = Tiempu
+options-default = Predetermináu
 options-ibu = IBU
 print-instructions = Instrucciones
 recipe-efficiency = Eficiencia

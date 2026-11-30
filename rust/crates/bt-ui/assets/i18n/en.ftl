@@ -645,6 +645,7 @@ model-brew-log-id = Brew Log ID
 model-brew-logs = Brew Logs
 model-brewer = Brewer
 model-brewhouse-efficiency = Brewhouse Efficiency
+model-brewing-concentration = Brewing Concentration
 model-brewingconcentration = BrewingConcentration
 model-brix = Brix
 model-ca = Ca
@@ -660,7 +661,9 @@ model-carb-vols = Carb (vols)
 model-carbonate = Carbonate
 model-carbonate-co32 = Carbonate (CO₃²⁻)
 model-carbonation = Carbonation
+model-carbonation-mass-per-volume = Carbonation Mass Per Volume
 model-carbonation-temperature = Carbonation Temperature
+model-carbonation-volumes = Carbonation Volumes
 model-carbonationmasspervolume = CarbonationMassPerVolume
 model-carbonationvolumes = CarbonationVolumes
 model-caryophyllene = Caryophyllene
@@ -726,10 +729,12 @@ model-end-acidity = End Acidity
 model-end-gravity = End Gravity
 model-end-temperature = End Temperature
 model-end-temp = End temp.
-model-energy-per-volume = Energy per Volume
+model-energy-per-volume = Energy Per Volume
+model-energy-per-volume-2 = Energy per Volume
 model-energypervolume = EnergyPerVolume
 model-equipment = Equipment
 model-equipment-id = Equipment ID
+model-european-brewery-convention = European Brewery Convention
 model-europeanbreweryconvention = EuropeanBreweryConvention
 model-evaporation-loss = Evaporation Loss
 model-evaporation-rate = Evaporation Rate
@@ -788,6 +793,8 @@ model-grain-group = Grain Group
 model-grain-absorption-2 = Grain absorption
 model-grains = Grains
 model-grains-in-mash = Grains In Mash
+model-gravity = Gravity
+model-gravity-points = Gravity Points
 model-gravitypoints = GravityPoints
 model-guide = Guide
 model-hlt-loss = HLT Loss
@@ -801,6 +808,9 @@ model-hardness-proportion-half = Hardness Proportion Half
 model-hardness-proportion-mealy = Hardness Proportion Mealy
 model-has-timer = Has Timer
 model-heat-capacity = Heat Capacity
+model-heat-capacity-btus = Heat Capacity Btus
+model-heat-capacity-joules = Heat Capacity Joules
+model-heat-capacity-kilocalories = Heat Capacity Kilocalories
 model-heatcapacity = HeatCapacity
 model-heatcapacitybtus = HeatCapacityBtus
 model-heatcapacityjoules = HeatCapacityJoules
@@ -924,7 +934,8 @@ model-mash-tun-weight = Mash Tun Weight
 model-mash-volume = Mash Volume
 model-mash-water = Mash Water
 model-mass = Mass
-model-mass-fraction-or-concentration = Mass Fraction or Concentration
+model-mass-fraction-or-concentration = Mass Fraction Or Concentration
+model-mass-fraction-or-concentration-2 = Mass Fraction or Concentration
 model-mass-or-volume = Mass or Volume
 model-mass-volume-or-count = Mass, Volume or Count
 model-massfractionorconc = MassFractionOrConc
@@ -956,6 +967,7 @@ model-medium-deposits-on-fermenter = Medium Deposits on Fermenter
 model-medium-high = Medium High
 model-medium-low = Medium Low
 model-metric = Metric
+model-metric-alternate = Metric Alternate
 model-metricalternate = MetricAlternate
 model-mg = Mg
 model-min-alpha = Min % Alpha
@@ -1089,7 +1101,11 @@ model-sparge-temperature = Sparge Temperature
 model-sparge-ph = Sparge pH
 model-sparge-temp = Sparge temp
 model-specialty = Specialty
+model-specific-gravity = Specific Gravity
 model-specific-heat-capacity = Specific Heat Capacity
+model-specific-heat-capacity-btus = Specific Heat Capacity Btus
+model-specific-heat-capacity-calories = Specific Heat Capacity Calories
+model-specific-heat-capacity-joules = Specific Heat Capacity Joules
 model-specificgravity = SpecificGravity
 model-specificheatcapacity = SpecificHeatCapacity
 model-specificheatcapacitybtus = SpecificHeatCapacityBtus
@@ -1098,6 +1114,7 @@ model-specificheatcapacityjoules = SpecificHeatCapacityJoules
 model-spice = Spice
 model-spontaneous = Spontaneous
 model-stage = Stage
+model-standard-reference-method = Standard Reference Method
 model-standardreferencemethod = StandardReferenceMethod
 model-start-acidity = Start Acidity
 model-start-gravity = Start Gravity
@@ -1149,7 +1166,9 @@ model-type-string = Type String
 model-typical-attenuation = Typical Attenuation
 model-typical-range = Typical Range
 model-unit = Unit
+model-universal-standard = Universal Standard
 model-universalstandard = UniversalStandard
+model-us-customary = Us Customary
 model-uscustomary = UsCustomary
 model-use = Use
 model-use-2 = Use 
@@ -1167,7 +1186,8 @@ model-viscosity = Viscosity
 model-volume = Volume
 model-volume-into-boil-kettle = Volume Into Boil Kettle
 model-volume-into-fermentation-vessel = Volume Into Fermentation Vessel
-model-volume-per-mass = Volume per Mass
+model-volume-per-mass = Volume Per Mass
+model-volume-per-mass-2 = Volume per Mass
 model-volumepermass = VolumePerMass
 model-water-agent = Water Agent
 model-water-agent-acid = Water Agent % Acid
@@ -1179,6 +1199,7 @@ model-weight = Weight
 model-weight-mass = Weight (Mass)
 model-wetleaf = WetLeaf
 model-wheat = Wheat
+model-windisch-kolbach = Windisch Kolbach
 model-windischkolbach = WindischKolbach
 model-wine = Wine
 model-wood = Wood
@@ -1277,3 +1298,62 @@ model-no-steps = № Steps
 
 ## End of the model's own names
 route-nothing-at = There is nothing at /{ $path }.
+
+## The notes that explain a screen
+
+og-correction-if-you-overshot-or-undershot-your-efficiency-this-works-out- = If you overshot or undershot your efficiency, this works out what the wort will come to if left alone, and how much water to add or boil off -- or how much sugar or DME to add -- to hit the planned gravity. It assumes no water is added after the boil.
+og-correction-this-recipe-has-no-equipment-so-the-boil-off-and-the-remedie = This recipe has no equipment, so the boil-off and the remedies cannot be estimated. Add equipment to the recipe and try again.
+scale-scales-every-addition-to-a-new-batch-size-and-efficiency-vol = Scales every addition to a new batch size and efficiency. Volumes and masses move together; only the fermentables that rely on the mash respond to efficiency. The mash schedule's amounts are cleared, because mash temperatures do not scale.
+tools-a-typical-ale-is-pitched-at-about-0-75-million-cells-per-mil = A typical ale is pitched at about 0.75 million cells per millilitre per degree Plato, and a lager at about twice that.
+tools-alcohol-bends-light-differently-from-sugar-so-a-refractomete = Alcohol bends light differently from sugar, so a refractometer over-reads once fermentation has started. Given what it read before and now, this works out what the beer is actually doing.
+tools-how-much-alcohol-a-brew-has-from-what-its-gravity-was-before = How much alcohol a brew has, from what its gravity was before and after the yeast worked. The advanced mode corrects each reading for the temperature it was taken at.
+tools-the-beer-already-holds-at-least-as-much-carbon-dioxide-as-as = The beer already holds at least as much carbon dioxide as asked for, so there is nothing to add. Conditioning it colder would hold more in.
+tools-what-a-quantity-is-in-one-unit-expressed-in-another-5-5-kg-i = What a quantity is in one unit, expressed in another -- 5.5 kg in pounds, say. A unit only converts to another that measures the same thing.
+tools-wort-is-less-dense-when-it-is-warm-so-a-hydrometer-reads-low = Wort is less dense when it is warm, so a hydrometer reads low in hot wort and high in cold. A hydrometer is calibrated for one temperature; this corrects a reading taken at another.
+transfer-a-beer-beerjson-or-beerxml-file-which-it-is-is-worked-out-fr = A .beer, BeerJSON or BeerXML file. Which it is, is worked out from what is in it rather than from what it is called.
+versions-a-snapshot-freezes-the-recipe-as-it-is-now-and-makes-it-the- = A snapshot freezes the recipe as it is now and makes it the previous version of this one. Automatic snapshots do the same when a brewed recipe is first changed.
+brewday-written-from-the-recipe =
+    Written from the recipe.  The recipe carries no instructions of its own, so these follow
+    from its mash, boil and additions.  "Generate Instructions" puts them in the recipe,
+    where they can be edited.
+
+## The last of the markup: messages with something put into them
+
+options-units-note =
+    What to show each kind of measurement in.  Values are stored the same way whichever is
+    chosen -- this changes how they are shown, not what is kept.
+options-formulas-note =
+    How much of a hop's bitterness to credit when it is added somewhere the formulae were
+    not written for.
+options-snapshots-note =
+    Snapshots are the previous versions of a recipe.  Automatic snapshots freeze a brewed
+    recipe before its first change; the list can show or hide them.
+options-appearance-note =
+    How the interface looks.  The theme is the widget styling; the mode is whether the
+    palette follows the system, or is forced light or dark.
+options-default = Default
+water-mash-note =
+    What the mash water comes to: the base profile, less whatever share of it is reverse
+    osmosis, plus the water agents added to the recipe.  The pH is Kai Troester's model.
+    Acid additions are not counted yet.
+water-no-mash-water =
+    There is no water in this recipe's mash steps, so what it comes to cannot be worked out.
+    Set the mash up first.
+additions-remove-what = Remove { $what }?
+brewday-step-name-label = Name of step { $number }
+brewday-step-directions-label = Directions for step { $number }
+brewlog-og-reading = OG { $gravity }
+brewlog-fg-reading = FG { $gravity }
+brewlog-abv-reading = ABV { $percent }
+inventory-from-supplier = ({ $supplier })
+recipe-not-saved = The change was not saved: { $message }
+recipes-every-folder = Every folder
+recipes-delete-many = Delete { $count } recipes?
+recipes-select-recipe = Select recipe { $id }
+steps-profile-none = None
+steps-profile-own = This recipe's own
+table-delete-many = Delete { $count } items?
+table-nothing-matches = Nothing matches “{ $query }”.
+table-select-row = Select row { $id }
+table-could-not-load = Could not load this: { $message }
+transfer-read-as = Read as { $format }: { $rows } rows stored, { $recipes } of them recipes.

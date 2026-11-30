@@ -141,9 +141,7 @@ fn Form(id: i32, recipe: Recipe) -> Element {
         Link { to: Route::Recipe { id }, class: "bt-link bt-back", {t!("back-to-recipe")} }
         h2 { {t!("recipe-correct-og")} }
         p { class: "bt-note",
-            "If you overshot or undershot your efficiency, this works out what the wort will come
-             to if left alone, and how much water to add or boil off -- or how much sugar or DME to
-             add -- to hit the planned gravity.  It assumes no water is added after the boil."
+            {t!("og-correction-if-you-overshot-or-undershot-your-efficiency-this-works-out-")}
         }
 
         div { class: "bt-fields",
@@ -175,8 +173,7 @@ fn Form(id: i32, recipe: Recipe) -> Element {
 
         if equipment.is_none() {
             p { class: "bt-error", role: "alert",
-                "This recipe has no equipment, so the boil-off and the remedies cannot be estimated.
-                 Add equipment to the recipe and try again." }
+                {t!("og-correction-this-recipe-has-no-equipment-so-the-boil-off-and-the-remedie")} }
         }
 
         dl { class: "bt-derived",

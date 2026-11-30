@@ -167,7 +167,7 @@ fn lot_remaining(lot: &serde_json::Map<String, Value>) -> String {
 
 fn lot_supplier(lot: &serde_json::Map<String, Value>) -> String {
     match lot.get("supplier").and_then(Value::as_str).filter(|supplier| !supplier.is_empty()) {
-        Some(supplier) => format!("({supplier})"),
+        Some(supplier) => t!("inventory-from-supplier", supplier = supplier),
         None => String::new(),
     }
 }

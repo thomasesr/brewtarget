@@ -123,8 +123,7 @@ pub fn Options() -> Element {
             match open {
                 Tab::Units => rsx! {
                     p { class: "bt-note",
-                        "What to show each kind of measurement in.  Values are stored the same way
-                         whichever is chosen -- this changes how they are shown, not what is kept."
+                        {t!("options-units-note")}
                     }
                     div { class: "bt-fields",
                         for (quantity, systems) in choosable_quantities() {
@@ -154,8 +153,7 @@ pub fn Options() -> Element {
                     }
                     h3 { class: "bt-group", {t!("options-ibu-adjustments")} }
                     p { class: "bt-note",
-                        "How much of a hop's bitterness to credit when it is added somewhere the
-                         formulae were not written for."
+                        {t!("options-formulas-note")}
                     }
                     div { class: "bt-fields",
                         Percentage { label: "options-mash-hop", field: "mash_hop_pct", chosen }
@@ -164,8 +162,7 @@ pub fn Options() -> Element {
                 },
                 Tab::Snapshots => rsx! {
                     p { class: "bt-note",
-                        "Snapshots are the previous versions of a recipe.  Automatic snapshots freeze
-                         a brewed recipe before its first change; the list can show or hide them."
+                        {t!("options-snapshots-note")}
                     }
                     div { class: "bt-fields",
                         Boolean { label: "options-enable-automatic-snapshots", field: "versioning", chosen }
@@ -175,8 +172,7 @@ pub fn Options() -> Element {
                 },
                 Tab::Appearance => rsx! {
                     p { class: "bt-note",
-                        "How the interface looks.  The theme is the widget styling; the mode is
-                         whether the palette follows the system, or is forced light or dark."
+                        {t!("options-appearance-note")}
                     }
                     div { class: "bt-fields",
                         LanguageChoice { chosen }
@@ -209,7 +205,7 @@ fn UnitChoice(quantity: String, systems: Vec<&'static str>, chosen: Signal<Map<S
 
     rsx! {
         div { class: "bt-field",
-            label { r#for: "{id}", "{readable(&quantity)}" }
+            label { r#for: "{id}", {super::format::shown(&readable(&quantity))} }
             select {
                 id: "{id}",
                 value: "{current}",
@@ -225,9 +221,9 @@ fn UnitChoice(quantity: String, systems: Vec<&'static str>, chosen: Signal<Map<S
                     }
                     chosen.set(all);
                 },
-                option { value: "", "Default" }
+                option { value: "", {t!("options-default")} }
                 for system in systems.iter() {
-                    option { key: "{system}", value: "{system}", "{readable(system)}" }
+                    option { key: "{system}", value: "{system}", {super::format::shown(&readable(system))} }
                 }
             }
         }
@@ -256,7 +252,7 @@ fn Choice(
                     chosen.set(all);
                 },
                 for option in options.iter() {
-                    option { key: "{option}", value: "{option}", "{readable(option)}" }
+                    option { key: "{option}", value: "{option}", {super::format::shown(&formula_name(option))} }
                 }
             }
         }
@@ -429,7 +425,7 @@ fn ThemeChoice(
                     chosen.set(all);
                 },
                 for option in options.iter() {
-                    option { key: "{option}", value: "{option}", "{readable(option)}" }
+                    option { key: "{option}", value: "{option}", {super::format::shown(&readable(option))} }
                 }
             }
         }
@@ -488,6 +484,19 @@ fn Boolean(label: &'static str, field: &'static str, chosen: Signal<Map<String, 
 /// These names come from the C++ enums, which are written for code rather than for reading.
 /// The Qt dialog has its own list of labels; until that is extracted this at least puts spaces
 /// in the right places.
+/// What a formula is called, where capitalising its stored spelling would not do.
+///
+/// The formulae are stored in lower case -- `mibu`, `smph` -- and are acronyms or named
+/// after people, so `readable` alone would write them `Mibu` and `Smph`.  Nothing else about
+/// them is translated: Tinseth is Tinseth in every language.
+fn formula_name(stored: &str) -> String {
+    match stored {
+        "mibu" => "mIBU".to_owned(),
+        "smph" => "SMPH".to_owned(),
+        other => readable(other),
+    }
+}
+
 fn readable(value: &str) -> String {
     let mut out = String::new();
     for (index, character) in value.chars().enumerate() {

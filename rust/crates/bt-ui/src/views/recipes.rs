@@ -245,7 +245,7 @@ pub fn Recipes() -> Element {
                             aria_label: t!("recipe-editor-folder"),
                             value: "{folder_filter()}",
                             onchange: move |event| folder_filter.set(event.value()),
-                            option { value: "", "Every folder" }
+                            option { value: "", {t!("recipes-every-folder")} }
                             for path in folder_paths.values() {
                                 option { key: "{path}", value: "{path}", "{path}" }
                             }
@@ -255,7 +255,7 @@ pub fn Recipes() -> Element {
                     if !selected().is_empty() {
                         if confirming() {
                             span { class: "bt-confirm",
-                                "Delete {selected().len()} recipes?"
+                                {t!("recipes-delete-many", count = selected().len())}
                                 button { r#type: "button", class: "bt-danger", onclick: delete, {t!("classic-yes")} }
                                 button { r#type: "button", class: "bt-secondary", onclick: move |_| confirming.set(false), {t!("common-no")} }
                             }
@@ -286,7 +286,7 @@ pub fn Recipes() -> Element {
                                         input {
                                             r#type: "checkbox",
                                             checked: selected().contains(&id),
-                                            aria_label: "Select recipe {id}",
+                                            aria_label: t!("recipes-select-recipe", id = id),
                                             onchange: move |_| {
                                                 let mut set = selected();
                                                 if !set.remove(&id) { set.insert(id); }

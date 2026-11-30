@@ -54,6 +54,20 @@ FORM_RE = re.compile(r'(?:\btitle|\blabel):\s*"([^"\\]+)"|\bgroup:\s*Some\("([^"
 OWN = ["Details", "Other"]
 
 
+def readable(identifier: str) -> str:
+    """`UsCustomary` as the Options screen writes it: `Us Customary`.
+
+    Mirrors `options::readable` in `bt-ui`.  The two have to agree, because one builds the
+    words and the other looks them up.
+    """
+    out = []
+    for index, character in enumerate(identifier):
+        if index > 0 and character.isupper():
+            out.append(" ")
+        out.append(character.upper() if index == 0 else character)
+    return "".join(out)
+
+
 def slug(text: str) -> str:
     text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
     text = re.sub(r"[^A-Za-z0-9]+", "-", text).strip("-").lower()
@@ -64,6 +78,12 @@ def shown_names() -> list[str]:
     """Every English name the interface might draw for a field or an enumerated value."""
     names = set(json.load(LABELS.open(encoding="utf-8"))["labels"].values())
     names.update(OWN)
+    # The Options screen lists what each quantity may be shown in.  It builds the words from
+    # the identifier -- `UsCustomary` becomes `Us Customary` -- so the words it builds are
+    # what have to be translated, not the identifier.
+    measure = json.load(UNITS.open(encoding="utf-8"))
+    for identifier in measure["physical_quantities"] + measure["systems_of_measurement"]:
+        names.add(readable(identifier))
     # The editor forms: their tabs, their fields and the headings between them.  These come
     # from `ui/*Editor.ui` by way of `bt-model`'s generated `FORM` constants.
     for title, group in FORM_RE.findall(TABLES.read_text(encoding="utf-8")):

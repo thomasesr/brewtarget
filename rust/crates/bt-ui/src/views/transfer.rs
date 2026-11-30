@@ -74,8 +74,7 @@ pub fn Transfer() -> Element {
         section { class: "bt-transfer",
             h3 { {t!("transfer-import")} }
             p { class: "bt-note",
-                "A .beer, BeerJSON or BeerXML file.  Which it is, is worked out from what is in
-                 it rather than from what it is called."
+                {t!("transfer-a-beer-beerjson-or-beerxml-file-which-it-is-is-worked-out-fr")}
             }
             input { r#type: "file", accept: ".beer,.json,.xml", onchange: choose }
 
@@ -84,7 +83,7 @@ pub fn Transfer() -> Element {
                 Some(Outcome::Reading) => rsx! { p { class: "bt-loading", {t!("transfer-reading")} } },
                 Some(Outcome::Stored { format, rows, recipes }) => rsx! {
                     p { class: "bt-done", role: "status",
-                        "Read as {format}: {rows} rows stored, {recipes} of them recipes."
+                        {t!("transfer-read-as", format = format.clone(), rows = rows, recipes = recipes)}
                     }
                 },
                 Some(Outcome::Failed(message)) => rsx! {

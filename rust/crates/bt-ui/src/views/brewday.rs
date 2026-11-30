@@ -15,8 +15,7 @@
 //! Printing is the browser's job rather than a dialog of its own, so this is laid out to print
 //! as well as it reads.
 //!
-//! The sheet is also written and edited here, as `brewDayScrollWidget.ui` does it: "Generate
-//! Instructions" writes the whole sheet from the recipe, and a step can be inserted, reworded,
+//! The sheet is also written and edited here, as `brewDayScrollWidget.ui` does it: {t!("brewday-generate-instructions")} writes the whole sheet from the recipe, and a step can be inserted, reworded,
 //! moved up or down, or taken out.
 
 use bt_model::recipe::Recipe;
@@ -98,11 +97,7 @@ pub fn Brewday(recipe: Recipe, figures: Calculated) -> Element {
             if implied.is_empty() {
                 p { class: "bt-empty", {t!("brewday-nothing-to-do")} }
             } else {
-                p { class: "bt-note",
-                    "Written from the recipe.  The recipe carries no instructions of its own, so
-                     these follow from its mash, boil and additions.  \"Generate Instructions\"
-                     puts them in the recipe, where they can be edited."
-                }
+                p { class: "bt-note", {t!("brewday-written-from-the-recipe")} }
                 ol { class: "bt-steps",
                     for (number, name, directions) in implied.iter() {
                         li { key: "{number}",
@@ -320,7 +315,7 @@ fn Step(step: InstructionRow, index: usize, steps: Vec<InstructionRow>, locked: 
             input {
                 r#type: "text",
                 class: "bt-cell-input bt-step-name",
-                aria_label: "Name of step {index + 1}",
+                aria_label: "{t!(\"brewday-step-name-label\", number = index + 1)}",
                 value: "{step.name.clone().unwrap_or_default()}",
                 onchange: {
                     let client = client.clone();
@@ -339,7 +334,7 @@ fn Step(step: InstructionRow, index: usize, steps: Vec<InstructionRow>, locked: 
         textarea {
             class: "bt-live-input bt-step-directions",
             rows: "3",
-            aria_label: "Directions for step {index + 1}",
+            aria_label: "{t!(\"brewday-step-directions-label\", number = index + 1)}",
             value: "{step.directions.clone().unwrap_or_default()}",
             onchange: move |event| {
                 let edit = live::Edit { table: "instruction", column: "directions", id };

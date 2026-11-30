@@ -331,7 +331,7 @@ pub fn CatalogueTable(
             if !selected().is_empty() {
                 if confirming() {
                     span { class: "bt-confirm",
-                        "Delete {selected().len()} items?"
+                        {t!("table-delete-many", count = selected().len())}
                         button { r#type: "button", class: "bt-danger", onclick: delete, {t!("classic-yes")} }
                         button { r#type: "button", class: "bt-secondary", onclick: move |_| confirming.set(false), {t!("common-no")} }
                     }
@@ -341,7 +341,7 @@ pub fn CatalogueTable(
             }
         }
         if shown.is_empty() {
-            p { class: "bt-empty", "Nothing matches “{query()}”." }
+            p { class: "bt-empty", {t!("table-nothing-matches", query = query())} }
         }
         div { class: "bt-table-scroll",
             table { class: "bt-table",
@@ -362,7 +362,7 @@ pub fn CatalogueTable(
                                 input {
                                     r#type: "checkbox",
                                     checked: selected().contains(&id),
-                                    aria_label: "Select row {id}",
+                                    aria_label: t!("table-select-row", id = id),
                                     onchange: move |_| {
                                         let mut set = selected();
                                         if !set.remove(&id) { set.insert(id); }
@@ -399,7 +399,7 @@ pub fn Loading() -> Element {
 pub fn Failed(message: String) -> Element {
     rsx! {
         p { class: "bt-error", role: "alert",
-            "Could not load this: {message}"
+            {t!("table-could-not-load", message = message)}
         }
     }
 }

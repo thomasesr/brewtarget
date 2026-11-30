@@ -176,9 +176,7 @@ fn ScaleForm(id: i32, recipe: Recipe) -> Element {
                 p { class: "bt-error", role: "alert", "{message}" }
             }
             p { class: "bt-note",
-                "Scales every addition to a new batch size and efficiency.  Volumes and masses move
-                 together; only the fermentables that rely on the mash respond to efficiency.  The
-                 mash schedule's amounts are cleared, because mash temperatures do not scale."
+                {t!("scale-scales-every-addition-to-a-new-batch-size-and-efficiency-vol")}
             }
             div { class: "bt-fields",
                 div { class: "bt-field",

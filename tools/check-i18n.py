@@ -50,9 +50,11 @@ BARE_RE = re.compile(r"\"([a-z][a-z0-9]*(?:-[a-z0-9]+)+)\"")
 # A Fluent message: an identifier at the start of a line, then `=`.
 DEFINED_RE = re.compile(r"^([a-zA-Z][a-zA-Z0-9_-]*)\s*=", re.MULTILINE)
 
-# A string literal that is probably shown to someone: starts with a capital or a digit,
-# has a letter in it, and is not an identifier, a path or a CSS class.
-LITERAL_RE = re.compile(r"\"([^\"\\\n{}]{2,})\"")
+# A string literal, however short.  Allowing an empty one matters: `option { value: "",
+# "Default" }` has one, and a pattern that insists on content pairs the closing quote of the
+# empty string with the opening quote of the next, so the literal after it is never seen.
+# A literal may span lines too, so the scan is over the whole file rather than line by line.
+LITERAL_RE = re.compile(r'"((?:[^"\\]|\\.)*)"', re.S)
 # A CSS media feature, a Rust path and a lower-case identifier are not things anyone reads.
 NOT_PROSE_RE = re.compile(r"^[a-z0-9_\-/.]+$|^bt-|^/|^#|::|^\([a-z-]+:")
 # A chemical formula and a unit symbol are written the same in every language.  Translating
@@ -74,6 +76,10 @@ def keys_asked_for(defined: set[str]) -> dict[str, list[str]]:
             # A key named in a comment is documentation, not a message anyone reads.
             if line.lstrip().startswith("//"):
                 continue
+            # Inside a formatted attribute the quotes are escaped -- `aria_label:
+            # "{t!(\"brewday-step-name-label\", ...)}"` -- and the patterns below look for
+            # a plain one.
+            line = line.replace('\\"', '"')
             for pattern in (ASKED_RE, CALLED_RE, LABELLED_RE):
                 for match in pattern.finditer(line):
                     found.setdefault(match.group(1), []).append(f"{path.relative_to(REPO)}:{number}")
@@ -110,30 +116,27 @@ def literals_left() -> list[tuple[str, str]]:
         # label table is English on purpose, being the thing the keys are looked up by.
         if path.name == "i18n.rs" or "generated" in path.parts:
             continue
-        in_test = False
-        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            stripped = line.lstrip()
-            # A test's fixtures and expectations are not shown to anyone, so they are not
-            # work: everything from `#[cfg(test)]` to the end of the file is skipped.
-            if stripped.startswith("#[cfg(test)]"):
-                in_test = True
-            if in_test:
+        text = path.read_text(encoding="utf-8")
+        # A test's fixtures and expectations are not shown to anyone, so they are not work.
+        at_tests = text.find("#[cfg(test)]")
+        if at_tests >= 0:
+            text = text[:at_tests]
+        # Comments are not shown to anyone either.  Emptied rather than removed, so that what
+        # is left still falls on the line it came from.
+        text = re.sub(r"^[ \t]*(?://|#\[|#!).*$", "", text, flags=re.M)
+        for match in LITERAL_RE.finditer(text):
+            value = " ".join(match.group(1).split())
+            if len(value) < 2 or not re.search(r"[A-Za-z]", value):
                 continue
-            # Comments are not shown to anyone either.
-            if stripped.startswith(("//", "#[", "#!")):
+            if value in SYMBOLS or value in by_text:
                 continue
-            for match in LITERAL_RE.finditer(line):
-                value = match.group(1).strip()
-                if not value or not re.search(r"[A-Za-z]", value):
-                    continue
-                if value in SYMBOLS or value in by_text:
-                    continue
-                # A leading arrow or bullet is decoration; what follows it is still prose.
-                # Requiring a letter first missed every "← Recipes" in the interface.
-                stripped_value = value.lstrip("←→↑↓•·-— ")
-                if NOT_PROSE_RE.search(stripped_value) or not re.match(r"[A-Z0-9%(]", stripped_value):
-                    continue
-                left.append((f"{path.relative_to(REPO)}:{number}", value))
+            # A leading arrow or bullet is decoration; what follows it is still prose.
+            # Requiring a letter first missed every "← Recipes" in the interface.
+            stripped_value = value.lstrip("←→↑↓•·-— ")
+            if NOT_PROSE_RE.search(stripped_value) or not re.match(r"[A-Z0-9%(]", stripped_value):
+                continue
+            number = text.count("\n", 0, match.start()) + 1
+            left.append((f"{path.relative_to(REPO)}:{number}", value))
     return left
 
 

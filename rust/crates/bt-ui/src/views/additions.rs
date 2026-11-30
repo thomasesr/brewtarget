@@ -414,7 +414,7 @@ fn Remove(kind: super::Addable, id: i32, what: String) -> Element {
         }
         if confirming() {
             span { class: "bt-confirm",
-                "Remove {what}?"
+                {t!("additions-remove-what", what = what)}
                 button { r#type: "button", class: "bt-danger", disabled: working(), onclick: remove, {t!("common-remove")} }
                 button { r#type: "button", class: "bt-secondary", onclick: move |_| confirming.set(false), {t!("common-keep")} }
             }

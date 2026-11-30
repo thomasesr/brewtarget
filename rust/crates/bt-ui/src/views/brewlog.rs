@@ -56,9 +56,11 @@ pub fn BrewLogs(recipe: Recipe) -> Element {
                                 span { class: "bt-brewlog-name", "{text(log.name.as_deref())}" }
                             }
                             span { class: "bt-brewlog-summary",
-                                "OG {gravity(log.measured_original_gravity_sg)}"
-                                " · FG {gravity(log.measured_final_gravity_sg)}"
-                                " · ABV {percent(log.computed_alcohol_by_volume_pct)}"
+                                {t!("brewlog-og-reading", gravity = gravity(log.measured_original_gravity_sg))}
+                                " · "
+                                {t!("brewlog-fg-reading", gravity = gravity(log.measured_final_gravity_sg))}
+                                " · "
+                                {t!("brewlog-abv-reading", percent = percent(log.computed_alcohol_by_volume_pct))}
                             }
                         }
                     }

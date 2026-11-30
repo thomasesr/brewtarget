@@ -606,8 +606,8 @@ fn ProfileChoice(
     kind: StepKind,
     current: Option<i32>,
     current_name: Option<String>,
-    // "A locked recipe's mash, boil and fermentation are, in effect, locked too (see
-    // RecipeUtils::lockReason), as is the choice of which mash etc the recipe uses."
+    // "A locked recipe's mash, boil and fermentation are, in effect, locked too."  Handed down
+    // rather than read from context, so that locking takes effect without leaving the screen.
     locked: bool,
 ) -> Element {
     let client = use_context::<Client>();
@@ -715,13 +715,13 @@ fn ProfileChoice(
                     disabled: working(),
                     value: current.map(|key| key.to_string()).unwrap_or_default(),
                     onchange: move |event| choose(event.value().parse().ok()),
-                    option { value: "", "None" }
+                    option { value: "", {t!("steps-profile-none")} }
                     // The recipe's own schedule is listed so that switching away from it and
                     // back is possible without losing which one it was.
                     if let Some(current) = current
                         && named.is_none()
                     {
-                        option { value: "{current}", "This recipe's own" }
+                        option { value: "{current}", {t!("steps-profile-own")} }
                     }
                     for (key , name) in available.iter() {
                         option { key: "{key}", value: "{key}", "{name}" }

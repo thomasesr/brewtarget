@@ -65,8 +65,7 @@ pub fn Versions(id: i32) -> Element {
             }
         }
         p { class: "bt-note",
-            "A snapshot freezes the recipe as it is now and makes it the previous version of this
-             one.  Automatic snapshots do the same when a brewed recipe is first changed."
+            {t!("versions-a-snapshot-freezes-the-recipe-as-it-is-now-and-makes-it-the-")}
         }
 
         h3 { class: "bt-group", {t!("versions-older-versions")} }

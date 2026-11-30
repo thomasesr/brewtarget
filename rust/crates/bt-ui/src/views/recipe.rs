@@ -595,7 +595,7 @@ fn Saving() -> Element {
     let editing = use_context::<live::Editing>();
     rsx! {
         if let Some(message) = (editing.problem)() {
-            p { class: "bt-problem", "The change was not saved: {message}" }
+            p { class: "bt-problem", {t!("recipe-not-saved", message = message)} }
         } else if (editing.saving)() {
             p { class: "bt-saving", {t!("recipe-saving")} }
         }

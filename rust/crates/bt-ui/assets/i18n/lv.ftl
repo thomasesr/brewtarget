@@ -33,6 +33,7 @@ model-time = Laiks
 model-type = Veids
 model-use = Lietot
 model-use-2 = Lietot
+options-default = Noklusējuma
 print-instructions = Instrukcijas
 recipe-equipment = Iekārtas
 recipe-tab-recipe = Recepte

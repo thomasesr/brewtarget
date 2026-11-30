@@ -76,8 +76,8 @@ impl TreeOf {
         }
     }
 
-    /// Whether these are things a recipe is made *of*, which is what decides between "Add to
-    /// recipe" and "Set for recipe", and whether there are stock purchases of them.
+    /// Whether these are things a recipe is made *of*, which is what decides between
+    /// "Add to recipe" and "Set for recipe", and whether there are stock purchases of them.
     fn ingredient(self) -> Option<super::Addable> {
         match self {
             Self::Catalogue(Which::Fermentables) => Some(super::Addable::Fermentable),

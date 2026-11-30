@@ -247,9 +247,7 @@ fn Refractometer() -> Element {
 
     rsx! {
         p { class: "bt-note",
-            "Alcohol bends light differently from sugar, so a refractometer over-reads once
-             fermentation has started.  Given what it read before and now, this works out what the
-             beer is actually doing."
+            {t!("tools-alcohol-bends-light-differently-from-sugar-so-a-refractomete")}
         }
         div { class: "bt-fields",
             Input { label: "tools-original-plato", field: original_plato, suffix: "°P" }
@@ -284,9 +282,7 @@ fn Hydrometer() -> Element {
 
     rsx! {
         p { class: "bt-note",
-            "Wort is less dense when it is warm, so a hydrometer reads low in hot wort and high in
-             cold.  A hydrometer is calibrated for one temperature; this corrects a reading taken
-             at another."
+            {t!("tools-wort-is-less-dense-when-it-is-warm-so-a-hydrometer-reads-low")}
         }
         div { class: "bt-fields",
             Input { label: "tools-measured-gravity", field: measured }
@@ -333,8 +329,7 @@ fn Alcohol() -> Element {
 
     rsx! {
         p { class: "bt-note",
-            "How much alcohol a brew has, from what its gravity was before and after the yeast
-             worked.  The advanced mode corrects each reading for the temperature it was taken at."
+            {t!("tools-how-much-alcohol-a-brew-has-from-what-its-gravity-was-before")}
         }
         div { class: "bt-fields",
             Input { label: "tools-original-gravity-og", field: og }
@@ -419,8 +414,7 @@ fn Priming() -> Element {
         }
         if grams == Some(0.0) {
             p { class: "bt-note",
-                "The beer already holds at least as much carbon dioxide as asked for, so there is
-                 nothing to add.  Conditioning it colder would hold more in."
+                {t!("tools-the-beer-already-holds-at-least-as-much-carbon-dioxide-as-as")}
             }
         }
     }
@@ -444,8 +438,7 @@ fn PitchRate() -> Element {
 
     rsx! {
         p { class: "bt-note",
-            "A typical ale is pitched at about 0.75 million cells per millilitre per degree Plato,
-             and a lager at about twice that."
+            {t!("tools-a-typical-ale-is-pitched-at-about-0-75-million-cells-per-mil")}
         }
         div { class: "bt-fields",
             Input { label: "tools-wort-volume", field: volume_l, suffix: "L" }
@@ -491,8 +484,7 @@ fn UnitConversion() -> Element {
 
     rsx! {
         p { class: "bt-note",
-            "What a quantity is in one unit, expressed in another -- 5.5 kg in pounds, say.  A unit
-             only converts to another that measures the same thing."
+            {t!("tools-what-a-quantity-is-in-one-unit-expressed-in-another-5-5-kg-i")}
         }
         div { class: "bt-fields",
             Input { label: "tools-value", field: value }
