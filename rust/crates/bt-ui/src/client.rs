@@ -302,6 +302,18 @@ impl Client {
     }
 
     /// Store what the brewer has chosen.
+    /// Change some of what the brewer has chosen, leaving the rest alone.
+    ///
+    /// The server does the merging.  Reading the lot here, changing one field and sending it
+    /// all back would mean two settings changed at once -- the theme from the header and the
+    /// language from the options screen, say -- each putting back the other's old value.
+    pub async fn amend_preferences(
+        &self,
+        changes: &serde_json::Map<String, Value>,
+    ) -> Result<serde_json::Map<String, Value>, ApiError> {
+        self.send(reqwest::Method::PATCH, "/preferences", changes).await
+    }
+
     pub async fn set_preferences(
         &self,
         preferences: &serde_json::Map<String, Value>,

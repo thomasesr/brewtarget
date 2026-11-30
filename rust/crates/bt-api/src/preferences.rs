@@ -26,12 +26,13 @@ use bt_calc::color::ColorFormula;
 use bt_calc::ibu::Formula as IbuFormula;
 use bt_calc::recipe_ibu::IbuSettings;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::error::{ApiError, ApiResult};
 use crate::state::AppState;
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/", get(read).put(write))
+    Router::new().route("/", get(read).put(write).patch(amend))
 }
 
 /// Everything the options dialog sets.
@@ -122,10 +123,17 @@ impl Preferences {
             .unwrap_or_default()
     }
 
-    /// Write them.
+    /// Write them, in one step as far as a reader is concerned.
+    ///
+    /// Written beside the real file and then renamed over it, because `std::fs::write`
+    /// truncates first: a reader arriving in between would find an empty file and fall back to
+    /// the defaults, quietly losing every choice the brewer had made.
     pub fn save(&self, data_directory: &Path) -> std::io::Result<()> {
         let text = serde_json::to_string_pretty(self).unwrap_or_default();
-        std::fs::write(Self::path(data_directory), text)
+        let path = Self::path(data_directory);
+        let partial = path.with_extension("json.part");
+        std::fs::write(&partial, text)?;
+        std::fs::rename(&partial, &path)
     }
 
     /// Check that every choice names something real.
@@ -176,7 +184,47 @@ async fn write(State(state): State<AppState>, Json(preferences): Json<Preference
     Ok(Json(preferences))
 }
 
+#[utoipa::path(patch, path = "/api/preferences", tag = "preferences",
+    request_body = serde_json::Value,
+    responses(
+        (status = 200, description = "What was stored, in full", body = Preferences),
+        (status = 400, description = "A choice naming something that does not exist", body = crate::error::ErrorBody),
+    ))]
+/// Change some of the choices and leave the rest alone.
+///
+/// The interface sets one thing at a time -- the theme from the header, the language from the
+/// options screen -- and the whole file is rewritten each time.  Were the interface to do the
+/// reading and the merging, two of those at once would each send what they had read, and the
+/// slower one would put back the other's old value.  Here the read and the write happen under
+/// one lock, so only the named fields move.
+async fn amend(State(state): State<AppState>, Json(changes): Json<Value>) -> ApiResult<Json<Preferences>> {
+    let Value::Object(changes) = changes else {
+        return Err(ApiError::BadRequest("the changes have to be an object".to_owned()));
+    };
+
+    let _guard = state.preferences_guard().await;
+
+    let stored = Preferences::load(state.state_directory());
+    let Ok(Value::Object(mut columns)) = serde_json::to_value(&stored) else {
+        return Err(ApiError::Internal("the preferences could not be read back".to_owned()));
+    };
+    for (name, value) in changes {
+        if !columns.contains_key(&name) {
+            return Err(ApiError::BadRequest(format!("there is no preference called {name}")));
+        }
+        columns.insert(name, value);
+    }
+
+    let amended: Preferences = serde_json::from_value(Value::Object(columns))
+        .map_err(|error| ApiError::BadRequest(format!("that is not a choice this takes: {error}")))?;
+    amended.check().map_err(ApiError::BadRequest)?;
+    amended
+        .save(state.state_directory())
+        .map_err(|error| ApiError::Internal(format!("could not save the preferences: {error}")))?;
+    Ok(Json(amended))
+}
+
 /// The preference routes, for the API description.
 #[derive(utoipa::OpenApi)]
-#[openapi(paths(read, write), components(schemas(Preferences)))]
+#[openapi(paths(read, write, amend), components(schemas(Preferences)))]
 pub struct PreferencesApi;

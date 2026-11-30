@@ -786,12 +786,11 @@ fn perform(mut context: Context) {
         Act::Snapshots { show } => {
             let client = context.client.clone();
             spawn(async move {
-                let outcome = async {
-                    let mut prefs = client.preferences().await.unwrap_or_default();
-                    prefs.insert("show_snapshots".to_owned(), Value::from(show));
-                    client.set_preferences(&prefs).await
-                }
-                .await;
+                // Only this choice is sent; the server merges it with the rest, so pressing
+                // it does not put back whatever another screen has changed meanwhile.
+                let mut changes = serde_json::Map::new();
+                changes.insert("show_snapshots".to_owned(), Value::from(show));
+                let outcome = client.amend_preferences(&changes).await;
                 match outcome {
                     Ok(_) => context.done(),
                     Err(error) => context.failed(error),

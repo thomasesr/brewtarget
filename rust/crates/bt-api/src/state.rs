@@ -49,6 +49,13 @@ struct Inner {
     /// Where what the brewer has chosen is kept.  Written, so it must not be the content
     /// directory -- that is part of the installation, and in a container it is read-only.
     state_directory: std::path::PathBuf,
+    /// Held while the preferences are read, changed and written back.
+    ///
+    /// They live in one file that is rewritten whole, so two requests changing different
+    /// choices at the same time would each write what they had read -- and the one that
+    /// finished second would put back the other's old value.  Taking this first makes the
+    /// read and the write one step.
+    preferences_lock: tokio::sync::Mutex<()>,
 }
 
 impl AppState {
@@ -72,8 +79,14 @@ impl AppState {
                 store,
                 data_directory: data_directory.into(),
                 state_directory: state_directory.into(),
+                preferences_lock: tokio::sync::Mutex::default(),
             }),
         }
+    }
+
+    /// Take the preferences file for a read-change-write, releasing it when the guard drops.
+    pub async fn preferences_guard(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.inner.preferences_lock.lock().await
     }
 
     /// The store this request should act on.

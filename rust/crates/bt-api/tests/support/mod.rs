@@ -48,6 +48,23 @@ pub async fn app(label: &str) -> axum::Router {
     api(AppState::new(store, repository().join("data")))
 }
 
+/// As [`app`], but keeping what the brewer chooses in a directory of its own.
+///
+/// `app` points the state directory at the repository's `data/`, which is right for a test
+/// that only reads.  A test that writes a preference needs somewhere of its own, or it would
+/// leave a `preferences.json` in the working tree and tread on every other test at once.
+pub async fn app_with_state(label: &str) -> (axum::Router, std::path::PathBuf) {
+    let path = std::env::temp_dir().join(format!("bt-api-{label}.sqlite"));
+    let state = std::env::temp_dir().join(format!("bt-api-{label}-state"));
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_dir_all(&state);
+    std::fs::create_dir_all(&state).expect("create the state directory");
+    std::fs::File::create(&path).expect("create the database file");
+    let store = Store::connect(&format!("sqlite://{}", path.display())).await.expect("connect");
+    store.prepare(&Namespace::Default).await.expect("prepare");
+    (api(AppState::with_state_directory(store, repository().join("data"), state.clone())), state)
+}
+
 /// A request body that is JSON.
 pub fn json(value: Value) -> Option<(&'static str, String)> {
     Some(("application/json", value.to_string()))

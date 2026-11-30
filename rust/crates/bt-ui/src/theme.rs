@@ -125,25 +125,26 @@ fn system_prefers_dark() -> bool {
 }
 
 /// Write one preference, keeping the rest.
+///
+/// The one field is sent and the server merges it.  Reading the whole lot here and sending it
+/// back changed would lose whatever another screen had written in between -- which is how the
+/// chosen language used to revert on its own.
 fn persist(client: &Client, key: &str, value: &str) {
-    let client = client.clone();
-    let key = key.to_owned();
-    let value = value.to_owned();
-    spawn(async move {
-        let mut prefs = client.preferences().await.unwrap_or_default();
-        prefs.insert(key, json!(value));
-        let _ = client.set_preferences(&prefs).await;
-    });
+    amend(client, key, json!(value));
 }
 
 /// Write one numeric preference, keeping the rest.
 fn persist_number(client: &Client, key: &str, value: f64) {
+    amend(client, key, json!(value));
+}
+
+/// Send one named choice to the server.
+fn amend(client: &Client, key: &str, value: serde_json::Value) {
     let client = client.clone();
-    let key = key.to_owned();
+    let mut changes = serde_json::Map::new();
+    changes.insert(key.to_owned(), value);
     spawn(async move {
-        let mut prefs = client.preferences().await.unwrap_or_default();
-        prefs.insert(key, json!(value));
-        let _ = client.set_preferences(&prefs).await;
+        let _ = client.amend_preferences(&changes).await;
     });
 }
 
