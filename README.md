@@ -19,6 +19,53 @@ friends who use BeerSmith or other programs. All of this means that Brewtarget
 is your single, free, go-to tool when crafting your beer recipes.
 
 
+## The web port (this fork)
+
+This fork is porting Brewtarget to a **web application with no Qt and no Boost**: an axum
+server and a [Dioxus](https://dioxuslabs.com/) interface, both in Rust, shipped as one binary
+and a directory of static files. You run it and open a browser; the same components are meant
+to build as a desktop and mobile application later.
+
+The database schema is kept **byte-compatible**, so a `brewtarget.sqlite` written by the Qt
+application opens in this one unchanged — and goes on working in the Qt application
+afterwards. SQLite, PostgreSQL and MariaDB are all supported.
+
+The Qt tree in [`src/`](src/) is kept as the specification and is read, not edited. Where the
+two disagree, the C++ is right. Everything declarative — the schema, the units, the enum
+spellings, the field labels, the file-format mappings — is extracted from it by script rather
+than retyped. The brewing arithmetic is written once in Rust and runs in both places, so a
+recipe's figures move as you type without a round trip and without the formulae existing
+twice.
+
+> **Status: Stage 1.** The port is usable but single-user: it has **no authentication at all**,
+> and binds to loopback by default for that reason. Authentication and per-user isolation are
+> designed in `PLAN.md` and deliberately not built yet.
+
+| | |
+| --- | --- |
+| [`rust/README.md`](rust/README.md) | The port: architecture, the crates, building, configuring, deploying, testing |
+| [`rust/crates/bt-ui/README.md`](rust/crates/bt-ui/README.md) | The interface: Dioxus, themes, the 29 translations, what it may not depend on |
+| [`tools/README.md`](tools/README.md) | The extractors and generators that read the Qt tree |
+| [`schema/README.md`](schema/README.md) | The extracted schema and reference data |
+| [`PLAN.md`](PLAN.md) | The phases, the acceptance criteria and the open decisions |
+| [`AGENTS.md`](AGENTS.md) | The rules the port works under, and the traps |
+
+Quick start, once you have Rust and the [Dioxus CLI](https://dioxuslabs.com/learn/0.7/CLI/):
+
+```sh
+cd rust
+dx build --package bt-web --release
+touch brewtarget.sqlite          # SQLite will not create it for you
+BT_ASSETS_DIR=target/dx/bt-web/release/web/public BT_DATA_DIR=../data \
+  cargo run --release --package bt-server
+```
+
+That serves on <http://127.0.0.1:8080>, seeding an empty database with the recipes and
+ingredients that ship with the application.
+
+Everything below this line describes the original Qt application.
+
+
 ## Authors
 
 * Adam Hawes <ach@hawes.net.au>
