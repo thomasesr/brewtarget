@@ -83,7 +83,7 @@ pub fn Brewday(recipe: Recipe, figures: Calculated) -> Element {
             Entry { label: t!("brewday-boil-volume"), value: litres(figures.boil_volume_l) }
             Entry { label: t!("brewday-post-boil-volume"), value: litres(figures.post_boil_volume_l) }
             Entry { label: t!("brewday-into-fermenter"), value: litres(figures.final_volume_l) }
-            Entry { label: t!("brewday-boil-time"), value: format!("{:.0} min", bt_calc::recipe::boil_time_mins(&recipe)) }
+            Entry { label: t!("figure-boil-time"), value: format!("{:.0} min", bt_calc::recipe::boil_time_mins(&recipe)) }
             Entry { label: t!("brewday-grain"), value: format!("{:.3} kg", figures.grains_kg) }
             Entry { label: t!("brewday-wort-from-mash"), value: litres(figures.wort_from_mash_l) }
         }

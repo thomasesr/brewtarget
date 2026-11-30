@@ -143,7 +143,7 @@ fn specs(recipe: &Recipe, figures: &Calculated) -> Vec<Ruler> {
             window: false,
         },
         Ruler {
-            label: "brewlog-abv",
+            label: "figure-abv",
             value_text: format!("{:.1}%", figures.abv_pct),
             marker: frac(figures.abv_pct, 0.0, 15.0),
             band: band(style.and_then(|style| style.abv_min), style.and_then(|style| style.abv_max), 0.0, 15.0),
@@ -163,7 +163,7 @@ fn specs(recipe: &Recipe, figures: &Calculated) -> Vec<Ruler> {
             window: false,
         },
         Ruler {
-            label: "options-color",
+            label: "figure-color",
             value_text: format!("{:.1}", figures.color_srm),
             marker: frac(figures.color_srm, 0.0, 50.0),
             band: band(style.and_then(|style| style.color_min), style.and_then(|style| style.color_max), 0.0, 50.0),

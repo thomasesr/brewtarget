@@ -144,7 +144,7 @@ pub fn Options() -> Element {
                             chosen,
                         }
                         Choice {
-                            label: "options-color",
+                            label: "figure-color",
                             field: "color_formula",
                             options: bt_calc::color::ColorFormula::ALL.iter().map(|formula| formula.as_str()).collect::<Vec<_>>(),
                             chosen,

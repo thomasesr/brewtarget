@@ -84,7 +84,7 @@ fn menus() -> Vec<(String, Vec<Item>)> {
         (
             t!("classic-menu-edit"),
             vec![
-                Item::Disabled { label: t!("recipe-duplicate"), icon: Some(icon::named("duplicate")) },
+                Item::Disabled { label: t!("common-duplicate"), icon: Some(icon::named("duplicate")) },
                 Item::Disabled { label: t!("classic-copy-text"), icon: Some(icon::named("copy-text")) },
                 Item::Disabled { label: t!("classic-undo"), icon: None },
                 Item::Disabled { label: t!("classic-redo"), icon: None },

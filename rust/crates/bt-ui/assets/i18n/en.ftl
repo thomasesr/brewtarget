@@ -6,88 +6,166 @@
 #
 # Fluent syntax: https://projectfluent.org/fluent/guide/
 
-## Options — the language selector
-
-options-language = Language
-options-language-system = Same as this device
-options-language-untranslated = { $name } — not translated yet
-
 ## Words that mean the same wherever they are shown
 
-common-up = Up
-common-down = Down
-common-remove = Remove
-common-keep = Keep
 common-delete = Delete
-common-print = Print
+common-down = Down
+common-duplicate = Duplicate
+common-keep = Keep
 common-name = Name
 common-no = No
+common-print = Print
+common-remove = Remove
+common-up = Up
 
-## The Brewday tab — the sheet you brew from
+## Figures a recipe works out to, shown in more than one place
 
-brewday-boil-volume = Boil Volume
-brewday-post-boil-volume = Post-Boil Volume
-brewday-into-fermenter = Into Fermenter
-brewday-boil-time = Boil Time
-brewday-grain = Grain
-brewday-wort-from-mash = Wort From Mash
-brewday-steps = Steps
-brewday-nothing-to-do = There is nothing to do: this recipe has no mash, boil or fermentation.
-brewday-generate = Generate Instructions
-brewday-generate-short = Generate
-brewday-overwrite =
-    Generating instructions will overwrite the existing ones.  This is not undoable.  Proceed?
-brewday-new-step = New step
-brewday-new-step-label = Name of the step to insert
-brewday-at = At
-brewday-at-label = Where to insert the step
-brewday-insert = Insert step
-brewday-remove-step = Remove this step?
+figure-abv = ABV
+figure-boil-time = Boil Time
+figure-color = Color
+
+## The things a recipe is made of, and the catalogues that hold them
+
+kind-boil = Boil Profile
+kind-boils = Boil Profiles
+kind-equipment = Equipment
+kind-equipments = Equipment
+kind-fermentable = Fermentable
+kind-fermentables = Fermentables
+kind-fermentation = Fermentation Profile
+kind-fermentations = Fermentation Profiles
+kind-hop = Hop
+kind-hops = Hops
+kind-mash = Mash Profile
+kind-mashes = Mash Profiles
+kind-misc = Miscellaneous Ingredient
+kind-miscs = Miscellaneous
+kind-miscs-short = Miscs
+kind-style = Style
+kind-styles = Styles
+kind-water = Water
+kind-waters = Water
+kind-yeast = Yeast
+kind-yeasts = Yeasts
+
+## The navigation down the side
+
+nav-brewtarget = Brewtarget
+nav-ingredients = Ingredients
+nav-inventory = Inventory
+nav-main = Main
+nav-menu = Menu
+nav-options = Options
+nav-recipes = Recipes
+nav-sections = Sections
+nav-timers = Timers
+nav-tools = Tools
+nav-transfer = Import / Export
+nav-transfer-short = Transfer
+
+## The classic frame: its menu bar and tool bar
+
+classic-about-brewtarget = About Brewtarget
+classic-copy-text = Copy text
+classic-import-export = Import / Export
+classic-inventory = Inventory
+classic-menu-about = About
+classic-menu-edit = Edit
+classic-menu-file = File
+classic-menu-tools = Tools
+classic-menu-view = View
+classic-new-recipe = New recipe
+classic-options = Options
+classic-redo = Redo
+classic-timers = Timers
+classic-undo = Undo
+
+## The menu that opens on a right click
+
+context-export = Export
+context-new = New
+context-recipe = Recipe
+context-snapshots = Snapshots
+
+## The list of recipes
+
+recipes-search-recipes = Search recipes
+
+## Making a recipe, and editing what it is
+
+recipe-editor-batch-size-l = Batch size (L)
+recipe-editor-boil-time-min = Boil time (min)
+recipe-editor-efficiency = Efficiency (%)
+recipe-editor-pre-boil-size-l = Pre-boil size (L)
 
 ## The recipe screen
 
-recipe-tab-recipe = Recipe
-recipe-tab-extras = Extras
-recipe-tab-water = Water
-recipe-tab-brewday = Brewday
-recipe-tab-brewlog = Brew Log
-recipe-tab-versions = Versions
-recipe-tab-fermentables = Fermentables
-recipe-tab-hops = Hops
-recipe-tab-miscs = Miscellaneous
-recipe-tab-yeasts = Yeast
-recipe-tab-mash = Mash
-recipe-tab-boil = Boil
-recipe-tab-fermentation = Fermentation
-recipe-edit = Edit recipe
-recipe-scale = Scale recipe
+recipe-batch-calculated = Batch Size — Calculated
+recipe-batch-target = Batch Size — Target
+recipe-boil-sg = Boil SG
+recipe-brewer = Brewer
 recipe-correct-og = Correct OG
+recipe-delete-confirm = Delete this recipe?
+recipe-delete-yes = Yes, delete
+recipe-duplicating = Duplicating…
+recipe-edit = Edit recipe
+recipe-efficiency = Efficiency
+recipe-equipment = Equipment
 recipe-lock = Lock
-recipe-unlock = Unlock
 recipe-locked = This recipe is locked
+recipe-locked-short = Locked
 recipe-locked-why =
     A locked recipe has been brewed and is being kept as a record, so what it was brewed to
     cannot be changed.  Unlock it on the recipe to edit it.
-recipe-duplicate = Duplicate
-recipe-duplicating = Duplicating…
-recipe-delete-confirm = Delete this recipe?
-recipe-delete-yes = Yes, delete
-recipe-saving = Saving…
-recipe-style = Style
-recipe-equipment = Equipment
-recipe-batch-target = Batch Size — Target
-recipe-batch-calculated = Batch Size — Calculated
 recipe-packaged = Packaged
-recipe-efficiency = Efficiency
-recipe-boil-sg = Boil SG
-recipe-brewer = Brewer
 recipe-pre-boil-volume = Pre-Boil Volume
-recipe-boil-time = Boil Time
-recipe-locked-short = Locked
+recipe-saving = Saving…
+recipe-scale = Scale recipe
+recipe-style = Style
+recipe-tab-boil = Boil
+recipe-tab-brewday = Brewday
+recipe-tab-brewlog = Brew Log
+recipe-tab-extras = Extras
+recipe-tab-fermentables = Fermentables
+recipe-tab-fermentation = Fermentation
+recipe-tab-hops = Hops
+recipe-tab-mash = Mash
+recipe-tab-miscs = Miscellaneous
+recipe-tab-recipe = Recipe
+recipe-tab-versions = Versions
+recipe-tab-water = Water
+recipe-tab-yeasts = Yeast
+recipe-unlock = Unlock
 
-## Field labels, by the screen that shows them
+## The rulers across the top of a recipe
 
-brewlog-abv = ABV
+rulers-bitterness-ibu = Bitterness (IBU)
+rulers-fg = FG
+rulers-ibu-gu = IBU/GU
+rulers-og = OG
+
+## The Brewday tab: the sheet you brew from
+
+brewday-at = At
+brewday-at-label = Where to insert the step
+brewday-boil-volume = Boil Volume
+brewday-generate = Generate Instructions
+brewday-generate-short = Generate
+brewday-grain = Grain
+brewday-insert = Insert step
+brewday-into-fermenter = Into Fermenter
+brewday-new-step = New step
+brewday-new-step-label = Name of the step to insert
+brewday-nothing-to-do = There is nothing to do: this recipe has no mash, boil or fermentation.
+brewday-overwrite =
+    Generating instructions will overwrite the existing ones.  This is not undoable.  Proceed?
+brewday-post-boil-volume = Post-Boil Volume
+brewday-remove-step = Remove this step?
+brewday-steps = Steps
+brewday-wort-from-mash = Wort From Mash
+
+## The Brew Log tab: what actually happened
+
 brewlog-batch-name = Batch name
 brewlog-brew-date = Brew date
 brewlog-brewhouse-efficiency = Brewhouse efficiency
@@ -106,18 +184,9 @@ brewlog-measured-pre-boil-volume-l = Measured pre-boil volume (L)
 brewlog-measured-strike-temp-c = Measured strike temp (°C)
 brewlog-measured-volume-into-fermenter-l = Measured volume into fermenter (L)
 brewlog-projected-abv = Projected ABV
-classic-about-brewtarget = About Brewtarget
-classic-copy-text = Copy text
-classic-import-export = Import / Export
-classic-inventory = Inventory
-classic-new-recipe = New recipe
-classic-options = Options
-classic-redo = Redo
-classic-timers = Timers
-classic-undo = Undo
-context-export = Export
-context-new = New
-context-snapshots = Snapshots
+
+## The Extras tab
+
 extras-assistant-brewer = Assistant Brewer
 extras-bottle-keg-age-days = Bottle/Keg Age (days)
 extras-bottle-keg-temp = Bottle/Keg Temp
@@ -131,25 +200,25 @@ extras-notes = Notes
 extras-taste-notes = Taste Notes
 extras-taste-rating = Taste Rating
 extras-total-apparent-attenuation = Total apparent attenuation
-options-color = Color
-options-deleting-a-recipe-also-deletes-its-snapshots = Deleting a recipe also deletes its snapshots
-options-enable-automatic-snapshots = Enable Automatic Snapshots
-options-first-wort = First Wort (%)
-options-ibu = IBU
-options-mash-hop = Mash Hop (%)
-options-mode = Mode
-options-show-snapshots-by-default = Show snapshots by default
-options-theme = Theme
-print-batch-size = Batch Size
-recipe-editor-batch-size-l = Batch size (L)
-recipe-editor-boil-time-min = Boil time (min)
-recipe-editor-efficiency = Efficiency (%)
-recipe-editor-pre-boil-size-l = Pre-boil size (L)
-recipes-search-recipes = Search recipes
-rulers-bitterness-ibu = Bitterness (IBU)
-rulers-fg = FG
-rulers-ibu-gu = IBU/GU
-rulers-og = OG
+
+## The Water tab
+
+water-adjust-acid-for-mash-ph-of = Adjust acid for mash pH of
+water-base-profile = Base Profile
+water-ca = Ca
+water-cl = Cl
+water-hco3 = HCO₃
+water-keep-water-agents-in-sync = Keep water agents in sync
+water-mg = Mg
+water-na = Na
+water-ph = pH
+water-ro-in-mash = % RO in Mash
+water-ro-in-sparge = % RO in Sparge
+water-so4 = SO₄
+water-target-profile = Target Profile
+
+## What is in the cupboard
+
 stock-amount-ordered = Amount ordered
 stock-amount-received = Amount received
 stock-amount-used = Amount used
@@ -160,6 +229,9 @@ stock-date-ordered = Date ordered
 stock-date-received = Date received
 stock-note = Note
 stock-supplier = Supplier
+
+## The brewing tools
+
 tools-abw = ABW
 tools-actual-mash-temperature = Actual Mash Temperature
 tools-actual-sg = Actual SG
@@ -201,62 +273,25 @@ tools-volume-to-add = Volume to Add
 tools-water-to-grain = Water to Grain
 tools-wort-volume = Wort Volume
 tools-yeast-viability = Yeast Viability
-water-adjust-acid-for-mash-ph-of = Adjust acid for mash pH of
-water-base-profile = Base Profile
-water-ca = Ca
-water-cl = Cl
-water-hco3 = HCO₃
-water-keep-water-agents-in-sync = Keep water agents in sync
-water-mg = Mg
-water-na = Na
-water-ph = pH
-water-ro-in-mash = % RO in Mash
-water-ro-in-sparge = % RO in Sparge
-water-so4 = SO₄
-water-target-profile = Target Profile
 
-## The things a recipe is made of, and the catalogues that hold them
+## The printable sheet
 
-kind-fermentables = Fermentables
-kind-hops = Hops
-kind-miscs = Miscellaneous
-kind-miscs-short = Miscs
-kind-yeasts = Yeasts
-kind-waters = Water
-kind-styles = Styles
-kind-equipments = Equipment
-kind-mashes = Mash Profiles
-kind-boils = Boil Profiles
-kind-fermentations = Fermentation Profiles
-kind-fermentable = Fermentable
-kind-hop = Hop
-kind-misc = Miscellaneous Ingredient
-kind-yeast = Yeast
-kind-water = Water
-kind-style = Style
-kind-equipment = Equipment
-kind-mash = Mash Profile
-kind-boil = Boil Profile
-kind-fermentation = Fermentation Profile
+print-batch-size = Batch Size
 
-## The navigation down the side
+## The Options screen
 
-nav-menu = Menu
-nav-brewtarget = Brewtarget
-nav-sections = Sections
-nav-recipes = Recipes
-nav-ingredients = Ingredients
-nav-inventory = Inventory
-nav-tools = Tools
-nav-timers = Timers
-nav-transfer = Import / Export
-nav-transfer-short = Transfer
-nav-options = Options
-nav-main = Main
-context-recipe = Recipe
-classic-menu-file = File
-classic-menu-edit = Edit
-classic-menu-view = View
-classic-menu-tools = Tools
-classic-menu-about = About
+options-deleting-a-recipe-also-deletes-its-snapshots = Deleting a recipe also deletes its snapshots
+options-enable-automatic-snapshots = Enable Automatic Snapshots
+options-first-wort = First Wort (%)
+options-ibu = IBU
+options-language = Language
+options-language-system = Same as this device
+options-language-untranslated = { $name } — not translated yet
+options-mash-hop = Mash Hop (%)
+options-mode = Mode
+options-show-snapshots-by-default = Show snapshots by default
+options-theme = Theme
+
+## Tables, and narrowing them down
+
 table-search = Search { $what }

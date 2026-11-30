@@ -336,7 +336,7 @@ fn Copy(id: i32) -> Element {
 
     rsx! {
         button { r#type: "button", class: "bt-link", disabled: working(), onclick: copy,
-            {if working() { t!("recipe-duplicating") } else { t!("recipe-duplicate") }}
+            {if working() { t!("recipe-duplicating") } else { t!("common-duplicate") }}
         }
         if let Some(message) = problem() {
             span { class: "bt-error", role: "alert", "{message}" }
@@ -650,7 +650,7 @@ fn BoilTime(value: f64, locked: bool) -> Element {
 
     rsx! {
         live::Number {
-            label: "recipe-boil-time",
+            label: "figure-boil-time",
             value: Some(value),
             precision: 0,
             suffix: "min",

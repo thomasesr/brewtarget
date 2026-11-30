@@ -256,7 +256,7 @@ fn Refractometer() -> Element {
         dl { class: "bt-derived",
             Answer { label: "tools-og-20-c", value: answer(og, 3, "") }
             Answer { label: "tools-sg-20-c", value: answer(sg, 3, "") }
-            Answer { label: "brewlog-abv", value: answer(abv, 1, "%") }
+            Answer { label: "figure-abv", value: answer(abv, 1, "%") }
             Answer { label: "tools-abw", value: answer(abw, 1, "%") }
             Answer { label: "tools-refractive-index", value: answer(index, 4, "") }
             Answer { label: "tools-real-extract", value: answer(real_extract, 2, " °P") }
@@ -357,7 +357,7 @@ fn Alcohol() -> Element {
                 Answer { label: "tools-corrected-og", value: answer(og_used, 3, "") }
                 Answer { label: "tools-corrected-fg", value: answer(fg_used, 3, "") }
             }
-            Answer { label: "brewlog-abv", value: answer(abv, 2, "%") }
+            Answer { label: "figure-abv", value: answer(abv, 2, "%") }
         }
     }
 }

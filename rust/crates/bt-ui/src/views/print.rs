@@ -79,7 +79,7 @@ fn Page(id: i32, recipe: Recipe) -> Element {
                 Fact { label: "recipe-style", value: text(recipe.style.as_ref().and_then(|style| style.name.as_deref())) }
                 Fact { label: "recipe-brewer", value: text(recipe.row.brewer.as_deref()) }
                 Fact { label: "print-batch-size", value: litres(recipe.row.batch_size) }
-                Fact { label: "brewday-boil-time", value: minutes(boil_time_mins(&recipe)) }
+                Fact { label: "figure-boil-time", value: minutes(boil_time_mins(&recipe)) }
                 Fact { label: "recipe-efficiency", value: percent(recipe.row.efficiency) }
             }
         }

@@ -412,7 +412,7 @@ fn Derived(log: BrewLogRow) -> Element {
             Figure { label: "brewlog-efficiency-into-boil-kettle", value: percent(log.computed_pre_boil_efficiency_pct) }
             Figure { label: "brewlog-brewhouse-efficiency", value: percent(log.computed_efficiency_pct) }
             Figure { label: "brewlog-projected-abv", value: percent(log.expected_alcohol_by_volume_pct) }
-            Figure { label: "brewlog-abv", value: percent(log.computed_alcohol_by_volume_pct) }
+            Figure { label: "figure-abv", value: percent(log.computed_alcohol_by_volume_pct) }
             Figure { label: "brewlog-measured-attenuation", value: percent(log.computed_attenuation_pct) }
         }
     }
