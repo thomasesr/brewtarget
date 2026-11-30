@@ -71,7 +71,7 @@ fn Page(id: i32, recipe: Recipe) -> Element {
 
     rsx! {
         div { class: "bt-print-toolbar",
-            Link { to: Route::Recipe { id }, class: "bt-link", "← Recipe" }
+            Link { to: Route::Recipe { id }, class: "bt-link", {t!("back-to-recipe")} }
             button { r#type: "button", class: "bt-primary", onclick: |_| print_page(), {t!("common-print")} }
         }
 

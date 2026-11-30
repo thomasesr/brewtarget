@@ -253,7 +253,7 @@ fn Editing(
 
     rsx! {
         if on_done.is_none() {
-            Link { to: Route::Recipe { id }, class: "bt-link bt-back", "← Recipe" }
+            Link { to: Route::Recipe { id }, class: "bt-link bt-back", {t!("back-to-recipe")} }
             h2 { {if base().id == 0 { t!("brewlog-add-a-brew-log") } else { t!("brewlog-brew-log") }} }
         }
         form { class: "bt-editor bt-brewlog-editor", onsubmit: save,

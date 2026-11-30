@@ -41,11 +41,11 @@ KEY_RE = re.compile(r"^([a-zA-Z][a-zA-Z0-9_-]*)\s*=\s*(.*)$")
 PLACEHOLDER_RE = re.compile(r"[{}]")
 
 
-def english_messages() -> dict[str, str]:
-    """Each message in `en.ftl`, as one line of text, in file order."""
+def messages_in(catalogue: pathlib.Path) -> dict[str, str]:
+    """Each message in one catalogue, as one line of text, in file order."""
     messages: dict[str, list[str]] = {}
     current = None
-    for line in (CATALOGUES / "en.ftl").read_text(encoding="utf-8").splitlines():
+    for line in catalogue.read_text(encoding="utf-8").splitlines():
         match = KEY_RE.match(line)
         if match:
             current = match.group(1)
@@ -55,6 +55,11 @@ def english_messages() -> dict[str, str]:
         else:
             current = None
     return {key: " ".join(part for part in parts if part) for key, parts in messages.items()}
+
+
+def english_messages() -> dict[str, str]:
+    """Each message in `en.ftl`."""
+    return messages_in(CATALOGUES / "en.ftl")
 
 
 def without_accelerators(text: str) -> str:
@@ -89,14 +94,23 @@ def qt_translations(path: pathlib.Path) -> dict[str, str]:
         # between them is not something this can resolve.
         # The source is normalised to match on; the translation is only stripped of the
         # markers, because its spacing and punctuation are the translator's choice.
-        out.setdefault(normalised(source.text), without_accelerators(translation.text).strip())
+        out.setdefault(normalised(source.text), as_fluent(without_accelerators(translation.text).strip()))
     return out
 
 
+def as_fluent(text: str) -> str:
+    """Qt's words, as Fluent source that reads back as those exact words.
+
+    A brace opens a placeable in Fluent, so a literal one has to be written as a string.
+    Only ever applied to text coming from a `.ts` file: a value already in a catalogue is
+    Fluent source already, and escaping it a second time would turn `{ $name }` into
+    literal braces and lose the thing it interpolates.
+    """
+    return text.replace("{", '{"{"}').replace("}", '{"}"}')
+
+
 def fluent_value(text: str) -> str:
-    """One message, written so Fluent reads it back as these exact words."""
-    # A brace opens a placeable in Fluent, so a literal one is written as a string.
-    text = text.replace("{", '{"{"}').replace("}", '{"}"}')
+    """One message, laid out under its key."""
     # A value that would start a new message, or that spans lines, is indented under its key.
     if "\n" in text:
         body = "\n".join("    " + line.strip() for line in text.splitlines() if line.strip())
@@ -133,6 +147,14 @@ def main() -> int:
     rows.sort(key=lambda row: -len(row[1]))
     written = 0
     for code, taken in rows:
+        # A catalogue that is already there wins.  Most of what is in one was carried across
+        # from Qt, but anything translated by hand since has no Qt original to come from, and
+        # rewriting the file from the `.ts` alone would throw that work away every time this
+        # is run.  So this fills the gaps rather than replacing the lot.
+        existing = messages_in(CATALOGUES / f"{code}.ftl") if (CATALOGUES / f"{code}.ftl").is_file() else {}
+        for key, value in existing.items():
+            if key in english:
+                taken[key] = value
         share = 100 * len(taken) // len(english)
         print(f"  {code:<7} {len(taken):>4}/{len(english)}  {share:>3}%")
         if args.dry_run or not taken:
@@ -140,9 +162,11 @@ def main() -> int:
         lines = [
             f"# The interface, in {code}.",
             "#",
-            "# Carried across from translations/bt_" + code + ".ts by tools/import-translations.py.",
-            "# Only messages whose English matched a finished Qt translation exactly are here;",
-            "# anything missing falls back to the English in en.ftl.",
+            "# Started from translations/bt_" + code + ".ts by tools/import-translations.py, which",
+            "# takes only the messages whose English matched a finished Qt translation exactly.",
+            "#",
+            "# Safe to edit: re-running the importer fills gaps and leaves what is already here",
+            "# alone.  Anything missing falls back to the English in en.ftl.",
             "",
         ]
         for key in sorted(taken):

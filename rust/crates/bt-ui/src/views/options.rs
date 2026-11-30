@@ -382,10 +382,13 @@ fn LanguageChoice(chosen: Signal<Map<String, Value>>) -> Element {
 /// interface, and carrying them across leaves most languages answering a third to a half of
 /// what this one says -- which is worth knowing before choosing one, not after.
 fn name_of(language: &crate::i18n::Language) -> String {
+    // Separated by a dash rather than nested in brackets: several of these names already
+    // carry a parenthesis of their own, and "Português (Brasil) (Portuguese (Brazil))" is
+    // harder to read than the thing it is trying to clarify.
     let name = if language.native == language.english {
         language.english.to_owned()
     } else {
-        format!("{} ({})", language.native, language.english)
+        format!("{} — {}", language.native, language.english)
     };
     match crate::i18n::coverage(language.code) {
         Some(100) => name,

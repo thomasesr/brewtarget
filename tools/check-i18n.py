@@ -112,7 +112,10 @@ def literals_left() -> list[tuple[str, str]]:
                     continue
                 if value in SYMBOLS:
                     continue
-                if NOT_PROSE_RE.search(value) or not re.match(r"[A-Z0-9%(]", value):
+                # A leading arrow or bullet is decoration; what follows it is still prose.
+                # Requiring a letter first missed every "← Recipes" in the interface.
+                stripped_value = value.lstrip("←→↑↓•·-— ")
+                if NOT_PROSE_RE.search(stripped_value) or not re.match(r"[A-Z0-9%(]", stripped_value):
                     continue
                 left.append((f"{path.relative_to(REPO)}:{number}", value))
     return left

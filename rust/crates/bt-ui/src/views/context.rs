@@ -646,7 +646,7 @@ fn perform(mut context: Context) {
                 &mut context.dialog,
                 context.navigator,
                 DialogKind::Editor {
-                    title: format!("Add {}", kind.singular()),
+                    title: t!("add-thing", thing = kind.singular()),
                     table: kind.table().to_owned(),
                     editing: Editing::New,
                     fixed: vec![

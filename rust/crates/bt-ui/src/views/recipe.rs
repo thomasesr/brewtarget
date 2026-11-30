@@ -161,7 +161,7 @@ fn Loaded(recipe: Recipe) -> Element {
 
     rsx! {
         header { class: "bt-recipe-header",
-            Link { to: Route::Recipes {}, class: "bt-link bt-back", "← Recipes" }
+            Link { to: Route::Recipes {}, class: "bt-link bt-back", {t!("back-to-recipes")} }
             h2 { "{text(recipe.row.name.as_deref())}" }
             div { class: "bt-recipe-actions",
                 Open { kind: DialogKind::Recipe { id: Some(recipe.id()) }, route: Route::EditRecipe { id: recipe.id() }, class: "bt-link", {t!("recipe-edit")} }
@@ -398,7 +398,7 @@ fn Delete(id: i32) -> Element {
 #[component]
 pub fn LockedNotice(id: i32) -> Element {
     rsx! {
-        Link { to: Route::Recipe { id }, class: "bt-link bt-back", "← Recipe" }
+        Link { to: Route::Recipe { id }, class: "bt-link bt-back", {t!("back-to-recipe")} }
         h2 { {t!("recipe-locked")} }
         p { class: "bt-note",
             {t!("recipe-locked-why")}

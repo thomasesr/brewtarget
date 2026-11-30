@@ -371,7 +371,7 @@ fn StepTable(
                     kind: DialogKind::Step { recipe, kind, editing: super::editor::Editing::New },
                     route: Route::NewStep { recipe, kind },
                     class: "bt-primary bt-add",
-                    "Add {kind.singular()}"
+                    {t!("add-thing", thing = kind.singular())}
                 }
             }
         }
@@ -476,10 +476,10 @@ pub fn StepEditor(recipe: i32, kind: StepKind, editing: super::editor::Editing) 
     let navigator = use_navigator();
     let back = Route::Recipe { id: recipe };
     rsx! {
-        Link { to: back.clone(), class: "bt-link bt-back", "← Recipe" }
+        Link { to: back.clone(), class: "bt-link bt-back", {t!("back-to-recipe")} }
         h2 {
             match editing {
-                super::editor::Editing::New => format!("Add {}", kind.singular()),
+                super::editor::Editing::New => t!("add-thing", thing = kind.singular()),
                 super::editor::Editing::Existing(_) => format!("Edit {}", kind.singular()),
             }
         }

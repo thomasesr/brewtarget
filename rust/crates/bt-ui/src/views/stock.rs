@@ -222,7 +222,7 @@ pub fn Purchase(kind: StockKind, ingredient: Option<i32>) -> Element {
 
     let open = ingredient_id();
     rsx! {
-        Link { to: Route::Inventory {}, class: "bt-link bt-back", "← Inventory" }
+        Link { to: Route::Inventory {}, class: "bt-link bt-back", {t!("back-to-inventory")} }
         h2 { {t!("inventory-record-a-purchase")} }
         form { class: "bt-editor", onsubmit: save,
             if let Some(message) = problem() {
@@ -336,7 +336,7 @@ pub fn Use(kind: StockKind, purchase: i32) -> Element {
     };
 
     rsx! {
-        Link { to: Route::Inventory {}, class: "bt-link bt-back", "← Inventory" }
+        Link { to: Route::Inventory {}, class: "bt-link bt-back", {t!("back-to-inventory")} }
         h2 { {t!("stock-record-a-use")} }
         form { class: "bt-editor", onsubmit: save,
             if let Some(message) = problem() {

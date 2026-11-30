@@ -97,10 +97,15 @@ Three things follow from how it is built:
   a test calls it with no Dioxus runtime around it, so the lookup falls back to the
   compiled-in English rather than panicking on a signal read.
 
-Coverage varies a great deal — Danish is the best at a little under half, most of the major
-languages sit near a third, and several are in single figures — because half of the catalogue
-is wording written for this interface that has no Qt original. The selector says so against
-each language rather than leaving a brewer to discover it.
+Coverage varies a great deal. **Brazilian Portuguese is complete**, having been finished by
+hand. The rest are what the Qt corpus could supply: Danish is the best of them at a little
+under half, most of the major languages sit near a third, and several are in single figures —
+because half of the catalogue is wording written for this interface that has no Qt original.
+The selector says so against each language rather than leaving a brewer to discover it.
+
+A catalogue is safe to edit by hand. `import-translations.py` fills gaps and leaves what is
+already there alone, so finishing a language is a matter of writing the missing messages into
+its `.ftl` and running the importer to re-sort them.
 
 `tools/check-i18n.py` fails if the catalogue and the call sites disagree, and counts any
 string still written into the markup. That count is currently zero and is meant to stay there.

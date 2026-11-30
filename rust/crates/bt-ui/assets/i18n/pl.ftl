@@ -1,8 +1,10 @@
 # The interface, in pl.
 #
-# Carried across from translations/bt_pl.ts by tools/import-translations.py.
-# Only messages whose English matched a finished Qt translation exactly are here;
-# anything missing falls back to the English in en.ftl.
+# Started from translations/bt_pl.ts by tools/import-translations.py, which
+# takes only the messages whose English matched a finished Qt translation exactly.
+#
+# Safe to edit: re-running the importer fills gaps and leaves what is already here
+# alone.  Anything missing falls back to the English in en.ftl.
 
 brewday-boil-volume = Objętość gotowania
 brewday-generate = Wygeneruj instrukcje

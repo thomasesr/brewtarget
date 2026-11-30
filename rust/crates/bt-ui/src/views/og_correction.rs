@@ -138,7 +138,7 @@ fn Form(id: i32, recipe: Recipe) -> Element {
     };
 
     rsx! {
-        Link { to: Route::Recipe { id }, class: "bt-link bt-back", "← Recipe" }
+        Link { to: Route::Recipe { id }, class: "bt-link bt-back", {t!("back-to-recipe")} }
         h2 { {t!("recipe-correct-og")} }
         p { class: "bt-note",
             "If you overshot or undershot your efficiency, this works out what the wort will come
@@ -186,9 +186,9 @@ fn Form(id: i32, recipe: Recipe) -> Element {
 
         if let Some(result) = &result {
             match result.outcome {
-                Outcome::OnTarget => rsx! { p { class: "bt-done", "— On Target —" } },
-                Outcome::Above => rsx! { p { class: "bt-error", "↑ Above Target ↑ — add water to the boil." } },
-                Outcome::Below => rsx! { p { class: "bt-error", "↓ Below Target ↓ — boil down, or add sugar or DME." } },
+                Outcome::OnTarget => rsx! { p { class: "bt-done", {t!("og-correction-on-target")} } },
+                Outcome::Above => rsx! { p { class: "bt-error", {t!("og-correction-above-target")} } },
+                Outcome::Below => rsx! { p { class: "bt-error", {t!("og-correction-below-target")} } },
             }
             dl { class: "bt-derived",
                 { answer(if result.outcome == Outcome::Above { "og-correction-amount-to-add" } else { "og-correction-amount-to-boil-off" },

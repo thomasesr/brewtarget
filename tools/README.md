@@ -73,5 +73,10 @@ match — different punctuation, a dropped article — is how a translation ends
 and a brewer cannot tell which ones to distrust. What does not match is left out and falls
 back to English.
 
-It also strips Qt's keyboard accelerators (`&Print`) and its doubled percent signs, neither of
-which means anything in a browser.
+It also strips Qt's keyboard accelerators (`&Print`) and its doubled ampersands and percent
+signs, none of which mean anything in a browser.
+
+Running it again **fills gaps and leaves existing messages alone**, so a catalogue finished by
+hand is not thrown away the next time it runs. Only text coming from a `.ts` file is escaped
+for Fluent; a value already in a catalogue is Fluent source already, and escaping it twice
+would turn `{ $name }` into literal braces.

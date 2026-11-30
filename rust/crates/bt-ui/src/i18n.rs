@@ -257,7 +257,7 @@ mod tests {
         args.set("name", "Deutsch (German)");
         assert_eq!(
             english.format("options-language-untranslated", Some(&args)).as_deref(),
-            Some("Deutsch (German) — not translated yet"),
+            Some("Deutsch (German) (not translated yet)"),
         );
     }
 

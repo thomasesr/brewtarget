@@ -276,10 +276,10 @@ pub fn AdditionEditor(recipe: i32, kind: super::Addable, editing: super::editor:
     }
 
     rsx! {
-        Link { to: back.clone(), class: "bt-link bt-back", "← Recipe" }
+        Link { to: back.clone(), class: "bt-link bt-back", {t!("back-to-recipe")} }
         h2 {
             match editing {
-                super::editor::Editing::New => format!("Add {}", kind.singular()),
+                super::editor::Editing::New => t!("add-thing", thing = kind.singular()),
                 super::editor::Editing::Existing(_) => format!("Edit {}", kind.singular()),
             }
         }
@@ -313,14 +313,14 @@ fn AdditionTable(
     let add = rsx! {
         Open {
             kind: DialogKind::Editor {
-                title: format!("Add {}", kind.singular()),
+                title: t!("add-thing", thing = kind.singular()),
                 table: kind.table().to_owned(),
                 editing: super::editor::Editing::New,
                 fixed: vec![("recipe_id".to_owned(), serde_json::Value::from(recipe))],
             },
             route: Route::AddToRecipe { recipe, kind },
             class: "bt-primary bt-add",
-            "Add {kind.singular()}"
+            {t!("add-thing", thing = kind.singular())}
         }
     };
 

@@ -139,7 +139,7 @@ fn render(kind: DialogKind, mut dialog: DialogState) -> (String, Element) {
         }
         DialogKind::Step { recipe, kind, editing } => {
             let title = match editing {
-                Editing::New => format!("Add {}", kind.singular()),
+                Editing::New => t!("add-thing", thing = kind.singular()),
                 Editing::Existing(_) => format!("Edit {}", kind.singular()),
             };
             let body = rsx! {
