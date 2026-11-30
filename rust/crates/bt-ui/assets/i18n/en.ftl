@@ -392,3 +392,43 @@ tree-collapse = Collapse
 tree-expand = Expand
 versions-take-a-snapshot = Take a snapshot
 versions-taking-a-snapshot = Taking a snapshot…
+
+## The tree's column headings
+
+tree-alpha = % Alpha
+tree-category = Category
+tree-description = Description
+tree-form = Form
+tree-grain-temp = Grain Temp
+tree-guide = Guide
+tree-hco3 = HCO3
+tree-laboratory = Laboratory
+tree-letter = Letter
+tree-number = Number
+tree-origin = Origin
+tree-pre-boil-size = Pre-Boil Size
+tree-product-id = Product ID
+tree-so4 = SO4
+tree-sparge-temp = Sparge Temp
+tree-type = Type
+
+## The context menu and the tools, by name
+
+context-add-to-recipe = Add to recipe
+context-brew-it = Brew It!
+context-copy = Copy
+context-export-to-dotbeer-beerxml-or-beerjson = Export (to dotBeer, BeerXML or BeerJSON)
+context-hide-snapshots = Hide Snapshots
+context-import-from-dotbeer-beerxml-or-beerjson = Import (from dotBeer, BeerXML or BeerJSON)
+context-rename = Rename
+context-set-for-recipe = Set for recipe
+context-show-snapshots = Show Snapshots
+context-show-stock-purchases = Show stock purchases
+context-snapshot-recipe = Snapshot Recipe
+context-stock-purchase = Stock Purchase
+tools-alcohol = Alcohol
+tools-hydrometer = Hydrometer
+tools-priming = Priming
+tools-refractometer = Refractometer
+tools-strike-water = Strike Water
+tools-unit-conversion = Unit Conversion

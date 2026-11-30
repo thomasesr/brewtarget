@@ -6,6 +6,7 @@
 
 common-delete = Dzēst
 common-name = Nosaukums
+context-brew-it = Brūvē!
 context-new = Jauns
 context-recipe = Recepte
 extras-notes = Piezīmes
@@ -17,3 +18,6 @@ print-instructions = Instrukcijas
 recipe-equipment = Iekārtas
 recipe-tab-recipe = Recepte
 stock-date = Datums
+tree-category = Kategorija
+tree-number = Numurs
+tree-type = Veids

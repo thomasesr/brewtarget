@@ -116,7 +116,7 @@ fn folder_tree(folders: &[Folder], leaves: &[Leaf]) -> Vec<TreeNode> {
 
 /// The columns a recipe's tree shows, beyond the name.
 pub fn recipe_columns() -> Vec<Column> {
-    vec![Column::number("Snapshots"), Column::text("Date Created"), Column::text("Style")]
+    vec![Column::number("context-snapshots"), Column::text("extras-date-created"), Column::text("kind-style")]
 }
 
 /// How many ancestors each recipe has, by walking the `ancestor_id` chains.
@@ -181,39 +181,41 @@ fn catalogue_specs(which: Which) -> Vec<(&'static str, &'static str, CellKind)> 
     use CellKind::*;
     match which {
         Which::Equipments => {
-            vec![("Pre-Boil Size", "kettle_boil_size_l", Number), ("Batch Size", "fv_batch_size_l", Number)]
+            vec![("tree-pre-boil-size", "kettle_boil_size_l", Number), ("print-batch-size", "fv_batch_size_l", Number)]
         }
-        Which::Mashes => vec![("Grain Temp", "grain_temp", Number), ("Sparge Temp", "sparge_temp", Number)],
-        Which::Boils => vec![("Pre-Boil Size", "pre_boil_size_l", Number)],
-        Which::Fermentations => vec![("Description", "description", Text)],
-        Which::Fermentables => vec![("Type", "ftype", Enum), ("Color", "color_lovibond", Number)],
-        Which::Hops => vec![("Type", "form", Enum), ("% Alpha", "alpha_pct", Number), ("Origin", "origin", Text)],
-        Which::Miscs => vec![("Type", "mtype", Enum)],
+        Which::Mashes => vec![("tree-grain-temp", "grain_temp", Number), ("tree-sparge-temp", "sparge_temp", Number)],
+        Which::Boils => vec![("tree-pre-boil-size", "pre_boil_size_l", Number)],
+        Which::Fermentations => vec![("tree-description", "description", Text)],
+        Which::Fermentables => vec![("tree-type", "ftype", Enum), ("figure-color", "color_lovibond", Number)],
+        Which::Hops => {
+            vec![("tree-type", "form", Enum), ("tree-alpha", "alpha_pct", Number), ("tree-origin", "origin", Text)]
+        }
+        Which::Miscs => vec![("tree-type", "mtype", Enum)],
         Which::Yeasts => {
             vec![
-                ("Laboratory", "laboratory", Text),
-                ("Product ID", "product_id", Text),
-                ("Type", "ytype", Enum),
-                ("Form", "form", Enum),
+                ("tree-laboratory", "laboratory", Text),
+                ("tree-product-id", "product_id", Text),
+                ("tree-type", "ytype", Enum),
+                ("tree-form", "form", Enum),
             ]
         }
         Which::Waters => {
             vec![
-                ("Ca", "calcium", Number),
-                ("HCO3", "bicarbonate", Number),
-                ("SO4", "sulfate", Number),
-                ("Cl", "chloride", Number),
-                ("Na", "sodium", Number),
-                ("Mg", "magnesium", Number),
+                ("water-ca", "calcium", Number),
+                ("tree-hco3", "bicarbonate", Number),
+                ("tree-so4", "sulfate", Number),
+                ("water-cl", "chloride", Number),
+                ("water-na", "sodium", Number),
+                ("water-mg", "magnesium", Number),
                 ("pH", "ph", Number),
             ]
         }
         Which::Styles => {
             vec![
-                ("Category", "category", Text),
-                ("Number", "category_number", Text),
-                ("Letter", "style_letter", Text),
-                ("Guide", "style_guide", Text),
+                ("tree-category", "category", Text),
+                ("tree-number", "category_number", Text),
+                ("tree-letter", "style_letter", Text),
+                ("tree-guide", "style_guide", Text),
             ]
         }
     }
@@ -508,7 +510,7 @@ pub fn Tree(kind: String, of: TreeOf, columns: Vec<Column>, nodes: Vec<TreeNode>
                             r#type: "button",
                             class: "bt-tree-heading",
                             onclick: move |_| toggle_sort(&mut sort, index + 1),
-                            "{column.header}"
+                            {crate::i18n::message(column.header)}
                             span { class: "bt-sort", "{sort_mark(sort(), index + 1)}" }
                         }
                         Grip { column: index + 1, start: settled.clone(), scale, widths, resize }

@@ -85,9 +85,16 @@ def literals_left() -> list[tuple[str, str]]:
     for path in sorted(SOURCE.rglob("*.rs")):
         if path.name == "i18n.rs":
             continue
+        in_test = False
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             stripped = line.lstrip()
-            # Comments are not shown to anyone, and neither is a test's expectations.
+            # A test's fixtures and expectations are not shown to anyone, so they are not
+            # work: everything from `#[cfg(test)]` to the end of the file is skipped.
+            if stripped.startswith("#[cfg(test)]"):
+                in_test = True
+            if in_test:
+                continue
+            # Comments are not shown to anyone either.
             if stripped.startswith(("//", "#[", "#!")):
                 continue
             for match in LITERAL_RE.finditer(line):

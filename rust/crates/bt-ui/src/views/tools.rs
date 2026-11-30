@@ -50,15 +50,15 @@ impl Tool {
         Self::UnitConversion,
     ];
 
-    pub fn title(self) -> &'static str {
+    pub fn title(self) -> String {
         match self {
-            Self::StrikeWater => "Strike Water",
-            Self::Refractometer => "Refractometer",
-            Self::Hydrometer => "Hydrometer",
-            Self::Alcohol => "Alcohol",
-            Self::Priming => "Priming",
-            Self::PitchRate => "Pitch Rate",
-            Self::UnitConversion => "Unit Conversion",
+            Self::StrikeWater => t!("tools-strike-water"),
+            Self::Refractometer => t!("tools-refractometer"),
+            Self::Hydrometer => t!("tools-hydrometer"),
+            Self::Alcohol => t!("tools-alcohol"),
+            Self::Priming => t!("tools-priming"),
+            Self::PitchRate => t!("tools-pitch-rate"),
+            Self::UnitConversion => t!("tools-unit-conversion"),
         }
     }
 

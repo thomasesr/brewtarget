@@ -234,9 +234,9 @@ fn entries(
     let one = target.item().is_some();
     let recipes = matches!(of, TreeOf::Recipes);
 
-    let mut new = vec![act(of.singular(), true, Act::NewItem), act("Folder", true, Act::NewFolder)];
+    let mut new = vec![act(of.singular(), true, Act::NewItem), act(t!("recipe-editor-folder"), true, Act::NewFolder)];
     if ingredient {
-        new.push(act("Stock Purchase", true, Act::NewStockPurchase));
+        new.push(act(t!("context-stock-purchase"), true, Act::NewStockPurchase));
     }
 
     let mut out = vec![Entry::Submenu { label: t!("context-new"), entries: new }];
@@ -248,9 +248,9 @@ fn entries(
         // Water is the one catalogue that is neither: a recipe's water is worked out on its own
         // tab rather than pointed at, so there is nothing to set.
         if let Some((label, action)) = if ingredient {
-            Some(("Add to recipe", Act::AddToRecipe))
+            Some((t!("context-add-to-recipe"), Act::AddToRecipe))
         } else if of.recipe_column().is_some() {
-            Some(("Set for recipe", Act::SetForRecipe))
+            Some((t!("context-set-for-recipe"), Act::SetForRecipe))
         } else {
             None
         } {
@@ -260,18 +260,18 @@ fn entries(
 
     out.push(Entry::Separator);
     if !recipes {
-        out.push(act("Edit", one, Act::Edit));
+        out.push(act(t!("classic-menu-edit"), one, Act::Edit));
     }
-    out.push(act("Copy", one, Act::Copy));
+    out.push(act(t!("context-copy"), one, Act::Copy));
     let folder = matches!(target, Target::Folder { .. });
     // "You cannot delete a locked recipe (or locked mash etc)."
-    out.push(act("Delete", (one && !recipe.locked) || folder, Act::Delete));
+    out.push(act(t!("common-delete"), (one && !recipe.locked) || folder, Act::Delete));
     // `(selected.numPrimary + selected.numFolders) == 1`.
-    out.push(act("Rename", one || folder, Act::Rename));
+    out.push(act(t!("context-rename"), one || folder, Act::Rename));
 
     if ingredient {
         out.push(Entry::Separator);
-        out.push(act("Show stock purchases", one, Act::ShowStockPurchases));
+        out.push(act(t!("context-show-stock-purchases"), one, Act::ShowStockPurchases));
     }
 
     out.push(Entry::Separator);
@@ -280,24 +280,24 @@ fn entries(
     // in it stands on its own.  With anything else under the cursor there is no one thing to
     // write, so the entry opens the screen that writes the library.
     if exports.is_empty() {
-        out.push(act("Export (to dotBeer, BeerXML or BeerJSON)", true, Act::Transfer));
+        out.push(act(t!("context-export-to-dotbeer-beerxml-or-beerjson"), true, Act::Transfer));
     } else {
         out.push(Entry::Submenu { label: t!("context-export"), entries: exports });
     }
-    out.push(act("Import (from dotBeer, BeerXML or BeerJSON)", true, Act::Transfer));
+    out.push(act(t!("context-import-from-dotbeer-beerxml-or-beerjson"), true, Act::Transfer));
 
     if recipes {
         out.push(Entry::Separator);
         out.push(Entry::Submenu {
             label: t!("context-snapshots"),
             entries: vec![
-                act("Show Snapshots", !showing_snapshots, Act::Snapshots { show: true }),
-                act("Hide Snapshots", showing_snapshots, Act::Snapshots { show: false }),
+                act(t!("context-show-snapshots"), !showing_snapshots, Act::Snapshots { show: true }),
+                act(t!("context-hide-snapshots"), showing_snapshots, Act::Snapshots { show: false }),
                 // "We don't want to be able to spawn ancestors directly."
-                act("Snapshot Recipe", one && !recipe.has_descendants, Act::Snapshot),
+                act(t!("context-snapshot-recipe"), one && !recipe.has_descendants, Act::Snapshot),
             ],
         });
-        out.push(act("Brew It!", one, Act::BrewIt));
+        out.push(act(t!("context-brew-it"), one, Act::BrewIt));
     }
 
     out
