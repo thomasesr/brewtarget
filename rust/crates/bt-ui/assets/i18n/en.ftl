@@ -287,6 +287,7 @@ options-ibu = IBU
 options-language = Language
 options-language-system = Same as this device
 options-language-untranslated = { $name } — not translated yet
+options-language-partly = { $name } — { $share }% translated
 options-mash-hop = Mash Hop (%)
 options-mode = Mode
 options-show-snapshots-by-default = Show snapshots by default

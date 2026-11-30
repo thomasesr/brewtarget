@@ -364,7 +364,7 @@ fn LanguageChoice(chosen: Signal<Map<String, Value>>) -> Element {
                     option {
                         key: "{language.code}",
                         value: "{language.code}",
-                        disabled: !crate::i18n::TRANSLATED.contains(&language.code),
+                        disabled: crate::i18n::coverage(language.code).is_none(),
                         {name_of(language)}
                     }
                 }
@@ -373,18 +373,22 @@ fn LanguageChoice(chosen: Signal<Map<String, Value>>) -> Element {
     }
 }
 
-/// How one language is listed: its own name, the English one where they differ, and a word
-/// about the ones that have no catalogue yet.
+/// How one language is listed: its own name, the English one where they differ, and how much
+/// of the interface it actually covers.
+///
+/// The share is shown rather than hidden.  The Qt translations were written against the Qt
+/// interface, and carrying them across leaves most languages answering a third to a half of
+/// what this one says -- which is worth knowing before choosing one, not after.
 fn name_of(language: &crate::i18n::Language) -> String {
     let name = if language.native == language.english {
         language.english.to_owned()
     } else {
         format!("{} ({})", language.native, language.english)
     };
-    if crate::i18n::TRANSLATED.contains(&language.code) {
-        name
-    } else {
-        crate::t!("options-language-untranslated", name = name)
+    match crate::i18n::coverage(language.code) {
+        Some(100) => name,
+        Some(share) => crate::t!("options-language-partly", name = name, share = share),
+        None => crate::t!("options-language-untranslated", name = name),
     }
 }
 

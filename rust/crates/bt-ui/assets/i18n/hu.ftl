@@ -1,0 +1,75 @@
+# The interface, in hu.
+#
+# Carried across from translations/bt_hu.ts by tools/import-translations.py.
+# Only messages whose English matched a finished Qt translation exactly are here;
+# anything missing falls back to the English in en.ftl.
+
+brewday-boil-volume = Mennyiség (forraláskor)
+brewday-generate = Útmutató készítése
+brewday-grain = Gabona
+brewday-insert = Lépés beszúrása
+brewlog-brewhouse-efficiency = Kihozatal
+brewlog-projected-abv = Tervezett alkoholfok (v/v%)
+classic-about-brewtarget = a Brewtargetről
+classic-inventory = Készlet
+classic-menu-about = Névjegy
+classic-menu-file = Fájl
+classic-menu-tools = Eszközök
+classic-menu-view = Nézet
+classic-options = Beállítások
+classic-timers = Időzítők
+common-delete = Törlés
+common-down = Le
+common-name = Név
+common-no = Nem
+common-print = Nyomtatás
+common-remove = Törlés
+common-up = Fel
+context-export = Exportálás
+context-new = Új
+context-recipe = Recept
+extras-calories-12oz = Energiatartalom (Kcal/354ml)
+extras-notes = Megjegyzések
+figure-abv = alkoholfok (v/v%)
+figure-boil-time = Forralási idő
+figure-color = Szín
+kind-equipment = Felszerelés
+kind-equipments = Felszerelés
+kind-fermentable = Erjeszthető alapanyag
+kind-fermentables = Erjesztető anyagok
+kind-hop = Komló
+kind-hops = Komló
+kind-miscs = Egyebek
+kind-miscs-short = Egyebek
+kind-style = Stílus
+kind-styles = Stílusok
+kind-yeast = Élesztőtörzs
+kind-yeasts = Élesztők
+nav-inventory = Készlet
+nav-options = Beállítások
+nav-recipes = Receptek
+nav-timers = Időzítők
+nav-tools = Eszközök
+options-ibu = Keserűség (IBU)
+print-batch-size = Főzet méret
+recipe-boil-sg = Fajsúly forraláskor
+recipe-brewer = Sörfőző
+recipe-editor-efficiency = Kihozatal (%)
+recipe-efficiency = Kihozatali arány
+recipe-equipment = Felszerelés
+recipe-style = Stílus
+recipe-tab-boil = Forralás
+recipe-tab-brewday = Főzés napja
+recipe-tab-extras = Extrák
+recipe-tab-fermentables = Erjesztető anyagok
+recipe-tab-hops = Komló
+recipe-tab-mash = Cefre
+recipe-tab-miscs = Egyebek
+recipe-tab-recipe = Recept
+recipe-tab-yeasts = Élesztőtörzs
+rulers-bitterness-ibu = Keserűség (IBU)
+rulers-fg = végleges fajsúly (FG)
+rulers-ibu-gu = Keserűség/fajsúly arányszám
+rulers-og = kezdeti fajsúly (OG)
+stock-date = Időpont
+stock-supplier = Szállító

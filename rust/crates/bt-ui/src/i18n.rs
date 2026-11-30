@@ -45,23 +45,29 @@ pub struct Language {
 /// Every language the Qt application offers, in its order: alphabetical by English name.
 pub const LANGUAGES: &[Language] = &[
     Language { code: "eu", english: "Basque", native: "Euskara" },
+    Language { code: "ast", english: "Asturian", native: "Asturianu" },
     Language { code: "ca", english: "Catalan", native: "Català" },
     Language { code: "zh", english: "Chinese", native: "中文" },
     Language { code: "cs", english: "Czech", native: "Čeština" },
     Language { code: "da", english: "Danish", native: "Dansk" },
     Language { code: "nl", english: "Dutch", native: "Nederlands" },
     Language { code: "en", english: "English", native: "English" },
+    Language { code: "en_GB", english: "English (United Kingdom)", native: "English (United Kingdom)" },
     Language { code: "et", english: "Estonian", native: "Eesti" },
     Language { code: "fr", english: "French", native: "Français" },
     Language { code: "gl", english: "Galician", native: "Galego" },
     Language { code: "de", english: "German", native: "Deutsch" },
     Language { code: "el", english: "Greek", native: "Ελληνικά" },
+    Language { code: "hr", english: "Croatian", native: "Hrvatski" },
     Language { code: "hu", english: "Hungarian", native: "Magyar" },
     Language { code: "it", english: "Italian", native: "Italiano" },
+    Language { code: "ja", english: "Japanese", native: "日本語" },
     Language { code: "lv", english: "Latvian", native: "Latviešu" },
     Language { code: "nb", english: "Norwegian Bokmål", native: "Norsk bokmål" },
     Language { code: "pl", english: "Polish", native: "Polski" },
     Language { code: "pt", english: "Portuguese", native: "Português" },
+    Language { code: "pt_BR", english: "Portuguese (Brazil)", native: "Português (Brasil)" },
+    Language { code: "pt_PT", english: "Portuguese (Portugal)", native: "Português (Portugal)" },
     Language { code: "ru", english: "Russian", native: "Русский" },
     Language { code: "sr", english: "Serbian", native: "Српски" },
     Language { code: "es", english: "Spanish", native: "Español" },
@@ -69,12 +75,21 @@ pub const LANGUAGES: &[Language] = &[
     Language { code: "tr", english: "Turkish", native: "Türkçe" },
 ];
 
-/// Which languages have a catalogue to read.
+/// What the catalogue for one language covers, as a share of the English messages.
 ///
-/// Only English so far.  A language appears in the selector as soon as its catalogue is in
-/// `assets/i18n/`, so adding one is adding a file and naming it here -- there is no third
-/// place that has to agree.
-pub const TRANSLATED: &[&str] = &["en"];
+/// `None` for a language nothing has been translated into.  English is always whole, and is
+/// not in the generated table because it is the thing the others are measured against.
+pub fn coverage(code: &str) -> Option<u8> {
+    if code == "en" {
+        return Some(100);
+    }
+    crate::generated::catalogues::CATALOGUES.iter().find(|(name, _, _)| *name == code).map(|(_, _, share)| *share)
+}
+
+/// The Fluent source for one language, where there is one.
+fn source_for(code: &str) -> Option<&'static str> {
+    crate::generated::catalogues::CATALOGUES.iter().find(|(name, _, _)| *name == code).map(|(_, source, _)| *source)
+}
 
 /// The language on screen, and the messages that go with it.
 pub struct Catalogue {
@@ -167,18 +182,15 @@ fn look_up(key: &str, args: Option<&FluentArgs>) -> Option<String> {
 
 /// Show the interface in another language.
 ///
-/// English is compiled in, so it is immediate.  Anything else is a catalogue that has to be
-/// fetched; until one exists there is nothing to fetch, and `TRANSLATED` says so.
+/// Every catalogue is compiled in -- all of them together are about twenty kilobytes -- so
+/// this takes effect at once, with nothing to fetch and nothing to wait for.
 pub fn set_language(code: &str) {
     if CATALOGUE.read().code() == code {
         return;
     }
-    if code == "en" || !TRANSLATED.contains(&code) {
-        *CATALOGUE.write() = Catalogue::english();
-        return;
-    }
-    if let Some(catalogue) = Catalogue::parse(code, "") {
-        *CATALOGUE.write() = catalogue;
+    match source_for(code).and_then(|source| Catalogue::parse(code, source)) {
+        Some(catalogue) => *CATALOGUE.write() = catalogue,
+        None => *CATALOGUE.write() = Catalogue::english(),
     }
 }
 
@@ -189,8 +201,18 @@ pub fn set_language(code: &str) {
 pub fn resolve(chosen: &str) -> &'static str {
     let wanted = if chosen == "system" { system_language() } else { chosen.to_owned() };
     // `pt-BR` and `pt_PT` both mean the Portuguese catalogue here, as they do in Qt.
-    let short = wanted.split(['-', '_']).next().unwrap_or("en").to_lowercase();
-    TRANSLATED.iter().find(|code| **code == short).copied().unwrap_or("en")
+    // `pt-BR` is asked for as `pt-BR` and stored as `pt_BR`.  The regional catalogue is tried
+    // first and the plain language second, because `pt_BR` and `pt_PT` are not interchangeable
+    // and a brewer who asked for one should not silently be given the other.
+    let regional = wanted.replace('-', "_");
+    let (language, _) = regional.split_once('_').unwrap_or((regional.as_str(), ""));
+    let language = language.to_lowercase();
+    [regional.as_str(), language.as_str()]
+        .into_iter()
+        .filter_map(|code| LANGUAGES.iter().find(|known| known.code.eq_ignore_ascii_case(code)))
+        .find(|known| coverage(known.code).is_some())
+        .map(|known| known.code)
+        .unwrap_or("en")
 }
 
 /// What the machine is set to.
@@ -259,9 +281,39 @@ mod tests {
     #[test]
     fn the_language_asked_for_is_narrowed_to_one_there_is() {
         assert_eq!(resolve("en"), "en");
-        assert_eq!(resolve("de"), "en", "no German catalogue yet");
-        assert_eq!(resolve("pt-BR"), "en");
+        assert_eq!(resolve("de"), "de");
+        assert_eq!(resolve("pt-BR"), "pt_BR", "Brazilian Portuguese has a catalogue of its own");
+        assert_eq!(resolve("pt"), "pt");
+        assert_eq!(resolve("de-AT"), "de", "no Austrian catalogue, so the German one");
         assert_eq!(resolve("nonsense"), "en");
+    }
+
+    /// Every catalogue has to parse and answer, or choosing that language would leave the
+    /// screen in English with no sign of why.
+    #[test]
+    fn every_catalogue_parses_and_answers_something() {
+        for (code, source, share) in crate::generated::catalogues::CATALOGUES {
+            let catalogue = Catalogue::parse(code, source).expect("a catalogue");
+            assert_eq!(catalogue.code(), *code);
+            assert!(*share > 0, "{code} covers nothing and should not have been written");
+            // `Name` is a field label on nearly every screen; a catalogue worth listing has it.
+            if *share >= 20 {
+                let name = catalogue.format("common-name", None);
+                assert!(name.is_some(), "{code} answers nothing for common-name");
+            }
+        }
+    }
+
+    /// A message the catalogue does not carry reads in English rather than as its key.
+    #[test]
+    fn an_untranslated_message_falls_back_to_english() {
+        let german = Catalogue::parse("de", source_for("de").expect("the German catalogue")).expect("parsed");
+        // Written for this interface, so no Qt translation exists for it.
+        assert_eq!(german.format("brewday-nothing-to-do", None), english().format("brewday-nothing-to-do", None));
+    }
+
+    fn english() -> Catalogue {
+        Catalogue::english()
     }
 
     /// Every language the selector offers needs a code Fluent will accept, or choosing it
@@ -276,6 +328,6 @@ mod tests {
             );
             assert!(!language.native.is_empty(), "{} has no name of its own", language.english);
         }
-        assert_eq!(LANGUAGES.len(), 23, "the languages Localization::languageInfo lists");
+        assert_eq!(LANGUAGES.len(), 29, "the 23 Qt lists, plus the 6 more it has catalogues for");
     }
 }
