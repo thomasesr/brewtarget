@@ -76,11 +76,11 @@ fn Page(id: i32, recipe: Recipe) -> Element {
         header { class: "bt-print-header",
             h1 { "{text(recipe.row.name.as_deref())}" }
             dl { class: "bt-facts",
-                Fact { label: "Style", value: text(recipe.style.as_ref().and_then(|style| style.name.as_deref())) }
-                Fact { label: "Brewer", value: text(recipe.row.brewer.as_deref()) }
-                Fact { label: "Batch Size", value: litres(recipe.row.batch_size) }
-                Fact { label: "Boil Time", value: minutes(boil_time_mins(&recipe)) }
-                Fact { label: "Efficiency", value: percent(recipe.row.efficiency) }
+                Fact { label: "recipe-style", value: text(recipe.style.as_ref().and_then(|style| style.name.as_deref())) }
+                Fact { label: "recipe-brewer", value: text(recipe.row.brewer.as_deref()) }
+                Fact { label: "print-batch-size", value: litres(recipe.row.batch_size) }
+                Fact { label: "brewday-boil-time", value: minutes(boil_time_mins(&recipe)) }
+                Fact { label: "recipe-efficiency", value: percent(recipe.row.efficiency) }
             }
         }
 
@@ -140,7 +140,7 @@ fn instructions(recipe: &Recipe) -> Vec<bt_calc::instructions::Instruction> {
 fn Fact(label: &'static str, value: String) -> Element {
     rsx! {
         div { class: "bt-fact",
-            dt { "{label}" }
+            dt { {crate::i18n::message(label)} }
             dd { "{value}" }
         }
     }

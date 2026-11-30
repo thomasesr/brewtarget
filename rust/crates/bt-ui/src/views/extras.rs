@@ -55,7 +55,7 @@ pub fn Extras(recipe: Recipe, figures: Calculated) -> Element {
     rsx! {
         div { class: "bt-live-fields",
             live::Text {
-                label: "Brewer",
+                label: "recipe-brewer",
                 value: row.brewer.clone(),
                 locked,
                 on_change: {
@@ -66,7 +66,7 @@ pub fn Extras(recipe: Recipe, figures: Calculated) -> Element {
                 },
             }
             live::Text {
-                label: "Assistant Brewer",
+                label: "extras-assistant-brewer",
                 value: row.assistant_brewer.clone(),
                 locked,
                 on_change: {
@@ -77,7 +77,7 @@ pub fn Extras(recipe: Recipe, figures: Calculated) -> Element {
                 },
             }
             live::Date {
-                label: "Date Created",
+                label: "extras-date-created",
                 value: row.date,
                 locked,
                 on_change: {
@@ -98,7 +98,7 @@ pub fn Extras(recipe: Recipe, figures: Calculated) -> Element {
                 },
             }
             live::Number {
-                label: "Taste Rating",
+                label: "extras-taste-rating",
                 value: row.taste_rating,
                 precision: 0,
                 suffix: "/ 10",
@@ -112,7 +112,7 @@ pub fn Extras(recipe: Recipe, figures: Calculated) -> Element {
                 },
             }
             live::Words {
-                label: "Expected wort clarity",
+                label: "extras-expected-wort-clarity",
                 options: clarities(),
                 chosen: row.wort_clarity.clone(),
                 nothing: "not recorded",
@@ -135,7 +135,7 @@ pub fn Extras(recipe: Recipe, figures: Calculated) -> Element {
                 },
             }
             live::Number {
-                label: "Bottle/Keg Age (days)",
+                label: "extras-bottle-keg-age-days",
                 value: row.age,
                 precision: 0,
                 suffix: "days",
@@ -149,7 +149,7 @@ pub fn Extras(recipe: Recipe, figures: Calculated) -> Element {
                 },
             }
             live::Number {
-                label: "Bottle/Keg Temp",
+                label: "extras-bottle-keg-temp",
                 value: row.age_temp,
                 precision: 1,
                 suffix: "°C",
@@ -163,7 +163,7 @@ pub fn Extras(recipe: Recipe, figures: Calculated) -> Element {
                 },
             }
             live::Number {
-                label: "Carbonation Volumes",
+                label: "extras-carbonation-volumes",
                 value: row.carb_volume,
                 precision: 2,
                 suffix: "vols",
@@ -177,7 +177,7 @@ pub fn Extras(recipe: Recipe, figures: Calculated) -> Element {
                 },
             }
             live::Number {
-                label: "Final beer pH",
+                label: "extras-final-beer-ph",
                 value: row.beer_acidity_ph,
                 precision: 1,
                 suffix: "pH",
@@ -191,7 +191,7 @@ pub fn Extras(recipe: Recipe, figures: Calculated) -> Element {
                 },
             }
             live::Number {
-                label: "Total apparent attenuation",
+                label: "extras-total-apparent-attenuation",
                 value: row.apparent_attenuation_pct,
                 precision: 1,
                 suffix: "%",
@@ -207,17 +207,17 @@ pub fn Extras(recipe: Recipe, figures: Calculated) -> Element {
             }
             // Worked out from the gravities rather than recorded, so there is nothing to type.
             live::Shown {
-                label: "Calories/33cl",
+                label: "extras-calories-33cl",
                 value: calories(figures.calories_per_liter, "kilocaloriesPer33cl"),
             }
             live::Shown {
-                label: "Calories/12oz",
+                label: "extras-calories-12oz",
                 value: calories(figures.calories_per_liter, "kilocaloriesPer12us_floz"),
             }
         }
 
         live::Prose {
-            label: "Notes",
+            label: "extras-notes",
             value: row.notes.clone(),
             locked,
             on_change: {
@@ -226,7 +226,7 @@ pub fn Extras(recipe: Recipe, figures: Calculated) -> Element {
             },
         }
         live::Prose {
-            label: "Taste Notes",
+            label: "extras-taste-notes",
             value: row.taste_notes.clone(),
             locked,
             on_change: move |typed: String| {

@@ -113,7 +113,7 @@ fn Input(label: &'static str, field: Field, #[props(default)] suffix: &'static s
     let mut value = field.0;
     rsx! {
         div { class: "bt-field",
-            label { r#for: "{id}", "{label}" }
+            label { r#for: "{id}", {crate::i18n::message(label)} }
             div { class: "bt-input-row",
                 input {
                     id: "{id}",
@@ -135,7 +135,7 @@ fn Input(label: &'static str, field: Field, #[props(default)] suffix: &'static s
 fn Answer(label: &'static str, value: String) -> Element {
     rsx! {
         div { class: "bt-figure",
-            dt { "{label}" }
+            dt { {crate::i18n::message(label)} }
             dd { "{value}" }
         }
     }
@@ -199,24 +199,24 @@ fn StrikeWater() -> Element {
     rsx! {
         h3 { class: "bt-group", "Initial Infusion" }
         div { class: "bt-fields",
-            Input { label: "Original Grain Temperature", field: grain_temp, suffix: "°C" }
-            Input { label: "Target Mash Temperature", field: target, suffix: "°C" }
-            Input { label: "Water to Grain", field: thickness, suffix: "L/kg" }
+            Input { label: "tools-original-grain-temperature", field: grain_temp, suffix: "°C" }
+            Input { label: "tools-target-mash-temperature", field: target, suffix: "°C" }
+            Input { label: "tools-water-to-grain", field: thickness, suffix: "L/kg" }
         }
         dl { class: "bt-derived",
-            Answer { label: "Strike Water Temperature", value: answer(strike, 1, " °C") }
+            Answer { label: "tools-strike-water-temperature", value: answer(strike, 1, " °C") }
         }
 
         h3 { class: "bt-group", "Mash Infusion" }
         div { class: "bt-fields",
-            Input { label: "Actual Mash Temperature", field: mash_from, suffix: "°C" }
-            Input { label: "Target Mash Temperature", field: mash_to, suffix: "°C" }
-            Input { label: "Grain Weight", field: grain_kg, suffix: "kg" }
-            Input { label: "Infusion Water Temperature", field: water_temp, suffix: "°C" }
-            Input { label: "Total Volume of Water", field: mash_volume, suffix: "L" }
+            Input { label: "tools-actual-mash-temperature", field: mash_from, suffix: "°C" }
+            Input { label: "tools-target-mash-temperature", field: mash_to, suffix: "°C" }
+            Input { label: "tools-grain-weight", field: grain_kg, suffix: "kg" }
+            Input { label: "tools-infusion-water-temperature", field: water_temp, suffix: "°C" }
+            Input { label: "tools-total-volume-of-water", field: mash_volume, suffix: "L" }
         }
         dl { class: "bt-derived",
-            Answer { label: "Volume to Add", value: answer(infusion, 2, " L") }
+            Answer { label: "tools-volume-to-add", value: answer(infusion, 2, " L") }
         }
     }
 }
@@ -250,16 +250,16 @@ fn Refractometer() -> Element {
              beer is actually doing."
         }
         div { class: "bt-fields",
-            Input { label: "Original Plato", field: original_plato, suffix: "°P" }
-            Input { label: "Current Plato", field: current_plato, suffix: "°P" }
+            Input { label: "tools-original-plato", field: original_plato, suffix: "°P" }
+            Input { label: "tools-current-plato", field: current_plato, suffix: "°P" }
         }
         dl { class: "bt-derived",
-            Answer { label: "OG (20 °C)", value: answer(og, 3, "") }
-            Answer { label: "SG (20 °C)", value: answer(sg, 3, "") }
-            Answer { label: "ABV", value: answer(abv, 1, "%") }
-            Answer { label: "ABW", value: answer(abw, 1, "%") }
-            Answer { label: "Refractive Index", value: answer(index, 4, "") }
-            Answer { label: "Real Extract", value: answer(real_extract, 2, " °P") }
+            Answer { label: "tools-og-20-c", value: answer(og, 3, "") }
+            Answer { label: "tools-sg-20-c", value: answer(sg, 3, "") }
+            Answer { label: "brewlog-abv", value: answer(abv, 1, "%") }
+            Answer { label: "tools-abw", value: answer(abw, 1, "%") }
+            Answer { label: "tools-refractive-index", value: answer(index, 4, "") }
+            Answer { label: "tools-real-extract", value: answer(real_extract, 2, " °P") }
         }
     }
 }
@@ -287,12 +287,12 @@ fn Hydrometer() -> Element {
              at another."
         }
         div { class: "bt-fields",
-            Input { label: "Measured Gravity", field: measured }
-            Input { label: "At Temperature", field: reading_temp, suffix: "°C" }
-            Input { label: "Calibrated At", field: calibration_temp, suffix: "°C" }
+            Input { label: "tools-measured-gravity", field: measured }
+            Input { label: "tools-at-temperature", field: reading_temp, suffix: "°C" }
+            Input { label: "tools-calibrated-at", field: calibration_temp, suffix: "°C" }
         }
         dl { class: "bt-derived",
-            Answer { label: "Actual SG", value: answer(actual, 4, "") }
+            Answer { label: "tools-actual-sg", value: answer(actual, 4, "") }
         }
     }
 }
@@ -335,8 +335,8 @@ fn Alcohol() -> Element {
              worked.  The advanced mode corrects each reading for the temperature it was taken at."
         }
         div { class: "bt-fields",
-            Input { label: "Original Gravity (OG)", field: og }
-            Input { label: "Final Gravity (FG)", field: fg }
+            Input { label: "tools-original-gravity-og", field: og }
+            Input { label: "tools-final-gravity-fg", field: fg }
             div { class: "bt-field",
                 label { r#for: "alcohol-advanced", "Advanced Mode" }
                 input {
@@ -347,17 +347,17 @@ fn Alcohol() -> Element {
                 }
             }
             if advanced() {
-                Input { label: "OG Temperature", field: og_temp, suffix: "°C" }
-                Input { label: "FG Temperature", field: fg_temp, suffix: "°C" }
-                Input { label: "Hydrometer Calibration", field: calibration, suffix: "°C" }
+                Input { label: "tools-og-temperature", field: og_temp, suffix: "°C" }
+                Input { label: "tools-fg-temperature", field: fg_temp, suffix: "°C" }
+                Input { label: "tools-hydrometer-calibration", field: calibration, suffix: "°C" }
             }
         }
         dl { class: "bt-derived",
             if advanced() {
-                Answer { label: "Corrected OG", value: answer(og_used, 3, "") }
-                Answer { label: "Corrected FG", value: answer(fg_used, 3, "") }
+                Answer { label: "tools-corrected-og", value: answer(og_used, 3, "") }
+                Answer { label: "tools-corrected-fg", value: answer(fg_used, 3, "") }
             }
-            Answer { label: "ABV", value: answer(abv, 2, "%") }
+            Answer { label: "brewlog-abv", value: answer(abv, 2, "%") }
         }
     }
 }
@@ -387,9 +387,9 @@ fn Priming() -> Element {
 
     rsx! {
         div { class: "bt-fields",
-            Input { label: "Collected Beer Volume", field: beer_l, suffix: "L" }
-            Input { label: "Beer Temperature", field: temp_c, suffix: "°C" }
-            Input { label: "Desired Volumes", field: vols, suffix: "vols" }
+            Input { label: "tools-collected-beer-volume", field: beer_l, suffix: "L" }
+            Input { label: "tools-beer-temperature", field: temp_c, suffix: "°C" }
+            Input { label: "tools-desired-volumes", field: vols, suffix: "vols" }
             div { class: "bt-field",
                 label { "Prime With" }
                 select {
@@ -406,8 +406,8 @@ fn Priming() -> Element {
             }
         }
         dl { class: "bt-derived",
-            Answer { label: "Sugar Needed", value: answer(grams, 1, " g") }
-            Answer { label: "Already Dissolved", value: answer(residual, 2, " vols") }
+            Answer { label: "tools-sugar-needed", value: answer(grams, 1, " g") }
+            Answer { label: "tools-already-dissolved", value: answer(residual, 2, " vols") }
         }
         if grams == Some(0.0) {
             p { class: "bt-note",
@@ -440,15 +440,15 @@ fn PitchRate() -> Element {
              and a lager at about twice that."
         }
         div { class: "bt-fields",
-            Input { label: "Wort Volume", field: volume_l, suffix: "L" }
-            Input { label: "Original Gravity", field: plato, suffix: "°P" }
-            Input { label: "Pitch Rate", field: rate, suffix: "M/(mL·°P)" }
-            Input { label: "Yeast Viability", field: viability, suffix: "%" }
+            Input { label: "tools-wort-volume", field: volume_l, suffix: "L" }
+            Input { label: "tools-original-gravity", field: plato, suffix: "°P" }
+            Input { label: "tools-pitch-rate", field: rate, suffix: "M/(mL·°P)" }
+            Input { label: "tools-yeast-viability", field: viability, suffix: "%" }
         }
         dl { class: "bt-derived",
-            Answer { label: "Cells Required", value: answer(pitch.map(|p| p.cells_billions), 0, " billion") }
-            Answer { label: "Vials / Smack Packs", value: answer(pitch.map(|p| p.vials), 1, "") }
-            Answer { label: "Dry Yeast", value: answer(pitch.map(|p| p.dry_grams), 1, " g") }
+            Answer { label: "tools-cells-required", value: answer(pitch.map(|p| p.cells_billions), 0, " billion") }
+            Answer { label: "tools-vials-smack-packs", value: answer(pitch.map(|p| p.vials), 1, "") }
+            Answer { label: "tools-dry-yeast", value: answer(pitch.map(|p| p.dry_grams), 1, " g") }
         }
     }
 }
@@ -487,7 +487,7 @@ fn UnitConversion() -> Element {
              only converts to another that measures the same thing."
         }
         div { class: "bt-fields",
-            Input { label: "Value", field: value }
+            Input { label: "tools-value", field: value }
             div { class: "bt-field",
                 label { r#for: "convert-from", "From" }
                 select {
@@ -512,7 +512,7 @@ fn UnitConversion() -> Element {
             }
         }
         dl { class: "bt-derived",
-            Answer { label: "Result", value: shown }
+            Answer { label: "tools-result", value: shown }
         }
     }
 }

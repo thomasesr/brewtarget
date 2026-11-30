@@ -138,13 +138,13 @@ pub fn Options() -> Element {
                 Tab::Formulas => rsx! {
                     div { class: "bt-fields",
                         Choice {
-                            label: "IBU",
+                            label: "options-ibu",
                             field: "ibu_formula",
                             options: bt_calc::ibu::Formula::ALL.iter().map(|formula| formula.as_str()).collect::<Vec<_>>(),
                             chosen,
                         }
                         Choice {
-                            label: "Color",
+                            label: "options-color",
                             field: "color_formula",
                             options: bt_calc::color::ColorFormula::ALL.iter().map(|formula| formula.as_str()).collect::<Vec<_>>(),
                             chosen,
@@ -156,8 +156,8 @@ pub fn Options() -> Element {
                          formulae were not written for."
                     }
                     div { class: "bt-fields",
-                        Percentage { label: "Mash Hop (%)", field: "mash_hop_pct", chosen }
-                        Percentage { label: "First Wort (%)", field: "first_wort_hop_pct", chosen }
+                        Percentage { label: "options-mash-hop", field: "mash_hop_pct", chosen }
+                        Percentage { label: "options-first-wort", field: "first_wort_hop_pct", chosen }
                     }
                 },
                 Tab::Snapshots => rsx! {
@@ -166,9 +166,9 @@ pub fn Options() -> Element {
                          a brewed recipe before its first change; the list can show or hide them."
                     }
                     div { class: "bt-fields",
-                        Boolean { label: "Enable Automatic Snapshots", field: "versioning", chosen }
-                        Boolean { label: "Deleting a recipe also deletes its snapshots", field: "delete_snapshots", chosen }
-                        Boolean { label: "Show snapshots by default", field: "show_snapshots", chosen }
+                        Boolean { label: "options-enable-automatic-snapshots", field: "versioning", chosen }
+                        Boolean { label: "options-deleting-a-recipe-also-deletes-its-snapshots", field: "delete_snapshots", chosen }
+                        Boolean { label: "options-show-snapshots-by-default", field: "show_snapshots", chosen }
                     }
                 },
                 Tab::Appearance => rsx! {
@@ -178,8 +178,8 @@ pub fn Options() -> Element {
                     }
                     div { class: "bt-fields",
                         LanguageChoice { chosen }
-                        ThemeChoice { label: "Theme", field: "theme", options: vec!["modern", "classic"], chosen }
-                        ThemeChoice { label: "Mode", field: "mode", options: vec!["system", "light", "dark"], chosen }
+                        ThemeChoice { label: "options-theme", field: "theme", options: vec!["modern", "classic"], chosen }
+                        ThemeChoice { label: "options-mode", field: "mode", options: vec!["system", "light", "dark"], chosen }
                         ScaleChoice { chosen }
                     }
                 },
@@ -244,7 +244,7 @@ fn Choice(
     let current = chosen().get(field).and_then(Value::as_str).unwrap_or_default().to_owned();
     rsx! {
         div { class: "bt-field",
-            label { r#for: "{field}", "{label}" }
+            label { r#for: "{field}", {crate::i18n::message(label)} }
             select {
                 id: "{field}",
                 value: "{current}",
@@ -403,7 +403,7 @@ fn ThemeChoice(
     let current = chosen().get(field).and_then(Value::as_str).unwrap_or_default().to_owned();
     rsx! {
         div { class: "bt-field",
-            label { r#for: "{field}", "{label}" }
+            label { r#for: "{field}", {crate::i18n::message(label)} }
             select {
                 id: "{field}",
                 value: "{current}",
@@ -434,7 +434,7 @@ fn Percentage(label: &'static str, field: &'static str, chosen: Signal<Map<Strin
     let current = chosen().get(field).and_then(Value::as_f64).unwrap_or(0.0);
     rsx! {
         div { class: "bt-field",
-            label { r#for: "{field}", "{label}" }
+            label { r#for: "{field}", {crate::i18n::message(label)} }
             input {
                 id: "{field}",
                 r#type: "number",
@@ -459,7 +459,7 @@ fn Boolean(label: &'static str, field: &'static str, chosen: Signal<Map<String, 
     let current = chosen().get(field).and_then(Value::as_bool).unwrap_or(false);
     rsx! {
         div { class: "bt-field",
-            label { r#for: "{field}", "{label}" }
+            label { r#for: "{field}", {crate::i18n::message(label)} }
             input {
                 id: "{field}",
                 r#type: "checkbox",

@@ -50,6 +50,8 @@ use std::str::FromStr;
 
 use dioxus::prelude::*;
 
+use crate::t;
+
 use crate::route::Route;
 
 /// Marks a subtree as a document rather than a screen.
@@ -92,21 +94,21 @@ impl Addable {
         }
     }
 
-    pub fn title(self) -> &'static str {
+    pub fn title(self) -> String {
         match self {
-            Self::Fermentable => "Fermentables",
-            Self::Hop => "Hops",
-            Self::Misc => "Miscellaneous",
-            Self::Yeast => "Yeasts",
+            Self::Fermentable => t!("kind-fermentables"),
+            Self::Hop => t!("kind-hops"),
+            Self::Misc => t!("kind-miscs"),
+            Self::Yeast => t!("kind-yeasts"),
         }
     }
 
-    pub fn singular(self) -> &'static str {
+    pub fn singular(self) -> String {
         match self {
-            Self::Fermentable => "Fermentable",
-            Self::Hop => "Hop",
-            Self::Misc => "Miscellaneous Ingredient",
-            Self::Yeast => "Yeast",
+            Self::Fermentable => t!("kind-fermentable"),
+            Self::Hop => t!("kind-hop"),
+            Self::Misc => t!("kind-misc"),
+            Self::Yeast => t!("kind-yeast"),
         }
     }
 
@@ -176,18 +178,18 @@ impl Which {
         Self::Waters,
     ];
 
-    pub fn title(self) -> &'static str {
+    pub fn title(self) -> String {
         match self {
-            Self::Fermentables => "Fermentables",
-            Self::Hops => "Hops",
-            Self::Miscs => "Miscs",
-            Self::Yeasts => "Yeasts",
-            Self::Waters => "Water",
-            Self::Styles => "Styles",
-            Self::Equipments => "Equipment",
-            Self::Mashes => "Mash Profiles",
-            Self::Boils => "Boil Profiles",
-            Self::Fermentations => "Fermentation Profiles",
+            Self::Fermentables => t!("kind-fermentables"),
+            Self::Hops => t!("kind-hops"),
+            Self::Miscs => t!("kind-miscs-short"),
+            Self::Yeasts => t!("kind-yeasts"),
+            Self::Waters => t!("kind-waters"),
+            Self::Styles => t!("kind-styles"),
+            Self::Equipments => t!("kind-equipments"),
+            Self::Mashes => t!("kind-mashes"),
+            Self::Boils => t!("kind-boils"),
+            Self::Fermentations => t!("kind-fermentations"),
         }
     }
 
@@ -208,18 +210,18 @@ impl Which {
     }
 
     /// What one of these is called on its own, for the heading over its editor.
-    pub fn singular(self) -> &'static str {
+    pub fn singular(self) -> String {
         match self {
-            Self::Fermentables => "Fermentable",
-            Self::Hops => "Hop",
-            Self::Miscs => "Miscellaneous Ingredient",
-            Self::Yeasts => "Yeast",
-            Self::Waters => "Water",
-            Self::Styles => "Style",
-            Self::Equipments => "Equipment",
-            Self::Mashes => "Mash Profile",
-            Self::Boils => "Boil Profile",
-            Self::Fermentations => "Fermentation Profile",
+            Self::Fermentables => t!("kind-fermentable"),
+            Self::Hops => t!("kind-hop"),
+            Self::Miscs => t!("kind-misc"),
+            Self::Yeasts => t!("kind-yeast"),
+            Self::Waters => t!("kind-water"),
+            Self::Styles => t!("kind-style"),
+            Self::Equipments => t!("kind-equipment"),
+            Self::Mashes => t!("kind-mash"),
+            Self::Boils => t!("kind-boil"),
+            Self::Fermentations => t!("kind-fermentation"),
         }
     }
 
@@ -322,13 +324,17 @@ fn ModernShell() -> Element {
     let on_ingredients = matches!(route, Route::Ingredients {} | Route::Catalogue { .. });
     let on_tools = matches!(route, Route::ToolsIndex {} | Route::Tools { .. });
 
+    let menu_label = t!("nav-menu");
+    let sections_label = t!("nav-sections");
+    let main_label = t!("nav-main");
+
     rsx! {
         header { class: "bt-header",
-            button { class: "bt-icon bt-menu", aria_label: "Menu", onclick: move |_| drawer_open.set(true), "☰" }
+            button { class: "bt-icon bt-menu", aria_label: "{menu_label}", onclick: move |_| drawer_open.set(true), "☰" }
             h1 {
                 Link { to: Route::Recipes {}, class: "bt-title",
                     img { class: "bt-header-logo", src: "{icon::logo()}", alt: "" }
-                    "Brewtarget"
+                    {t!("nav-brewtarget")}
                 }
             }
             div { class: "bt-header-actions",
@@ -338,7 +344,7 @@ fn ModernShell() -> Element {
         div { class: "bt-catalogue",
             nav {
                 class: if drawer_open() { "bt-nav bt-open" } else { "bt-nav" },
-                aria_label: "Sections",
+                aria_label: "{sections_label}",
                 button { class: "bt-nav-close", onclick: move |_| drawer_open.set(false), "×" }
                 ul {
                     // Any tap on the list navigates, so it closes the drawer too.
@@ -347,7 +353,7 @@ fn ModernShell() -> Element {
                         Link {
                             to: Route::Recipes {},
                             class: if on_recipes { "bt-nav-item bt-chosen" } else { "bt-nav-item" },
-                            "Recipes"
+                            {t!("nav-recipes")}
                         }
                     }
                     for which in Which::ALL {
@@ -363,11 +369,11 @@ fn ModernShell() -> Element {
                         Link {
                             to: Route::Inventory {},
                             class: if matches!(route, Route::Inventory {}) { "bt-nav-item bt-chosen" } else { "bt-nav-item" },
-                            "Inventory"
+                            {t!("nav-inventory")}
                         }
                     }
                     li { class: "bt-nav-apart",
-                        span { class: "bt-nav-heading", "Tools" }
+                        span { class: "bt-nav-heading", {t!("nav-tools")} }
                     }
                     for tool in tools::Tool::ALL {
                         li { key: "{tool}",
@@ -382,14 +388,14 @@ fn ModernShell() -> Element {
                         Link {
                             to: Route::Timers {},
                             class: if matches!(route, Route::Timers {}) { "bt-nav-item bt-chosen" } else { "bt-nav-item" },
-                            "Timers"
+                            {t!("nav-timers")}
                         }
                     }
                     li { class: "bt-nav-apart",
                         Link {
                             to: Route::Transfer {},
                             class: if matches!(route, Route::Transfer {}) { "bt-nav-item bt-chosen" } else { "bt-nav-item" },
-                            "Import / Export"
+                            {t!("nav-transfer")}
                         }
                     }
                     li {
@@ -406,30 +412,30 @@ fn ModernShell() -> Element {
         if drawer_open() {
             div { class: "bt-backdrop", onclick: move |_| drawer_open.set(false) }
         }
-        nav { class: "bt-tabbar", aria_label: "Main",
+        nav { class: "bt-tabbar", aria_label: "{main_label}",
             Link { to: Route::Recipes {}, class: if on_recipes { "bt-tab-item bt-chosen" } else { "bt-tab-item" },
                 span { class: "bt-tab-glyph", "🍺" }
-                span { "Recipes" }
+                span { {t!("nav-recipes")} }
             }
             Link { to: Route::Ingredients {}, class: if on_ingredients { "bt-tab-item bt-chosen" } else { "bt-tab-item" },
                 span { class: "bt-tab-glyph", "🧾" }
-                span { "Ingredients" }
+                span { {t!("nav-ingredients")} }
             }
             Link { to: Route::Inventory {}, class: if matches!(route, Route::Inventory {}) { "bt-tab-item bt-chosen" } else { "bt-tab-item" },
                 span { class: "bt-tab-glyph", "📦" }
-                span { "Inventory" }
+                span { {t!("nav-inventory")} }
             }
             Link { to: Route::ToolsIndex {}, class: if on_tools { "bt-tab-item bt-chosen" } else { "bt-tab-item" },
                 span { class: "bt-tab-glyph", "🧮" }
-                span { "Tools" }
+                span { {t!("nav-tools")} }
             }
             Link { to: Route::Transfer {}, class: if matches!(route, Route::Transfer {}) { "bt-tab-item bt-chosen" } else { "bt-tab-item" },
                 span { class: "bt-tab-glyph", "⇅" }
-                span { "Transfer" }
+                span { {t!("nav-transfer-short")} }
             }
             Link { to: Route::Options {}, class: if matches!(route, Route::Options {}) { "bt-tab-item bt-chosen" } else { "bt-tab-item" },
                 span { class: "bt-tab-glyph", "⚙" }
-                span { "Options" }
+                span { {t!("nav-options")} }
             }
         }
     }

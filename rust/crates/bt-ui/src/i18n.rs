@@ -141,12 +141,28 @@ pub static CATALOGUE: GlobalSignal<Catalogue> = Signal::global(Catalogue::englis
 /// mistake in the interface rather than in a translation, and showing the key is how it gets
 /// noticed.
 pub fn message(key: &str) -> String {
-    CATALOGUE.read().format(key, None).unwrap_or_else(|| key.to_owned())
+    look_up(key, None).unwrap_or_else(|| key.to_owned())
 }
 
 /// Read one message with values filled into it.
 pub fn message_with(key: &str, args: FluentArgs) -> String {
-    CATALOGUE.read().format(key, Some(&args)).unwrap_or_else(|| key.to_owned())
+    look_up(key, Some(&args)).unwrap_or_else(|| key.to_owned())
+}
+
+/// Read a message, whether or not there is an interface running.
+///
+/// `CATALOGUE` is a Dioxus signal, and reading one outside a running interface panics.  A
+/// label is always read inside one -- but the code that *writes* the label is ordinary Rust,
+/// and a test that calls it has no interface around it.  Falling back to the compiled-in
+/// English keeps such code callable rather than making it every caller's problem.
+fn look_up(key: &str, args: Option<&FluentArgs>) -> Option<String> {
+    if dioxus::core::Runtime::try_current().is_some() {
+        return CATALOGUE.read().format(key, args);
+    }
+    thread_local! {
+        static OUTSIDE: Catalogue = Catalogue::english();
+    }
+    OUTSIDE.with(|english| english.format(key, args))
 }
 
 /// Show the interface in another language.
@@ -221,6 +237,15 @@ mod tests {
             english.format("options-language-untranslated", Some(&args)).as_deref(),
             Some("Deutsch (German) — not translated yet"),
         );
+    }
+
+    /// A label is usually read while the interface is drawing it, but the code that builds
+    /// one -- `Which::title`, say -- is ordinary Rust that a test calls with no interface
+    /// around it.  Reading a Dioxus signal there would panic, so it must not be reached.
+    #[test]
+    fn a_message_can_be_read_with_no_interface_running() {
+        assert_eq!(message("options-language"), "Language");
+        assert_eq!(message("kind-hops"), "Hops");
     }
 
     /// A key nothing defines comes back as itself rather than as an empty label.

@@ -605,7 +605,7 @@ fn the_sections_are_the_ones_the_application_has_in_its_order() {
         "Yeasts",
         "Water",
     ];
-    let titles: Vec<&str> = Which::ALL.iter().map(|which| which.title()).collect();
+    let titles: Vec<String> = Which::ALL.iter().map(|which| which.title()).collect();
     assert_eq!(titles, expected);
 }
 

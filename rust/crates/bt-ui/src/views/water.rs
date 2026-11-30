@@ -51,7 +51,7 @@ pub fn Water(recipe: Recipe) -> Element {
     rsx! {
         div { class: "bt-live-fields",
             live::Choice {
-                label: "Base Profile",
+                label: "water-base-profile",
                 options: waters.read_unchecked().clone().unwrap_or_default(),
                 chosen: row.water_base,
                 nothing: "no base water",
@@ -77,7 +77,7 @@ pub fn Water(recipe: Recipe) -> Element {
                 },
             }
             live::Choice {
-                label: "Target Profile",
+                label: "water-target-profile",
                 options: waters.read_unchecked().clone().unwrap_or_default(),
                 chosen: row.water_target,
                 nothing: "no target water",
@@ -103,7 +103,7 @@ pub fn Water(recipe: Recipe) -> Element {
                 },
             }
             live::Number {
-                label: "% RO in Mash",
+                label: "water-ro-in-mash",
                 value: row.ro_water_mash_pct,
                 precision: 1,
                 suffix: "%",
@@ -127,7 +127,7 @@ pub fn Water(recipe: Recipe) -> Element {
                 },
             }
             live::Number {
-                label: "% RO in Sparge",
+                label: "water-ro-in-sparge",
                 value: row.ro_water_sparge_pct,
                 precision: 1,
                 suffix: "%",
@@ -151,7 +151,7 @@ pub fn Water(recipe: Recipe) -> Element {
                 },
             }
             live::Number {
-                label: "Adjust acid for mash pH of",
+                label: "water-adjust-acid-for-mash-ph-of",
                 value: row.target_mash_ph,
                 precision: 2,
                 suffix: "pH",
@@ -175,7 +175,7 @@ pub fn Water(recipe: Recipe) -> Element {
                 },
             }
             live::Yes {
-                label: "Keep water agents in sync",
+                label: "water-keep-water-agents-in-sync",
                 value: row.water_kept_in_sync,
                 locked,
                 on_change: move |on: bool| {
@@ -217,7 +217,7 @@ pub fn Water(recipe: Recipe) -> Element {
                             value: number(prediction.ions_ppm.get(&ion).copied(), 2),
                         }
                     }
-                    Entry { label: "pH", value: number(prediction.mash_ph, 2) }
+                    Entry { label: "water-ph", value: number(prediction.mash_ph, 2) }
                 }
                 p { class: "bt-note",
                     "What the mash water comes to: the base profile, less whatever share of it is
@@ -244,13 +244,13 @@ pub fn Water(recipe: Recipe) -> Element {
 fn Ions(water: WaterRow) -> Element {
     rsx! {
         dl { class: "bt-facts bt-ions",
-            Entry { label: "Ca", value: number(water.calcium, 2) }
-            Entry { label: "Mg", value: number(water.magnesium, 2) }
-            Entry { label: "Na", value: number(water.sodium, 2) }
-            Entry { label: "Cl", value: number(water.chloride, 2) }
-            Entry { label: "SO₄", value: number(water.sulfate, 2) }
-            Entry { label: "HCO₃", value: number(water.bicarbonate, 2) }
-            Entry { label: "pH", value: number(water.ph, 2) }
+            Entry { label: "water-ca", value: number(water.calcium, 2) }
+            Entry { label: "water-mg", value: number(water.magnesium, 2) }
+            Entry { label: "water-na", value: number(water.sodium, 2) }
+            Entry { label: "water-cl", value: number(water.chloride, 2) }
+            Entry { label: "water-so4", value: number(water.sulfate, 2) }
+            Entry { label: "water-hco3", value: number(water.bicarbonate, 2) }
+            Entry { label: "water-ph", value: number(water.ph, 2) }
         }
     }
 }
@@ -259,7 +259,7 @@ fn Ions(water: WaterRow) -> Element {
 fn Entry(label: &'static str, value: String) -> Element {
     rsx! {
         div { class: "bt-fact",
-            dt { "{label}" }
+            dt { {crate::i18n::message(label)} }
             dd { "{value}" }
         }
     }

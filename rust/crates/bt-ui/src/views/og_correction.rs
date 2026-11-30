@@ -213,7 +213,7 @@ fn answer(label: &'static str, value: Option<f64>, precision: usize, suffix: &st
     };
     rsx! {
         div { class: "bt-figure",
-            dt { "{label}" }
+            dt { {crate::i18n::message(label)} }
             dd { "{shown}" }
         }
     }

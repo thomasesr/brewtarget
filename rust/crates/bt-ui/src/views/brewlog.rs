@@ -260,13 +260,13 @@ fn Editing(
             }
             div { class: "bt-fields",
                 Input {
-                    label: "Batch name",
+                    label: "brewlog-batch-name",
                     field: fields().name,
                     r#type: "text",
                     on_change: move |value| fields.write().name = value,
                 }
                 Input {
-                    label: "Brew date",
+                    label: "brewlog-brew-date",
                     field: fields().brew_date,
                     r#type: "date",
                     on_change: move |value| fields.write().brew_date = value,
@@ -277,25 +277,25 @@ fn Editing(
                 legend { "Preboil" }
                 div { class: "bt-fields",
                     Input {
-                        label: "Measured pre-boil gravity",
+                        label: "brewlog-measured-pre-boil-gravity",
                         field: fields().measured_pre_boil_gravity_sg,
                         r#type: "number",
                         on_change: move |value| fields.write().measured_pre_boil_gravity_sg = value,
                     }
                     Input {
-                        label: "Measured pre-boil volume (L)",
+                        label: "brewlog-measured-pre-boil-volume-l",
                         field: fields().measured_pre_boil_volume_l,
                         r#type: "number",
                         on_change: move |value| fields.write().measured_pre_boil_volume_l = value,
                     }
                     Input {
-                        label: "Measured strike temp (°C)",
+                        label: "brewlog-measured-strike-temp-c",
                         field: fields().measured_strike_temp_c,
                         r#type: "number",
                         on_change: move |value| fields.write().measured_strike_temp_c = value,
                     }
                     Input {
-                        label: "Measured mash final temp (°C)",
+                        label: "brewlog-measured-mash-final-temp-c",
                         field: fields().measured_mash_final_temp_c,
                         r#type: "number",
                         on_change: move |value| fields.write().measured_mash_final_temp_c = value,
@@ -307,25 +307,25 @@ fn Editing(
                 legend { "Postboil" }
                 div { class: "bt-fields",
                     Input {
-                        label: "Measured original gravity",
+                        label: "brewlog-measured-original-gravity",
                         field: fields().measured_original_gravity_sg,
                         r#type: "number",
                         on_change: move |value| fields.write().measured_original_gravity_sg = value,
                     }
                     Input {
-                        label: "Measured post-boil volume (L)",
+                        label: "brewlog-measured-post-boil-volume-l",
                         field: fields().measured_post_boil_volume_l,
                         r#type: "number",
                         on_change: move |value| fields.write().measured_post_boil_volume_l = value,
                     }
                     Input {
-                        label: "Measured volume into fermenter (L)",
+                        label: "brewlog-measured-volume-into-fermenter-l",
                         field: fields().measured_volume_into_fv_l,
                         r#type: "number",
                         on_change: move |value| fields.write().measured_volume_into_fv_l = value,
                     }
                     Input {
-                        label: "Measured pitch temp (°C)",
+                        label: "brewlog-measured-pitch-temp-c",
                         field: fields().measured_pitch_temp_c,
                         r#type: "number",
                         on_change: move |value| fields.write().measured_pitch_temp_c = value,
@@ -349,19 +349,19 @@ fn Editing(
                 legend { "Postferment" }
                 div { class: "bt-fields",
                     Input {
-                        label: "Measured final gravity",
+                        label: "brewlog-measured-final-gravity",
                         field: fields().measured_final_gravity_sg,
                         r#type: "number",
                         on_change: move |value| fields.write().measured_final_gravity_sg = value,
                     }
                     Input {
-                        label: "Measured final volume (L)",
+                        label: "brewlog-measured-final-volume-l",
                         field: fields().measured_final_volume,
                         r#type: "number",
                         on_change: move |value| fields.write().measured_final_volume = value,
                     }
                     Input {
-                        label: "Ferment date",
+                        label: "brewlog-ferment-date",
                         field: fields().ferment_date,
                         r#type: "date",
                         on_change: move |value| fields.write().ferment_date = value,
@@ -408,12 +408,12 @@ fn Editing(
 fn Derived(log: BrewLogRow) -> Element {
     rsx! {
         dl { class: "bt-facts bt-brewlog-derived",
-            Figure { label: "Forecast OG", value: gravity(log.forecast_original_gravity_sg) }
-            Figure { label: "Efficiency into boil kettle", value: percent(log.computed_pre_boil_efficiency_pct) }
-            Figure { label: "Brewhouse efficiency", value: percent(log.computed_efficiency_pct) }
-            Figure { label: "Projected ABV", value: percent(log.expected_alcohol_by_volume_pct) }
-            Figure { label: "ABV", value: percent(log.computed_alcohol_by_volume_pct) }
-            Figure { label: "Measured attenuation", value: percent(log.computed_attenuation_pct) }
+            Figure { label: "brewlog-forecast-og", value: gravity(log.forecast_original_gravity_sg) }
+            Figure { label: "brewlog-efficiency-into-boil-kettle", value: percent(log.computed_pre_boil_efficiency_pct) }
+            Figure { label: "brewlog-brewhouse-efficiency", value: percent(log.computed_efficiency_pct) }
+            Figure { label: "brewlog-projected-abv", value: percent(log.expected_alcohol_by_volume_pct) }
+            Figure { label: "brewlog-abv", value: percent(log.computed_alcohol_by_volume_pct) }
+            Figure { label: "brewlog-measured-attenuation", value: percent(log.computed_attenuation_pct) }
         }
     }
 }
@@ -422,7 +422,7 @@ fn Derived(log: BrewLogRow) -> Element {
 fn Figure(label: &'static str, value: String) -> Element {
     rsx! {
         div { class: "bt-fact",
-            dt { "{label}" }
+            dt { {crate::i18n::message(label)} }
             dd { "{value}" }
         }
     }
@@ -434,7 +434,7 @@ fn Input(label: &'static str, field: String, on_change: EventHandler<String>, r#
     let id = format!("brewlog-{}", label.replace(' ', "-").to_lowercase());
     rsx! {
         div { class: "bt-field",
-            label { r#for: "{id}", "{label}" }
+            label { r#for: "{id}", {crate::i18n::message(label)} }
             input {
                 id: "{id}",
                 r#type,

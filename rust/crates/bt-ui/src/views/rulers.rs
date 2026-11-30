@@ -123,7 +123,7 @@ fn specs(recipe: &Recipe, figures: &Calculated) -> Vec<Ruler> {
 
     vec![
         Ruler {
-            label: "OG",
+            label: "rulers-og",
             value_text: format!("{:.3}", figures.og),
             marker: frac(figures.og, 1.000, 1.120),
             band: band(style.and_then(|style| style.og_min), style.and_then(|style| style.og_max), 1.000, 1.120),
@@ -133,7 +133,7 @@ fn specs(recipe: &Recipe, figures: &Calculated) -> Vec<Ruler> {
             window: false,
         },
         Ruler {
-            label: "FG",
+            label: "rulers-fg",
             value_text: format!("{:.3}", figures.fg),
             marker: frac(figures.fg, 1.000, 1.030),
             band: band(style.and_then(|style| style.fg_min), style.and_then(|style| style.fg_max), 1.000, 1.030),
@@ -143,7 +143,7 @@ fn specs(recipe: &Recipe, figures: &Calculated) -> Vec<Ruler> {
             window: false,
         },
         Ruler {
-            label: "ABV",
+            label: "brewlog-abv",
             value_text: format!("{:.1}%", figures.abv_pct),
             marker: frac(figures.abv_pct, 0.0, 15.0),
             band: band(style.and_then(|style| style.abv_min), style.and_then(|style| style.abv_max), 0.0, 15.0),
@@ -153,7 +153,7 @@ fn specs(recipe: &Recipe, figures: &Calculated) -> Vec<Ruler> {
             window: false,
         },
         Ruler {
-            label: "Bitterness (IBU)",
+            label: "rulers-bitterness-ibu",
             value_text: format!("{:.1}", figures.ibus),
             marker: frac(figures.ibus, 0.0, 120.0),
             band: band(style.and_then(|style| style.ibu_min), style.and_then(|style| style.ibu_max), 0.0, 120.0),
@@ -163,7 +163,7 @@ fn specs(recipe: &Recipe, figures: &Calculated) -> Vec<Ruler> {
             window: false,
         },
         Ruler {
-            label: "Color",
+            label: "options-color",
             value_text: format!("{:.1}", figures.color_srm),
             marker: frac(figures.color_srm, 0.0, 50.0),
             band: band(style.and_then(|style| style.color_min), style.and_then(|style| style.color_max), 0.0, 50.0),
@@ -173,7 +173,7 @@ fn specs(recipe: &Recipe, figures: &Calculated) -> Vec<Ruler> {
             window: true,
         },
         Ruler {
-            label: "IBU/GU",
+            label: "rulers-ibu-gu",
             value_text: format!("{:.2}", ibu_gu),
             marker: frac(ibu_gu, 0.0, 1.0),
             band: None,
@@ -205,7 +205,7 @@ fn RulerRow(ruler: Ruler) -> Element {
 
     rsx! {
         div { class: "bt-ruler",
-            span { class: "bt-ruler-label", "{ruler.label}" }
+            span { class: "bt-ruler-label", {crate::i18n::message(ruler.label)} }
             // Painted in the order `RangedSlider::paintEvent` paints them: the background, then
             // the style's range, the marker, the glassy sheen, and the ticks on top of the lot.
             div {

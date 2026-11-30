@@ -138,7 +138,7 @@ fn Input(label: &'static str, field: String, on_change: EventHandler<String>, r#
     let id = format!("stock-{}", label.replace(' ', "-").to_lowercase());
     rsx! {
         div { class: "bt-field",
-            label { r#for: "{id}", "{label}" }
+            label { r#for: "{id}", {crate::i18n::message(label)} }
             input { id: "{id}", r#type, step: "any", value: "{field}", oninput: move |event| on_change.call(event.value()) }
         }
     }
@@ -249,12 +249,12 @@ pub fn Purchase(kind: StockKind, ingredient: Option<i32>) -> Element {
                         }
                     }
                 }
-                Input { label: "Supplier", field: supplier(), on_change: move |v| supplier.set(v), r#type: "text" }
-                Input { label: "Note", field: note(), on_change: move |v| note.set(v), r#type: "text" }
-                Input { label: "Date ordered", field: date_ordered(), on_change: move |v| date_ordered.set(v), r#type: "date" }
-                Input { label: "Amount ordered", field: amount_ordered(), on_change: move |v| amount_ordered.set(v), r#type: "number" }
-                Input { label: "Date received", field: date_received(), on_change: move |v| date_received.set(v), r#type: "date" }
-                Input { label: "Amount received", field: amount_received(), on_change: move |v| amount_received.set(v), r#type: "number" }
+                Input { label: "stock-supplier", field: supplier(), on_change: move |v| supplier.set(v), r#type: "text" }
+                Input { label: "stock-note", field: note(), on_change: move |v| note.set(v), r#type: "text" }
+                Input { label: "stock-date-ordered", field: date_ordered(), on_change: move |v| date_ordered.set(v), r#type: "date" }
+                Input { label: "stock-amount-ordered", field: amount_ordered(), on_change: move |v| amount_ordered.set(v), r#type: "number" }
+                Input { label: "stock-date-received", field: date_received(), on_change: move |v| date_received.set(v), r#type: "date" }
+                Input { label: "stock-amount-received", field: amount_received(), on_change: move |v| amount_received.set(v), r#type: "number" }
                 div { class: "bt-field",
                     label { r#for: "stock-unit", "Unit" }
                     select {
@@ -266,7 +266,7 @@ pub fn Purchase(kind: StockKind, ingredient: Option<i32>) -> Element {
                         }
                     }
                 }
-                Input { label: "Best before", field: date_best_before(), on_change: move |v| date_best_before.set(v), r#type: "date" }
+                Input { label: "stock-best-before", field: date_best_before(), on_change: move |v| date_best_before.set(v), r#type: "date" }
             }
             div { class: "bt-actions",
                 button { r#type: "submit", class: "bt-primary", disabled: saving(),
@@ -341,7 +341,7 @@ pub fn Use(kind: StockKind, purchase: i32) -> Element {
                 p { class: "bt-error", role: "alert", "{message}" }
             }
             div { class: "bt-fields",
-                Input { label: "Date", field: date(), on_change: move |v| date.set(v), r#type: "date" }
+                Input { label: "stock-date", field: date(), on_change: move |v| date.set(v), r#type: "date" }
                 div { class: "bt-field",
                     label { r#for: "stock-reason", "Reason" }
                     select {
@@ -353,8 +353,8 @@ pub fn Use(kind: StockKind, purchase: i32) -> Element {
                         }
                     }
                 }
-                Input { label: "Amount used", field: quantity_used(), on_change: move |v| quantity_used.set(v), r#type: "number" }
-                Input { label: "Comment", field: comment(), on_change: move |v| comment.set(v), r#type: "text" }
+                Input { label: "stock-amount-used", field: quantity_used(), on_change: move |v| quantity_used.set(v), r#type: "number" }
+                Input { label: "stock-comment", field: comment(), on_change: move |v| comment.set(v), r#type: "text" }
             }
             div { class: "bt-actions",
                 button { r#type: "submit", class: "bt-primary", disabled: saving(),

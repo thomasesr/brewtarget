@@ -244,7 +244,7 @@ fn Loaded(recipe: Recipe) -> Element {
 fn Fact(label: &'static str, value: String) -> Element {
     rsx! {
         div { class: "bt-fact",
-            dt { "{label}" }
+            dt { {crate::i18n::message(label)} }
             dd { "{value}" }
         }
     }

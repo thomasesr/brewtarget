@@ -17,6 +17,8 @@
 
 use dioxus::prelude::*;
 
+use crate::t;
+
 use crate::Client;
 use crate::route::Route;
 
@@ -28,22 +30,26 @@ use super::{Which, tools};
 
 /// One entry in a menu: a link, an action that opens a dialog, or a disabled placeholder.
 enum Item {
-    Link { to: Route, label: &'static str, icon: Option<Asset> },
-    Dialog { kind: DialogKind, label: &'static str, icon: Option<Asset> },
-    Disabled { label: &'static str, icon: Option<Asset> },
+    Link { to: Route, label: String, icon: Option<Asset> },
+    Dialog { kind: DialogKind, label: String, icon: Option<Asset> },
+    Disabled { label: String, icon: Option<Asset> },
 }
 
 /// The five menus, in the Qt order: File, Edit, View, Tools, About.
-fn menus() -> Vec<(&'static str, Vec<Item>)> {
+fn menus() -> Vec<(String, Vec<Item>)> {
     let mut tools_menu = Vec::new();
     for tool in tools::Tool::ALL {
         tools_menu.push(Item::Dialog {
             kind: DialogKind::Tool { tool },
-            label: tool.title(),
+            label: tool.title().to_owned(),
             icon: Some(icon::tool(tool)),
         });
     }
-    tools_menu.push(Item::Link { to: Route::Timers {}, label: "Timers", icon: Some(icon::named("timers")) });
+    tools_menu.push(Item::Link {
+        to: Route::Timers {},
+        label: t!("classic-timers"),
+        icon: Some(icon::named("timers")),
+    });
 
     let mut view_menu = Vec::new();
     for which in Which::ALL {
@@ -55,35 +61,46 @@ fn menus() -> Vec<(&'static str, Vec<Item>)> {
     }
     view_menu.push(Item::Dialog {
         kind: DialogKind::Inventory,
-        label: "Inventory",
+        label: t!("classic-inventory"),
         icon: Some(icon::named("inventory")),
     });
 
     vec![
         (
-            "File",
+            t!("classic-menu-file"),
             vec![
                 Item::Dialog {
                     kind: DialogKind::Recipe { id: None },
-                    label: "New recipe",
+                    label: t!("classic-new-recipe"),
                     icon: Some(icon::named("new")),
                 },
-                Item::Link { to: Route::Transfer {}, label: "Import / Export", icon: Some(icon::named("import")) },
+                Item::Link {
+                    to: Route::Transfer {},
+                    label: t!("classic-import-export"),
+                    icon: Some(icon::named("import")),
+                },
             ],
         ),
         (
-            "Edit",
+            t!("classic-menu-edit"),
             vec![
-                Item::Disabled { label: "Duplicate", icon: Some(icon::named("duplicate")) },
-                Item::Disabled { label: "Copy text", icon: Some(icon::named("copy-text")) },
-                Item::Disabled { label: "Undo", icon: None },
-                Item::Disabled { label: "Redo", icon: None },
-                Item::Dialog { kind: DialogKind::Options, label: "Options", icon: Some(icon::named("options")) },
+                Item::Disabled { label: t!("recipe-duplicate"), icon: Some(icon::named("duplicate")) },
+                Item::Disabled { label: t!("classic-copy-text"), icon: Some(icon::named("copy-text")) },
+                Item::Disabled { label: t!("classic-undo"), icon: None },
+                Item::Disabled { label: t!("classic-redo"), icon: None },
+                Item::Dialog {
+                    kind: DialogKind::Options,
+                    label: t!("classic-options"),
+                    icon: Some(icon::named("options")),
+                },
             ],
         ),
-        ("View", view_menu),
-        ("Tools", tools_menu),
-        ("About", vec![Item::Disabled { label: "About Brewtarget", icon: Some(icon::named("about")) }]),
+        (t!("classic-menu-view"), view_menu),
+        (t!("classic-menu-tools"), tools_menu),
+        (
+            t!("classic-menu-about"),
+            vec![Item::Disabled { label: t!("classic-about-brewtarget"), icon: Some(icon::named("about")) }],
+        ),
     ]
 }
 
@@ -123,7 +140,7 @@ fn MenuBar() -> Element {
                                             role: "menuitem",
                                             onclick: move |_| open.set(None),
                                             if let Some(src) = icon {
-                                                icon::Icon { src, alt: label, size: "1rem" }
+                                                icon::Icon { src, alt: label.clone(), size: "1rem" }
                                             }
                                             "{label}"
                                         }
@@ -138,7 +155,7 @@ fn MenuBar() -> Element {
                                                 open.set(None);
                                             },
                                             if let Some(src) = icon {
-                                                icon::Icon { src, alt: label, size: "1rem" }
+                                                icon::Icon { src, alt: label.clone(), size: "1rem" }
                                             }
                                             "{label}"
                                         }
@@ -146,7 +163,7 @@ fn MenuBar() -> Element {
                                     Item::Disabled { label, icon } => rsx! {
                                         span { class: "bt-menu-item bt-disabled", aria_disabled: "true",
                                             if let Some(src) = icon {
-                                                icon::Icon { src, alt: label, size: "1rem" }
+                                                icon::Icon { src, alt: label.clone(), size: "1rem" }
                                             }
                                             "{label}"
                                         }
@@ -182,7 +199,7 @@ const SECTIONS: [Which; 10] = [
 #[component]
 fn ToolButton(
     src: Asset,
-    title: &'static str,
+    title: String,
     #[props(default = false)] disabled: bool,
     on_click: EventHandler<()>,
 ) -> Element {
@@ -194,7 +211,7 @@ fn ToolButton(
             aria_label: "{title}",
             disabled,
             onclick: move |_| on_click.call(()),
-            icon::Icon { src, alt: title, size: "1.2rem" }
+            icon::Icon { src, alt: title.clone(), size: "1.2rem" }
         }
     }
 }

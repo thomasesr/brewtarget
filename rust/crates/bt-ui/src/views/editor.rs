@@ -486,7 +486,7 @@ fn Field(
 
     rsx! {
         div { class: if is_long_text(&field) { "bt-field bt-wide" } else { "bt-field" },
-            label { r#for: "{id}", "{label}" }
+            label { r#for: "{id}", {crate::i18n::message(label)} }
             FieldControl { field, value, read_only, choices, on_change }
         }
     }
@@ -506,7 +506,7 @@ fn FormField(
 
     rsx! {
         div { class: "bt-form-row",
-            label { r#for: "{id}", class: "bt-form-label", "{label}" }
+            label { r#for: "{id}", class: "bt-form-label", {crate::i18n::message(label)} }
             FieldControl { field, value, read_only, choices, on_change }
         }
     }

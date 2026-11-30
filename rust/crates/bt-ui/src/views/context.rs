@@ -34,6 +34,8 @@
 //!   deliberate omission; a folder is set on the thing itself, where the editor shows it.
 
 use dioxus::prelude::*;
+
+use crate::t;
 use dioxus::router::Navigator;
 use serde_json::{Map, Value};
 
@@ -67,9 +69,9 @@ impl TreeOf {
 
     /// What one of them is called, which is what the `New` submenu's first entry says --
     /// `NE::localisedName()` in `retranslateUi`.
-    pub fn singular(self) -> &'static str {
+    pub fn singular(self) -> String {
         match self {
-            Self::Recipes => "Recipe",
+            Self::Recipes => t!("context-recipe"),
             Self::Catalogue(which) => which.singular(),
         }
     }
@@ -237,7 +239,7 @@ fn entries(
         new.push(act("Stock Purchase", true, Act::NewStockPurchase));
     }
 
-    let mut out = vec![Entry::Submenu { label: "New".to_owned(), entries: new }];
+    let mut out = vec![Entry::Submenu { label: t!("context-new"), entries: new }];
 
     if !recipes {
         out.push(Entry::Separator);
@@ -280,14 +282,14 @@ fn entries(
     if exports.is_empty() {
         out.push(act("Export (to dotBeer, BeerXML or BeerJSON)", true, Act::Transfer));
     } else {
-        out.push(Entry::Submenu { label: "Export".to_owned(), entries: exports });
+        out.push(Entry::Submenu { label: t!("context-export"), entries: exports });
     }
     out.push(act("Import (from dotBeer, BeerXML or BeerJSON)", true, Act::Transfer));
 
     if recipes {
         out.push(Entry::Separator);
         out.push(Entry::Submenu {
-            label: "Snapshots".to_owned(),
+            label: t!("context-snapshots"),
             entries: vec![
                 act("Show Snapshots", !showing_snapshots, Act::Snapshots { show: true }),
                 act("Hide Snapshots", showing_snapshots, Act::Snapshots { show: false }),

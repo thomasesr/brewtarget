@@ -45,7 +45,7 @@ fn Input(
     let id = format!("recipe-{}", label.replace(' ', "-").to_lowercase());
     rsx! {
         div { class: "bt-field",
-            label { r#for: "{id}", "{label}" }
+            label { r#for: "{id}", {crate::i18n::message(label)} }
             input {
                 id: "{id}",
                 r#type,
@@ -71,7 +71,7 @@ fn Choice(
     let current = chosen.map(|key| key.to_string()).unwrap_or_default();
     rsx! {
         div { class: "bt-field",
-            label { r#for: "{id}", "{label}" }
+            label { r#for: "{id}", {crate::i18n::message(label)} }
             select {
                 id: "{id}",
                 value: "{current}",
@@ -196,37 +196,37 @@ pub fn New(#[props(default)] on_done: Option<EventHandler<()>>) -> Element {
             }
             div { class: "bt-fields",
                 Input {
-                    label: "Name",
+                    label: "common-name",
                     field: name(),
                     r#type: "text",
                     on_change: move |v| name.set(v),
                 }
                 Choice {
-                    label: "Equipment",
+                    label: "recipe-equipment",
                     chosen: equipment_id(),
                     options: kits.clone(),
                     on_change: move |key| equipment_id.set(key),
                 }
                 Input {
-                    label: "Batch size (L)",
+                    label: "recipe-editor-batch-size-l",
                     field: batch_size_l(),
                     r#type: "number",
                     on_change: move |v| batch_size_l.set(v),
                 }
                 Input {
-                    label: "Pre-boil size (L)",
+                    label: "recipe-editor-pre-boil-size-l",
                     field: pre_boil_size_l(),
                     r#type: "number",
                     on_change: move |v| pre_boil_size_l.set(v),
                 }
                 Input {
-                    label: "Efficiency (%)",
+                    label: "recipe-editor-efficiency",
                     field: efficiency_pct(),
                     r#type: "number",
                     on_change: move |v| efficiency_pct.set(v),
                 }
                 Input {
-                    label: "Boil time (min)",
+                    label: "recipe-editor-boil-time-min",
                     field: boil_time_mins(),
                     r#type: "number",
                     on_change: move |v| boil_time_mins.set(v),
@@ -439,26 +439,26 @@ fn Editing(recipe: Recipe, #[props(default)] on_done: Option<EventHandler<()>>) 
             }
             div { class: "bt-fields",
                 Input {
-                    label: "Name",
+                    label: "common-name",
                     field: name(),
                     r#type: "text",
                     on_change: move |v| name.set(v),
                 }
                 Input {
-                    label: "Brewer",
+                    label: "recipe-brewer",
                     field: brewer(),
                     r#type: "text",
                     on_change: move |v| brewer.set(v),
                 }
                 Choice {
-                    label: "Style",
+                    label: "recipe-style",
                     chosen: style_id(),
                     options: styles.clone(),
                     disabled: locked,
                     on_change: move |key| style_id.set(key),
                 }
                 Choice {
-                    label: "Equipment",
+                    label: "recipe-equipment",
                     chosen: equipment_id(),
                     options: kits.clone(),
                     disabled: locked,
@@ -481,7 +481,7 @@ fn Editing(recipe: Recipe, #[props(default)] on_done: Option<EventHandler<()>>) 
                     }
                 }
                 Input {
-                    label: "Batch size (L)",
+                    label: "recipe-editor-batch-size-l",
                     field: batch_size(),
                     r#type: "number",
                     disabled: locked,
@@ -489,14 +489,14 @@ fn Editing(recipe: Recipe, #[props(default)] on_done: Option<EventHandler<()>>) 
                 }
                 if boil.is_some() {
                     Input {
-                        label: "Pre-boil size (L)",
+                        label: "recipe-editor-pre-boil-size-l",
                         field: pre_boil_size(),
                         r#type: "number",
                         on_change: move |v| pre_boil_size.set(v),
                     }
                 }
                 Input {
-                    label: "Efficiency (%)",
+                    label: "recipe-editor-efficiency",
                     field: efficiency(),
                     r#type: "number",
                     disabled: locked,

@@ -15,6 +15,8 @@
 
 use dioxus::prelude::*;
 
+use crate::t;
+
 use std::collections::BTreeSet;
 
 use super::editor::{Editing, OpenEditor};
@@ -320,7 +322,7 @@ pub fn CatalogueTable(
     rsx! {
         div { class: "bt-toolbar",
             {add}
-            Search { query, label: format!("Search {}", which.title().to_lowercase()) }
+            Search { query, label: t!("table-search", what = which.title().to_lowercase()) }
             if !selected().is_empty() {
                 if confirming() {
                     span { class: "bt-confirm",

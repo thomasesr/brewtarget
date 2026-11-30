@@ -86,7 +86,7 @@ pub fn named(name: &'static str) -> Asset {
 
 /// An icon image, sized and alt-tagged.
 #[component]
-pub fn Icon(src: Asset, alt: &'static str, #[props(default = "1rem")] size: &'static str) -> Element {
+pub fn Icon(src: Asset, alt: String, #[props(default = "1rem")] size: &'static str) -> Element {
     rsx! {
         img { class: "bt-icon-img", src: "{src}", alt: "{alt}", style: "width:{size};height:{size}" }
     }

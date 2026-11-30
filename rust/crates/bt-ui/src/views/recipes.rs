@@ -18,6 +18,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use dioxus::prelude::*;
 
+use crate::t;
+
 use super::dialog::{DialogKind, Open};
 use super::format::{NOTHING, text};
 use super::table::{Cells, Column, Failed, Loading, Search, Sort, SortableHeadings, matching, sorted};
@@ -249,7 +251,7 @@ pub fn Recipes() -> Element {
                             }
                         }
                     }
-                    Search { query, label: "Search recipes".to_owned() }
+                    Search { query, label: t!("recipes-search-recipes") }
                     if !selected().is_empty() {
                         if confirming() {
                             span { class: "bt-confirm",
