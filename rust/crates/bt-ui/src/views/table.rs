@@ -202,7 +202,7 @@ pub fn SortableHeadings(
                                 .unwrap_or(Sort { column: index, descending: false });
                             sort.set(Some(next));
                         },
-                        "{column.header}"
+                        {crate::i18n::message(column.header)}
                         match chosen {
                             Some(chosen) if chosen.column == index => {
                                 if chosen.descending { " ▾" } else { " ▴" }
@@ -213,7 +213,7 @@ pub fn SortableHeadings(
                 }
             }
             if trailing {
-                th { class: "bt-cell", span { class: "bt-hidden", "Edit" } }
+                th { class: "bt-cell", span { class: "bt-hidden", {t!("classic-menu-edit")} } }
             }
         }
     }
@@ -226,7 +226,7 @@ pub fn SortableHeadings(
 #[component]
 pub fn DataTable(columns: Vec<Column>, rows: Vec<Cells>) -> Element {
     if rows.is_empty() {
-        return rsx! { p { class: "bt-empty", "Nothing here yet." } };
+        return rsx! { p { class: "bt-empty", {t!("table-nothing-here-yet")} } };
     }
 
     rsx! {
@@ -235,7 +235,7 @@ pub fn DataTable(columns: Vec<Column>, rows: Vec<Cells>) -> Element {
                 thead {
                     tr {
                         for column in columns.iter() {
-                            th { class: column.class(), "{column.header}" }
+                            th { class: column.class(), {crate::i18n::message(column.header)} }
                         }
                     }
                 }
@@ -382,7 +382,7 @@ pub fn CatalogueTable(
 /// What to show while an answer is still on its way.
 #[component]
 pub fn Loading() -> Element {
-    rsx! { p { class: "bt-loading", "Loading…" } }
+    rsx! { p { class: "bt-loading", {t!("classic-loading")} } }
 }
 
 /// What to show when the server could not answer.

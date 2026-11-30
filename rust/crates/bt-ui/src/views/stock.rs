@@ -42,12 +42,12 @@ pub enum StockKind {
 impl StockKind {
     pub const ALL: [Self; 4] = [Self::Fermentables, Self::Hops, Self::Miscs, Self::Yeasts];
 
-    pub fn title(self) -> &'static str {
+    pub fn title(self) -> String {
         match self {
-            Self::Fermentables => "Fermentables",
-            Self::Hops => "Hops",
-            Self::Miscs => "Miscellaneous",
-            Self::Yeasts => "Yeasts",
+            Self::Fermentables => t!("kind-fermentables"),
+            Self::Hops => t!("kind-hops"),
+            Self::Miscs => t!("kind-miscs"),
+            Self::Yeasts => t!("kind-yeasts"),
         }
     }
 
@@ -223,7 +223,7 @@ pub fn Purchase(kind: StockKind, ingredient: Option<i32>) -> Element {
     let open = ingredient_id();
     rsx! {
         Link { to: Route::Inventory {}, class: "bt-link bt-back", "← Inventory" }
-        h2 { "Record a purchase" }
+        h2 { {t!("inventory-record-a-purchase")} }
         form { class: "bt-editor", onsubmit: save,
             if let Some(message) = problem() {
                 p { class: "bt-error", role: "alert", "{message}" }
@@ -337,7 +337,7 @@ pub fn Use(kind: StockKind, purchase: i32) -> Element {
 
     rsx! {
         Link { to: Route::Inventory {}, class: "bt-link bt-back", "← Inventory" }
-        h2 { "Record a use" }
+        h2 { {t!("stock-record-a-use")} }
         form { class: "bt-editor", onsubmit: save,
             if let Some(message) = problem() {
                 p { class: "bt-error", role: "alert", "{message}" }

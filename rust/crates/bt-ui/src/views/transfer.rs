@@ -69,10 +69,10 @@ pub fn Transfer() -> Element {
     };
 
     rsx! {
-        h2 { "Import and Export" }
+        h2 { {t!("transfer-import-and-export")} }
 
         section { class: "bt-transfer",
-            h3 { "Import" }
+            h3 { {t!("transfer-import")} }
             p { class: "bt-note",
                 "A .beer, BeerJSON or BeerXML file.  Which it is, is worked out from what is in
                  it rather than from what it is called."
@@ -81,7 +81,7 @@ pub fn Transfer() -> Element {
 
             match outcome() {
                 None => rsx! {},
-                Some(Outcome::Reading) => rsx! { p { class: "bt-loading", "Reading…" } },
+                Some(Outcome::Reading) => rsx! { p { class: "bt-loading", {t!("transfer-reading")} } },
                 Some(Outcome::Stored { format, rows, recipes }) => rsx! {
                     p { class: "bt-done", role: "status",
                         "Read as {format}: {rows} rows stored, {recipes} of them recipes."
@@ -94,7 +94,7 @@ pub fn Transfer() -> Element {
         }
 
         section { class: "bt-transfer",
-            h3 { "Export" }
+            h3 { {t!("context-export")} }
             p { class: "bt-note", {t!("transfer-everything-in-the-database-as-one-file")} }
             div { class: "bt-actions",
                 for (format, label, file_name) in FORMATS {

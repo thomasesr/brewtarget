@@ -21,6 +21,8 @@ use bt_calc::recipe::Calculated;
 use bt_model::recipe::Recipe;
 use dioxus::prelude::*;
 
+use crate::t;
+
 /// Everything a ruler needs, already worked out in display terms.
 #[derive(Clone, PartialEq)]
 struct Ruler {
@@ -35,7 +37,7 @@ struct Ruler {
     /// A gradient painted over the track instead of the plain green.
     background: Option<String>,
     /// A word to show under the value, where the C++ floats one over the marker.
-    caption: Option<&'static str>,
+    caption: Option<String>,
     /// Whether the style's range is drawn as a window rather than as a filled band.
     ///
     /// `MainWindow` gives the colour slider a transparent brush and a thick black pen
@@ -95,21 +97,21 @@ fn ibu_gu_gradient() -> String {
 }
 
 /// What the balance of bitterness to gravity is called, from `IbuGuSlider::setValue`.
-fn ibu_gu_caption(value: f64) -> &'static str {
+fn ibu_gu_caption(value: f64) -> String {
     if value < 0.28 {
-        "Cloying"
+        t!("rulers-cloying")
     } else if value < 0.36 {
-        "Extra Malty"
+        t!("rulers-extra-malty")
     } else if value < 0.44 {
-        "Slightly Malty"
+        t!("rulers-slightly-malty")
     } else if value < 0.53 {
-        "Balanced"
+        t!("rulers-balanced")
     } else if value < 0.64 {
-        "Slightly Hoppy"
+        t!("rulers-slightly-hoppy")
     } else if value < 0.85 {
-        "Extra Hoppy"
+        t!("rulers-extra-hoppy")
     } else {
-        "Way Hoppy"
+        t!("rulers-way-hoppy")
     }
 }
 

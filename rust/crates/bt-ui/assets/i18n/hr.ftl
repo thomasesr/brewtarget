@@ -9,6 +9,7 @@ classic-about-brewtarget = O Brewtargetu
 common-name = Ime
 extras-notes = Bilješke
 figure-boil-time = Vrijeme kuhanja
+format-time = Vrijeme
 kind-style = Stil
 options-scale = Razmjer
 print-instructions = Upute

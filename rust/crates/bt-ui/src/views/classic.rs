@@ -430,7 +430,7 @@ fn RecipeTree() -> Element {
                 }
             }
         }
-        _ => rsx! { p { class: "bt-loading", "Loading…" } },
+        _ => rsx! { p { class: "bt-loading", {t!("classic-loading")} } },
     }
 }
 
@@ -469,6 +469,6 @@ fn CatalogueTree(which: Which) -> Element {
                 }
             }
         }
-        _ => rsx! { p { class: "bt-loading", "Loading…" } },
+        _ => rsx! { p { class: "bt-loading", {t!("classic-loading")} } },
     }
 }

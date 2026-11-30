@@ -374,11 +374,11 @@ fn Priming() -> Element {
     let vols = Field(use_signal(|| "2.4".to_owned()));
     let mut sugar = use_signal(|| PrimingSugar::Sucrose);
 
-    let sugars = [
-        (PrimingSugar::GlucoseMonohydrate, "Glucose Monohydrate (corn sugar)"),
-        (PrimingSugar::Glucose, "Anhydrous Glucose"),
-        (PrimingSugar::Sucrose, "Sucrose (table sugar)"),
-        (PrimingSugar::DryMaltExtract, "Dry Malt Extract"),
+    let sugars: [(PrimingSugar, String); 4] = [
+        (PrimingSugar::GlucoseMonohydrate, t!("tools-glucose-monohydrate-corn-sugar")),
+        (PrimingSugar::Glucose, t!("tools-anhydrous-glucose")),
+        (PrimingSugar::Sucrose, t!("tools-sucrose-table-sugar")),
+        (PrimingSugar::DryMaltExtract, t!("tools-dry-malt-extract")),
     ];
 
     let grams = match (beer_l.value(), temp_c.value(), vols.value()) {
@@ -393,15 +393,21 @@ fn Priming() -> Element {
             Input { label: "tools-beer-temperature", field: temp_c, suffix: "°C" }
             Input { label: "tools-desired-volumes", field: vols, suffix: "vols" }
             div { class: "bt-field",
-                label { "Prime With" }
+                label { {t!("tools-prime-with")} }
                 select {
                     value: "{sugar():?}",
-                    onchange: move |event| {
-                        if let Some((chosen, _)) = sugars.iter().find(|(kind, _)| format!("{kind:?}") == event.value()) {
-                            sugar.set(*chosen);
+                    onchange: {
+                        // The list holds its names now, so the handler keeps a copy of it.
+                        let sugars = sugars.clone();
+                        move |event: Event<FormData>| {
+                            if let Some((chosen, _)) =
+                                sugars.iter().find(|(kind, _)| format!("{kind:?}") == event.value())
+                            {
+                                sugar.set(*chosen);
+                            }
                         }
                     },
-                    for (kind, name) in sugars {
+                    for (kind, name) in sugars.clone() {
                         option { key: "{kind:?}", value: "{kind:?}", "{name}" }
                     }
                 }

@@ -102,11 +102,11 @@ pub fn Recipes() -> Element {
     let mut selected = use_signal(BTreeSet::<i32>::new);
     let mut confirming = use_signal(|| false);
     let columns = vec![
-        Column::text("Name"),
-        Column::text("Brewer"),
-        Column::text("Style"),
-        Column::text("Folder"),
-        Column::number("Batch"),
+        Column::text("common-name"),
+        Column::text("recipe-brewer"),
+        Column::text("kind-style"),
+        Column::text("recipe-editor-folder"),
+        Column::number("recipes-batch"),
     ];
 
     match &*recipes.read_unchecked() {

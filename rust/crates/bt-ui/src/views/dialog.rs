@@ -129,13 +129,13 @@ fn render(kind: DialogKind, mut dialog: DialogState) -> (String, Element) {
             (title, body)
         }
         DialogKind::Tool { tool } => (tool.title().to_owned(), rsx! { tools::Tools { tool } }),
-        DialogKind::Inventory => ("Inventory".to_owned(), rsx! { inventory::Inventory {} }),
-        DialogKind::Options => ("Options".to_owned(), rsx! { options::Options {} }),
+        DialogKind::Inventory => (t!("nav-inventory").to_owned(), rsx! { inventory::Inventory {} }),
+        DialogKind::Options => (t!("nav-options").to_owned(), rsx! { options::Options {} }),
         DialogKind::Recipe { id: None } => {
-            ("New recipe".to_owned(), rsx! { recipe_editor::New { on_done: move |_| dialog.set(None) } })
+            (t!("classic-new-recipe").to_owned(), rsx! { recipe_editor::New { on_done: move |_| dialog.set(None) } })
         }
         DialogKind::Recipe { id: Some(id) } => {
-            ("Edit recipe".to_owned(), rsx! { recipe_editor::Edit { id, on_done: move |_| dialog.set(None) } })
+            (t!("recipe-edit").to_owned(), rsx! { recipe_editor::Edit { id, on_done: move |_| dialog.set(None) } })
         }
         DialogKind::Step { recipe, kind, editing } => {
             let title = match editing {
@@ -147,8 +147,9 @@ fn render(kind: DialogKind, mut dialog: DialogState) -> (String, Element) {
             };
             (title, body)
         }
-        DialogKind::BrewLog { id, log } => {
-            ("Brew log".to_owned(), rsx! { brewlog::BrewLogEditor { id, log, on_done: move |_| dialog.set(None) } })
-        }
+        DialogKind::BrewLog { id, log } => (
+            t!("brewlog-brew-log").to_owned(),
+            rsx! { brewlog::BrewLogEditor { id, log, on_done: move |_| dialog.set(None) } },
+        ),
     }
 }

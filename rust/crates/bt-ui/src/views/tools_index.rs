@@ -20,7 +20,7 @@ use crate::route::Route;
 #[component]
 pub fn ToolsIndex() -> Element {
     rsx! {
-        h2 { "Tools" }
+        h2 { {t!("nav-tools")} }
         ul { class: "bt-index",
             for tool in Tool::ALL {
                 li { key: "{tool}",

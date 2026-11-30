@@ -23,14 +23,14 @@ use crate::route::Route;
 #[component]
 pub fn CatalogueIndex() -> Element {
     rsx! {
-        h2 { "Ingredients && Profiles" }
+        h2 { {t!("catalogue-index-ingredients-profiles")} }
         p { class: "bt-note", {t!("catalogue-index-pick-a-table-to-browse-add-to-or-edit-it")} }
-        {group("Ingredients", &[Which::Fermentables, Which::Hops, Which::Miscs, Which::Yeasts, Which::Waters])}
-        {group("Profiles", &[Which::Styles, Which::Equipments, Which::Mashes, Which::Boils, Which::Fermentations])}
+        {group(t!("nav-ingredients"), &[Which::Fermentables, Which::Hops, Which::Miscs, Which::Yeasts, Which::Waters])}
+        {group(t!("catalogue-index-profiles"), &[Which::Styles, Which::Equipments, Which::Mashes, Which::Boils, Which::Fermentations])}
     }
 }
 
-fn group(title: &str, which: &[Which]) -> Element {
+fn group(title: String, which: &[Which]) -> Element {
     rsx! {
         h3 { class: "bt-group", "{title}" }
         ul { class: "bt-index",

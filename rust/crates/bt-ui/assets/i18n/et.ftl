@@ -6,6 +6,7 @@
 
 brewday-boil-volume = Keedukogus
 figure-boil-time = Keeduaeg
+format-time = Kestus
 kind-style = Õlletüüp
 options-ibu = IBU
 print-instructions = Juhised

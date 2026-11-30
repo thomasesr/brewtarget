@@ -170,7 +170,7 @@ fn ScaleForm(id: i32, recipe: Recipe) -> Element {
 
     rsx! {
         Link { to: Route::Recipe { id }, class: "bt-link bt-back", "← Recipe" }
-        h2 { "Scale recipe" }
+        h2 { {t!("recipe-scale")} }
         form { class: "bt-editor", onsubmit: scale,
             if let Some(message) = problem() {
                 p { class: "bt-error", role: "alert", "{message}" }

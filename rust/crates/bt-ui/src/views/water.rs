@@ -289,7 +289,7 @@ fn wheel_series(recipe: &Recipe) -> Vec<wheel::Series> {
     let mut series = Vec::new();
     if let Some(base) = recipe.water_base.as_ref() {
         series.push(wheel::Series {
-            name: base.name.clone().unwrap_or_else(|| "Base".to_owned()),
+            name: base.name.clone().unwrap_or_else(|| t!("water-base").to_owned()),
             profile: bt_calc::water::profile_of(base),
             colour: "lightslategrey",
             dashed: false,
@@ -297,7 +297,7 @@ fn wheel_series(recipe: &Recipe) -> Vec<wheel::Series> {
     }
     if let Some(target) = recipe.water_target.as_ref() {
         series.push(wheel::Series {
-            name: target.name.clone().unwrap_or_else(|| "Target".to_owned()),
+            name: target.name.clone().unwrap_or_else(|| t!("format-target").to_owned()),
             profile: bt_calc::water::profile_of(target),
             colour: "dodgerblue",
             dashed: false,
@@ -328,7 +328,7 @@ fn Adjustments(recipe: Recipe) -> Element {
     rsx! {
         h3 { class: "bt-group", {t!("water-adjustments")} }
         div { class: "bt-tabs bt-subtabs", role: "tablist",
-            for (index, title) in ["Water Agents", "Acid Malts"].into_iter().enumerate() {
+            for (index, title) in [t!("water-water-agents"), t!("water-acid-malts")].into_iter().enumerate() {
                 button {
                     key: "{title}",
                     r#type: "button",

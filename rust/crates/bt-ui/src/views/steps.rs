@@ -76,11 +76,11 @@ impl StepKind {
         self.owner_column()
     }
 
-    pub fn singular(self) -> &'static str {
+    pub fn singular(self) -> String {
         match self {
-            Self::Mash => "Mash Step",
-            Self::Boil => "Boil Step",
-            Self::Fermentation => "Fermentation Step",
+            Self::Mash => t!("steps-mash-step"),
+            Self::Boil => t!("steps-boil-step"),
+            Self::Fermentation => t!("steps-fermentation-step"),
         }
     }
 
@@ -314,8 +314,8 @@ pub fn FermentationSteps(recipe: Recipe) -> Element {
                     figure("fermentation_step", id, "start_gravity_sg", step.start_gravity_sg, 3, ""),
                     figure("fermentation_step", id, "end_gravity_sg", step.end_gravity_sg, 3, ""),
                     live::Cell::Shown(match step.free_rise {
-                        Some(true) => "Yes".to_owned(),
-                        Some(false) => "No".to_owned(),
+                        Some(true) => t!("classic-yes").to_owned(),
+                        Some(false) => t!("common-no").to_owned(),
                         None => NOTHING.to_owned(),
                     }),
                     live::Cell::Shown(text(step.vessel.as_deref())),
@@ -383,10 +383,10 @@ fn StepTable(
                     thead {
                         tr {
                             for column in columns.iter() {
-                                th { class: column.class(), "{column.header}" }
+                                th { class: column.class(), {crate::i18n::message(column.header)} }
                             }
                             if !locked {
-                                th { class: "bt-cell", span { class: "bt-hidden", "Edit" } }
+                                th { class: "bt-cell", span { class: "bt-hidden", {t!("classic-menu-edit")} } }
                             }
                         }
                     }

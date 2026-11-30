@@ -6,6 +6,7 @@
 
 brewday-boil-volume = Irekite-bolumena
 figure-boil-time = Irekite-denbora
+format-time = Denbora
 kind-style = Estiloa
 options-ibu = IBU
 print-instructions = Instrukzioak

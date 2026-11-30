@@ -190,7 +190,7 @@ pub fn New(#[props(default)] on_done: Option<EventHandler<()>>) -> Element {
     rsx! {
         if on_done.is_none() {
             Link { to: Route::Recipes {}, class: "bt-link bt-back", "← Recipes" }
-            h2 { "New recipe" }
+            h2 { {t!("classic-new-recipe")} }
         }
         form { class: "bt-editor", onsubmit: save,
             if let Some(message) = problem() {
@@ -433,7 +433,7 @@ fn Editing(recipe: Recipe, #[props(default)] on_done: Option<EventHandler<()>>) 
     rsx! {
         if on_done.is_none() {
             Link { to: Route::Recipe { id }, class: "bt-link bt-back", "← Recipe" }
-            h2 { "Edit recipe" }
+            h2 { {t!("recipe-edit")} }
         }
         form { class: "bt-editor", onsubmit: save,
             if let Some(message) = problem() {

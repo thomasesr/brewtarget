@@ -75,7 +75,7 @@ macro_rules! catalogue {
             if super::Which::stocked($table).is_some() {
                 columns.push(Column::number(super::format::property_label("Ingredient::totalInventory")));
             }
-            columns.push(Column::number("N° Recipes"));
+            columns.push(Column::number("catalogues-n-recipes"));
             match &*rows.read_unchecked() {
                 None => rsx! { Loading {} },
                 Some(Err(error)) => rsx! { Failed { message: error.to_string() } },

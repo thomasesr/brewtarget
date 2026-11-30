@@ -18,6 +18,8 @@
 
 use dioxus::prelude::*;
 
+use crate::t;
+
 use crate::views;
 
 /// Every screen, and the address it lives at.
@@ -229,6 +231,6 @@ pub fn Missing(segments: Vec<String>) -> Element {
     let path = segments.join("/");
     rsx! {
         p { class: "bt-error", role: "alert", "There is nothing at /{path}." }
-        Link { to: Route::Recipes {}, class: "bt-link", "Back to the recipes" }
+        Link { to: Route::Recipes {}, class: "bt-link", {t!("route-back-to-the-recipes")} }
     }
 }

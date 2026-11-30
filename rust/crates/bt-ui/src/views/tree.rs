@@ -256,9 +256,9 @@ fn cell_text(value: Option<&Value>, kind: CellKind) -> String {
         (CellKind::Text, Some(Value::String(s))) => text(Some(s)),
         (_, Some(Value::Bool(b))) => {
             if *b {
-                "Yes".to_owned()
+                t!("classic-yes").to_owned()
             } else {
-                "No".to_owned()
+                t!("common-no").to_owned()
             }
         }
         (_, Some(other)) => other.to_string(),

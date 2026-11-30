@@ -11,6 +11,7 @@ context-new = Jauns
 context-recipe = Recepte
 extras-notes = Piezīmes
 figure-color = Krāsa
+format-time = Laiks
 inventory-use = Lietot
 kind-equipment = Iekārtas
 kind-equipments = Iekārtas

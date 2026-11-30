@@ -82,7 +82,7 @@ fn version_list(rows: Option<Result<Vec<RecipeRow>, crate::ApiError>>) -> Elemen
     match rows {
         None => rsx! { Loading {} },
         Some(Err(error)) => rsx! { Failed { message: error.to_string() } },
-        Some(Ok(rows)) if rows.is_empty() => rsx! { p { class: "bt-empty", "None." } },
+        Some(Ok(rows)) if rows.is_empty() => rsx! { p { class: "bt-empty", {t!("versions-none")} } },
         Some(Ok(rows)) => rsx! {
             ul { class: "bt-versions",
                 for row in rows {

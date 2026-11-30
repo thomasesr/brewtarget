@@ -432,3 +432,72 @@ tools-priming = Priming
 tools-refractometer = Refractometer
 tools-strike-water = Strike Water
 tools-unit-conversion = Unit Conversion
+
+## A recipe written out as text
+
+format-add-during = Add During
+format-alpha = Alpha
+format-amount = Amount
+format-bitterness = Bitterness
+format-mashed = Mashed
+format-primary = Primary
+format-secondary = Secondary
+format-stage = Stage
+format-target = Target
+format-temp = Temp
+format-time = Time
+format-x = X
+format-y = Y
+format-yield = Yield
+
+## Converted from the markup
+
+rulers-balanced = Balanced
+rulers-cloying = Cloying
+rulers-extra-hoppy = Extra Hoppy
+rulers-extra-malty = Extra Malty
+rulers-slightly-hoppy = Slightly Hoppy
+rulers-slightly-malty = Slightly Malty
+rulers-way-hoppy = Way Hoppy
+
+## The last of the markup
+
+brewlog-postboil = Postboil
+brewlog-postferment = Postferment
+brewlog-preboil = Preboil
+catalogue-index-ingredients-profiles = Ingredients && Profiles
+catalogue-index-profiles = Profiles
+catalogues-n-recipes = N° Recipes
+classic-loading = Loading…
+context-name-of-the-new-folder = Name of the new folder
+context-new-name = New name
+inventory-actions = Actions
+og-correction-final-batch-size = Final Batch Size
+og-correction-no-action-og = No Action OG
+og-correction-sugar-or-dme-to-add = Sugar or DME to Add
+options-appearance = Appearance
+options-formulas = Formulas
+options-units-precision = Units && Precision
+recipe-format-bbcode = BBCode
+recipe-format-copy-recipe = Copy recipe
+recipe-format-n-a = N/A
+recipe-format-text = Text
+recipes-batch = Batch
+route-back-to-the-recipes = Back to the recipes
+steps-boil-step = Boil Step
+steps-fermentation-step = Fermentation Step
+steps-mash-step = Mash Step
+stock-record-a-use = Record a use
+tools-anhydrous-glucose = Anhydrous Glucose
+tools-dry-malt-extract = Dry Malt Extract
+tools-glucose-monohydrate-corn-sugar = Glucose Monohydrate (corn sugar)
+tools-prime-with = Prime With
+tools-sucrose-table-sugar = Sucrose (table sugar)
+transfer-import = Import
+transfer-import-and-export = Import and Export
+transfer-reading = Reading…
+versions-none = None.
+water-acid-malts = Acid Malts
+water-base = Base
+water-water-agents = Water Agents
+wheel-water-profiles-by-mineral-ion-in-parts-per-million = Water profiles by mineral ion, in parts per million

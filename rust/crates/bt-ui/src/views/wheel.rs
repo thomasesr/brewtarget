@@ -24,6 +24,8 @@
 use bt_calc::water::{Ion, Profile};
 use dioxus::prelude::*;
 
+use crate::t;
+
 /// The spokes, in `RecipeWaterWidget`'s order rather than the order the Actual group lists them.
 const SPOKES: [Ion; 6] = [Ion::Calcium, Ion::Bicarbonate, Ion::Sulfate, Ion::Chloride, Ion::Sodium, Ion::Magnesium];
 
@@ -90,7 +92,7 @@ pub fn Wheel(series: Vec<Series>) -> Element {
                 role: "img",
 
                 // SVG says what it is with a title of its own rather than with an attribute.
-                title { "Water profiles by mineral ion, in parts per million" }
+                title { {t!("wheel-water-profiles-by-mineral-ion-in-parts-per-million")} }
 
                 // The rings, every 50 ppm, with the outermost one labelled as the scale.
                 for ring in 1..=rings {

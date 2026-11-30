@@ -139,7 +139,7 @@ fn Form(id: i32, recipe: Recipe) -> Element {
 
     rsx! {
         Link { to: Route::Recipe { id }, class: "bt-link bt-back", "← Recipe" }
-        h2 { "Correct OG" }
+        h2 { {t!("recipe-correct-og")} }
         p { class: "bt-note",
             "If you overshot or undershot your efficiency, this works out what the wort will come
              to if left alone, and how much water to add or boil off -- or how much sugar or DME to
@@ -180,8 +180,8 @@ fn Form(id: i32, recipe: Recipe) -> Element {
         }
 
         dl { class: "bt-derived",
-            { answer("Actual SG", result.as_ref().map(|result| result.actual_sg), 3, "") }
-            { answer("No Action OG", result.as_ref().map(|result| result.no_action_og), 3, "") }
+            { answer("tools-actual-sg", result.as_ref().map(|result| result.actual_sg), 3, "") }
+            { answer("og-correction-no-action-og", result.as_ref().map(|result| result.no_action_og), 3, "") }
         }
 
         if let Some(result) = &result {
@@ -193,11 +193,11 @@ fn Form(id: i32, recipe: Recipe) -> Element {
             dl { class: "bt-derived",
                 { answer(if result.outcome == Outcome::Above { "og-correction-amount-to-add" } else { "og-correction-amount-to-boil-off" },
                     Some(result.change_volume_l.abs()), 2, " L") }
-                { answer("Final Batch Size", Some(result.final_volume_l), 2, " L") }
+                { answer("og-correction-final-batch-size", Some(result.final_volume_l), 2, " L") }
             }
             if let Some(sugar) = result.sugar_kg {
                 dl { class: "bt-derived",
-                    { answer("Sugar or DME to Add", Some(sugar), 2, " kg") }
+                    { answer("og-correction-sugar-or-dme-to-add", Some(sugar), 2, " kg") }
                 }
             }
         }

@@ -91,13 +91,13 @@ pub fn Options() -> Element {
 
     let open = tab();
     rsx! {
-        h2 { "Options" }
+        h2 { {t!("nav-options")} }
         div { class: "bt-tabs", role: "tablist",
             for (entry, title) in [
-                (Tab::Units, "Units && Precision"),
-                (Tab::Formulas, "Formulas"),
-                (Tab::Snapshots, "Snapshots"),
-                (Tab::Appearance, "Appearance"),
+                (Tab::Units, t!("options-units-precision")),
+                (Tab::Formulas, t!("options-formulas")),
+                (Tab::Snapshots, t!("context-snapshots")),
+                (Tab::Appearance, t!("options-appearance")),
             ]
             {
                 button {

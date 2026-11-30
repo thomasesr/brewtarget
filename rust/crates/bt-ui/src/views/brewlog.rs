@@ -276,7 +276,7 @@ fn Editing(
             }
 
             fieldset { class: "bt-brewlog-section",
-                legend { "Preboil" }
+                legend { {t!("brewlog-preboil")} }
                 div { class: "bt-fields",
                     Input {
                         label: "brewlog-measured-pre-boil-gravity",
@@ -306,7 +306,7 @@ fn Editing(
             }
 
             fieldset { class: "bt-brewlog-section",
-                legend { "Postboil" }
+                legend { {t!("brewlog-postboil")} }
                 div { class: "bt-fields",
                     Input {
                         label: "brewlog-measured-original-gravity",
@@ -348,7 +348,7 @@ fn Editing(
             }
 
             fieldset { class: "bt-brewlog-section",
-                legend { "Postferment" }
+                legend { {t!("brewlog-postferment")} }
                 div { class: "bt-fields",
                     Input {
                         label: "brewlog-measured-final-gravity",

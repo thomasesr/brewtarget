@@ -29,7 +29,7 @@ use crate::Client;
 
 /// The alarm sounds that ship with the application, under `/sounds`.  `beep.wav` is the default.
 const SOUNDS: [&str; 30] = [
-    "45minLeft.wav",
+    "45minleft.wav",
     "addFuckinHops.wav",
     "aromaHops.wav",
     "beep.wav",

@@ -188,10 +188,10 @@ enum Act {
 
 impl Act {
     /// Whether choosing it asks for a word first, rather than doing it at once.
-    fn asks(&self) -> Option<&'static str> {
+    fn asks(&self) -> Option<String> {
         match self {
-            Self::NewFolder => Some("Name of the new folder"),
-            Self::Rename => Some("New name"),
+            Self::NewFolder => Some(t!("context-name-of-the-new-folder")),
+            Self::Rename => Some(t!("context-new-name")),
             _ => None,
         }
     }

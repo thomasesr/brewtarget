@@ -55,6 +55,15 @@ DEFINED_RE = re.compile(r"^([a-zA-Z][a-zA-Z0-9_-]*)\s*=", re.MULTILINE)
 LITERAL_RE = re.compile(r"\"([^\"\\\n{}]{2,})\"")
 # A CSS media feature, a Rust path and a lower-case identifier are not things anyone reads.
 NOT_PROSE_RE = re.compile(r"^[a-z0-9_\-/.]+$|^bt-|^/|^#|::|^\([a-z-]+:")
+# A chemical formula and a unit symbol are written the same in every language.  Translating
+# them would be a mistake rather than an improvement, so they are not work.
+SYMBOLS = {
+    "Ca", "Mg", "Na", "Cl", "K", "Fe", "SO₄", "HCO₃", "CO₃", "NO₃", "NO₂", "pH",
+    "L", "mL", "kg", "g", "mg", "L/kg", "g/L", "kg/L", "M/(mL·°P)", "°C", "°F", "°P",
+    "%", "SG", "SRM", "EBC", "cm", "mm", "m", "min", "h", "ppm",
+    # The file formats are named, not described, and keep their names everywhere.
+    "BeerJSON", "BeerXML", "BeerSmith",
+}
 
 
 def keys_asked_for(defined: set[str]) -> dict[str, list[str]]:
@@ -100,6 +109,8 @@ def literals_left() -> list[tuple[str, str]]:
             for match in LITERAL_RE.finditer(line):
                 value = match.group(1).strip()
                 if not value or not re.search(r"[A-Za-z]", value):
+                    continue
+                if value in SYMBOLS:
                     continue
                 if NOT_PROSE_RE.search(value) or not re.match(r"[A-Z0-9%(]", value):
                     continue

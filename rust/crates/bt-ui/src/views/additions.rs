@@ -120,7 +120,7 @@ pub fn Hops(recipe: Recipe, figures: Calculated) -> Element {
         Column::of("hop_in_recipe", "add_at_time_mins", Align::End),
         Column::of("hop", "form", Align::Start),
         // Not a column anywhere: what this addition contributes, worked out here.
-        Column::number("IBU"),
+        Column::number("options-ibu"),
     ];
     let rows: Vec<(i32, Vec<live::Cell>)> = recipe
         .hops
@@ -336,10 +336,10 @@ fn AdditionTable(
                     thead {
                         tr {
                             for column in columns.iter() {
-                                th { class: column.class(), "{column.header}" }
+                                th { class: column.class(), {crate::i18n::message(column.header)} }
                             }
                             if !locked {
-                                th { class: "bt-cell", span { class: "bt-hidden", "Edit" } }
+                                th { class: "bt-cell", span { class: "bt-hidden", {t!("classic-menu-edit")} } }
                             }
                         }
                     }

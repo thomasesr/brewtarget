@@ -6,6 +6,7 @@
 
 brewday-boil-volume = Kaynama Hacmi
 figure-boil-time = Kaynama Süresi
+format-time = Süre
 kind-style = Biçem
 recipe-style = Biçem
 stock-date = Tarih

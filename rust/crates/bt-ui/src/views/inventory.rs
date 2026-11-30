@@ -33,7 +33,7 @@ pub fn Inventory() -> Element {
     let open = which();
 
     rsx! {
-        h2 { "Inventory" }
+        h2 { {t!("nav-inventory")} }
         div { class: "bt-print-toolbar",
             button { r#type: "button", class: "bt-primary", onclick: |_| super::print::print_page(), {t!("common-print")} }
         }
@@ -93,7 +93,7 @@ fn Holdings(kind: StockKind) -> Element {
                                 th { class: "bt-cell", {t!("common-name")} }
                                 th { class: "bt-number", {t!("inventory-on-hand")} }
                                 th { class: "bt-cell", {t!("inventory-lots")} }
-                                th { class: "bt-cell", span { class: "bt-hidden", "Actions" } }
+                                th { class: "bt-cell", span { class: "bt-hidden", {t!("inventory-actions")} } }
                             }
                         }
                         tbody {
