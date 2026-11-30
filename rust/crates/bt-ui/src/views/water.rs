@@ -305,7 +305,7 @@ fn wheel_series(recipe: &Recipe) -> Vec<wheel::Series> {
     }
     if let Some(prediction) = bt_calc::water::predict(recipe) {
         series.push(wheel::Series {
-            name: "Actual".to_owned(),
+            name: t!("water-actual").to_owned(),
             profile: bt_calc::water::Profile { ions_ppm: prediction.ions_ppm, alkalinity_meq_per_l: None },
             colour: "green",
             dashed: true,

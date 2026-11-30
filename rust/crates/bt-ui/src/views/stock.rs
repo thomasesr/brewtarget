@@ -272,7 +272,7 @@ pub fn Purchase(kind: StockKind, ingredient: Option<i32>) -> Element {
             }
             div { class: "bt-actions",
                 button { r#type: "submit", class: "bt-primary", disabled: saving(),
-                    if saving() { "Saving…" } else { "Save" }
+                    {if saving() { t!("recipe-saving") } else { t!("options-save") }}
                 }
                 button {
                     r#type: "button",
@@ -360,7 +360,7 @@ pub fn Use(kind: StockKind, purchase: i32) -> Element {
             }
             div { class: "bt-actions",
                 button { r#type: "submit", class: "bt-primary", disabled: saving(),
-                    if saving() { "Saving…" } else { "Save" }
+                    {if saving() { t!("recipe-saving") } else { t!("options-save") }}
                 }
                 button {
                     r#type: "button",

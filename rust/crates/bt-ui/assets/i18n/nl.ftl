@@ -31,6 +31,7 @@ common-up = Omhoog
 context-export = Exporteren
 context-new = Nieuw
 context-recipe = Recept
+editor-other = Overig
 extras-bottle-keg-age-days = Duur Fles/Vat (dagen)
 extras-bottle-keg-temp = Temp Fles/Vat (dagen)
 extras-calories-12oz = Calorieën/35.5cl (=12oz)

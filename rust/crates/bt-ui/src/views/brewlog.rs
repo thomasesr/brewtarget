@@ -254,7 +254,7 @@ fn Editing(
     rsx! {
         if on_done.is_none() {
             Link { to: Route::Recipe { id }, class: "bt-link bt-back", "← Recipe" }
-            h2 { if base().id == 0 { "Add a brew log" } else { "Brew log" } }
+            h2 { {if base().id == 0 { t!("brewlog-add-a-brew-log") } else { t!("brewlog-brew-log") }} }
         }
         form { class: "bt-editor bt-brewlog-editor", onsubmit: save,
             if let Some(message) = problem() {
@@ -385,7 +385,7 @@ fn Editing(
 
             div { class: "bt-actions",
                 button { r#type: "submit", class: "bt-primary", disabled: saving(),
-                    if saving() { "Saving…" } else { "Save" }
+                    {if saving() { t!("recipe-saving") } else { t!("options-save") }}
                 }
                 button {
                     r#type: "button",
@@ -490,7 +490,7 @@ fn BrewIt(id: i32) -> Element {
             span { class: "bt-confirm",
                 {t!("brewlog-start-a-brew-log-and-take-the-ingredients-out-of-stock")}
                 button { r#type: "button", class: "bt-primary", disabled: working(), onclick: brew,
-                    if working() { "Brewing…" } else { "Brew it" }
+                    {if working() { t!("brewlog-brewing") } else { t!("brewlog-brew-it") }}
                 }
                 button { r#type: "button", class: "bt-secondary", onclick: move |_| confirming.set(false), {t!("brewlog-cancel")} }
             }

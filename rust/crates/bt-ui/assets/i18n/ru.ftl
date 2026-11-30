@@ -30,6 +30,7 @@ common-up = Вверх
 context-export = Экспорт
 context-new = Новый
 context-recipe = Рецепт
+editor-other = Иное
 extras-bottle-keg-age-days = Выдержка в бутылках/кеге (дней)
 extras-bottle-keg-temp = Температура бутылок/кег
 extras-calories-12oz = Калории/0.33л

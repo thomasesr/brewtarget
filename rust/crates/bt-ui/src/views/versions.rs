@@ -61,7 +61,7 @@ pub fn Versions(id: i32) -> Element {
     rsx! {
         div { class: "bt-toolbar",
             button { r#type: "button", class: "bt-primary", onclick: take, disabled: busy(),
-                if busy() { "Taking a snapshot…" } else { "Take a snapshot" }
+                {if busy() { t!("versions-taking-a-snapshot") } else { t!("versions-take-a-snapshot") }}
             }
         }
         p { class: "bt-note",

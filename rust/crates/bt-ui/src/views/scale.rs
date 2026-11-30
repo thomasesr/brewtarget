@@ -204,7 +204,7 @@ fn ScaleForm(id: i32, recipe: Recipe) -> Element {
             }
             div { class: "bt-actions",
                 button { r#type: "submit", class: "bt-primary", disabled: saving(),
-                    if saving() { "Scaling…" } else { "Scale" }
+                    {if saving() { t!("scale-scaling") } else { t!("options-scale") }}
                 }
                 button {
                     r#type: "button",

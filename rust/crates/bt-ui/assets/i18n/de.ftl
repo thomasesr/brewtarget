@@ -30,6 +30,7 @@ common-up = Hoch
 context-export = Exportieren
 context-new = Neu
 context-recipe = Rezept
+editor-other = Andere
 extras-bottle-keg-age-days = Zeit in Flaschen/Fass (Tage)
 extras-bottle-keg-temp = Temperatur in Flaschen/Fass
 extras-calories-12oz = Kalorien/12oz

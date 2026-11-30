@@ -30,6 +30,7 @@ common-up = Subir
 context-export = Exportar
 context-new = Nuevo
 context-recipe = Receta
+editor-other = Otro
 extras-bottle-keg-age-days = Dias en la Botella o Barrica
 extras-bottle-keg-temp = Temp. de la Botella o Barrica
 extras-calories-12oz = Calorías/12oz

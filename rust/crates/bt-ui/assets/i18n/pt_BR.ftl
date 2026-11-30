@@ -31,6 +31,7 @@ common-up = Para cima
 context-export = Exportar
 context-new = Novo
 context-recipe = Receita
+editor-other = Outro
 extras-bottle-keg-age-days = Idade da Garrafa/Barril (dias)
 extras-bottle-keg-temp = Temperatura da Garrafa/Barril
 extras-calories-12oz = Calorias/12oz

@@ -651,7 +651,7 @@ fn NodeView(
                         button {
                             r#type: "button",
                             class: "bt-tree-toggle",
-                            aria_label: if open { "Collapse" } else { "Expand" },
+                            aria_label: if open { t!("tree-collapse") } else { t!("tree-expand") },
                             onclick: move |_| {
                                 let mut set = expanded();
                                 if set.contains(&id) { set.remove(&id); } else { set.insert(id); }

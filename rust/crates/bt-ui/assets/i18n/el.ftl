@@ -30,6 +30,7 @@ common-up = Πάνω
 context-export = Εξαγωγή
 context-new = Νέα
 context-recipe = Συνταγή
+editor-other = 'Αλλο
 extras-bottle-keg-age-days = Παλάιωση σε φιάλες/βαρέλια
 extras-bottle-keg-temp = Θερμοκρασία
 extras-calories-12oz = Θερμίδες/12 ουγγιές

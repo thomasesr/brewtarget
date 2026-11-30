@@ -32,6 +32,7 @@ context-export = Eksporter
 context-new = Ny
 context-recipe = Opskrift
 context-snapshots = Oversigter
+editor-other = Andet
 extras-bottle-keg-age-days = Flaske/fad lagring (dage)
 extras-bottle-keg-temp = Flaske/fad temperatur
 extras-calories-12oz = Kalorieindhold pr. 12 oz

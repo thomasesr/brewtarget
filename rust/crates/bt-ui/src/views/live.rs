@@ -25,6 +25,8 @@
 
 use bt_model::recipe::Recipe;
 use dioxus::prelude::*;
+
+use crate::t;
 use serde_json::{Map, Value};
 
 use crate::Client;
@@ -380,7 +382,7 @@ pub fn Yes(
         div { class: "bt-live",
             label { class: "bt-live-label", {shown_label(label)} }
             if locked {
-                span { class: "bt-live-value", if on { "Yes" } else { "No" } }
+                span { class: "bt-live-value", {if on { t!("classic-yes") } else { t!("common-no") }} }
             } else {
                 span { class: "bt-live-input bt-live-check",
                     input {
@@ -389,7 +391,7 @@ pub fn Yes(
                         aria_label: "{shown_label(label)}",
                         onchange: move |event| on_change.call(event.checked()),
                     }
-                    span { if on { "Yes" } else { "No" } }
+                    span { {if on { t!("classic-yes") } else { t!("common-no") }} }
                 }
             }
         }

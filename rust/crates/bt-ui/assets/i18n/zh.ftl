@@ -27,6 +27,7 @@ common-remove = 消除Remove
 common-up = 上层Up
 context-new = 新New
 context-recipe = 食谱
+editor-other = 其他
 extras-bottle-keg-age-days = 瓶/桶年龄（天）Bottle/Keg Age (days)
 extras-bottle-keg-temp = 瓶/桶温度Bottle/Keg Temp
 extras-calories-12oz = 卡路里/ 12盎司Calories/12oz

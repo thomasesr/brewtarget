@@ -14,6 +14,7 @@ common-no = Не
 context-export = Извези
 context-new = Нов
 context-recipe = Рецепт
+editor-other = Друго
 extras-notes = Белешке
 figure-abv = ABV
 figure-boil-time = Дужина кључања

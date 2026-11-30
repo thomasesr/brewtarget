@@ -374,3 +374,21 @@ versions-newer-versions = Newer versions
 versions-older-versions = Older versions
 water-actual = Actual
 water-adjustments = Adjustments
+
+## Converted from the markup, second pass
+
+brewlog-add-a-brew-log = Add a brew log
+brewlog-brew-log = Brew log
+brewlog-brewing = Brewing…
+classic-brew = Brew
+classic-copy-recipe-text = Copy recipe text
+editor-other = Other
+og-correction-amount-to-add = Amount to Add
+og-correction-amount-to-boil-off = Amount to Boil Off
+scale-scaling = Scaling…
+theme-switch-to-dark-mode = Switch to dark mode
+theme-switch-to-light-mode = Switch to light mode
+tree-collapse = Collapse
+tree-expand = Expand
+versions-take-a-snapshot = Take a snapshot
+versions-taking-a-snapshot = Taking a snapshot…

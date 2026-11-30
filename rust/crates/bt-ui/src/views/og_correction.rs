@@ -191,7 +191,7 @@ fn Form(id: i32, recipe: Recipe) -> Element {
                 Outcome::Below => rsx! { p { class: "bt-error", "↓ Below Target ↓ — boil down, or add sugar or DME." } },
             }
             dl { class: "bt-derived",
-                { answer(if result.outcome == Outcome::Above { "Amount to Add" } else { "Amount to Boil Off" },
+                { answer(if result.outcome == Outcome::Above { "og-correction-amount-to-add" } else { "og-correction-amount-to-boil-off" },
                     Some(result.change_volume_l.abs()), 2, " L") }
                 { answer("Final Batch Size", Some(result.final_volume_l), 2, " L") }
             }

@@ -30,6 +30,7 @@ common-up = Nahoru
 context-export = Exportovat
 context-new = Nový
 context-recipe = Recept
+editor-other = Jiný
 extras-bottle-keg-age-days = V lahvi/KEGu (dny)
 extras-bottle-keg-temp = Teplota lahve/KEGu
 extras-calories-12oz = Kalorická hodnota (na 340 g)

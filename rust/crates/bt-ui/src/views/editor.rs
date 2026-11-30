@@ -372,7 +372,7 @@ pub fn Editor(
             }
             div { class: "bt-actions",
                 button { r#type: "submit", class: "bt-primary", disabled: saving(),
-                    if saving() { "Saving…" } else { "Save" }
+                    {if saving() { t!("recipe-saving") } else { t!("options-save") }}
                 }
                 button { r#type: "button", class: "bt-secondary", onclick: move |_| on_done.call(None), {t!("brewlog-cancel")} }
                 if matches!(editing, Editing::Existing(_)) {
@@ -665,7 +665,7 @@ fn from_dialog(
     let shown: Vec<&str> = form.iter().flat_map(|tab| tab.fields.iter()).map(|field| field.column).collect();
     let rest: Vec<Shown> = leftovers(table, &shown, is_fixed);
     if !rest.is_empty() {
-        pages.push(Page { title: "Other", fields: rest });
+        pages.push(Page { title: "editor-other", fields: rest });
     }
     pages
 }

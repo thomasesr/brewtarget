@@ -113,7 +113,7 @@ fn MenuBar() -> Element {
     let menus = menus();
 
     rsx! {
-        nav { class: "bt-menubar", aria_label: "Menu",
+        nav { class: "bt-menubar", aria_label: t!("nav-menu"),
             for (index, (title, items)) in menus.into_iter().enumerate() {
                 div { class: "bt-menubar-menu", key: "{title}",
                     button {
@@ -256,7 +256,7 @@ fn Toolbar() -> Element {
 
     rsx! {
         div { class: "bt-toolbar",
-            ToolButton { src: icon::named("new"), title: "New recipe", on_click: move |_| dialog.set(Some(DialogKind::Recipe { id: None })) }
+            ToolButton { src: icon::named("new"), title: t!("classic-new-recipe"), on_click: move |_| dialog.set(Some(DialogKind::Recipe { id: None })) }
             if confirming() {
                 span { class: "bt-confirm",
                     {t!("recipe-delete-confirm")}
@@ -264,23 +264,23 @@ fn Toolbar() -> Element {
                     button { r#type: "button", class: "bt-secondary", onclick: move |_| confirming.set(false), {t!("common-no")} }
                 }
             } else {
-                ToolButton { src: icon::named("delete"), title: "Delete recipe", disabled: recipe_id.is_none(), on_click: delete }
+                ToolButton { src: icon::named("delete"), title: t!("recipe-editor-delete-recipe"), disabled: recipe_id.is_none(), on_click: delete }
             }
             span { class: "bt-toolsep" }
-            ToolButton { src: icon::named("copy-text"), title: "Copy recipe text", disabled: recipe_id.is_none(), on_click: open_recipe }
+            ToolButton { src: icon::named("copy-text"), title: t!("classic-copy-recipe-text"), disabled: recipe_id.is_none(), on_click: open_recipe }
             span { class: "bt-toolsep" }
             for which in SECTIONS {
                 ToolButton { key: "{which}", src: icon::tree_tab(which), title: which.title(), on_click: move |_| { navigator.push(Route::Catalogue { which }); } }
             }
             span { class: "bt-toolsep" }
-            ToolButton { src: icon::named("inventory"), title: "Inventory", on_click: move |_| dialog.set(Some(DialogKind::Inventory)) }
+            ToolButton { src: icon::named("inventory"), title: t!("nav-inventory"), on_click: move |_| dialog.set(Some(DialogKind::Inventory)) }
             span { class: "bt-toolsep" }
             for tool in tools::Tool::ALL {
                 ToolButton { key: "{tool}", src: icon::tool(tool), title: tool.title(), on_click: move |_| dialog.set(Some(DialogKind::Tool { tool })) }
             }
-            ToolButton { src: icon::named("timers"), title: "Timers", on_click: move |_| { navigator.push(Route::Timers {}); } }
+            ToolButton { src: icon::named("timers"), title: t!("nav-timers"), on_click: move |_| { navigator.push(Route::Timers {}); } }
             span { class: "bt-toolsep" }
-            ToolButton { src: icon::named("brew"), title: "Brew", disabled: recipe_id.is_none(), on_click: open_recipe }
+            ToolButton { src: icon::named("brew"), title: t!("classic-brew"), disabled: recipe_id.is_none(), on_click: open_recipe }
         }
     }
 }
@@ -327,7 +327,7 @@ fn TreeStrip(width: f64) -> Element {
 
     rsx! {
         aside { class: "bt-tree-strip", style: "width: {width}px",
-            img { class: "bt-strip-wordmark", src: "{icon::wordmark()}", alt: "Brewtarget" }
+            img { class: "bt-strip-wordmark", src: "{icon::wordmark()}", alt: t!("nav-brewtarget") }
             div { class: "bt-strip-body",
                 div { class: "bt-strip-tabs", role: "tablist", aria_orientation: "vertical",
                     button {
@@ -338,7 +338,7 @@ fn TreeStrip(width: f64) -> Element {
                         aria_label: t!("nav-recipes"),
                         aria_selected: "{tab() == 0}",
                         onclick: move |_| tab.set(0),
-                        icon::Icon { src: icon::logo(), alt: "Recipes", size: "1.1rem" }
+                        icon::Icon { src: icon::logo(), alt: t!("nav-recipes"), size: "1.1rem" }
                     }
                     for (index, which) in Which::ALL.into_iter().enumerate() {
                         button {

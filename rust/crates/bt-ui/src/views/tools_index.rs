@@ -32,7 +32,7 @@ pub fn ToolsIndex() -> Element {
             }
             li {
                 Link { to: Route::Timers {}, class: "bt-index-item",
-                    icon::Icon { src: icon::named("timers"), alt: "Timers", size: "1.25rem" }
+                    icon::Icon { src: icon::named("timers"), alt: t!("nav-timers"), size: "1.25rem" }
                     {t!("nav-timers")}
                 }
             }

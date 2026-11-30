@@ -31,6 +31,7 @@ common-up = Uppåt
 context-export = Exportera
 context-new = Ny
 context-recipe = Recept
+editor-other = Övrigt
 extras-bottle-keg-age-days = Flaska/Tunna ålder (dagar)
 extras-bottle-keg-temp = Flaska/Tunna temperatur
 extras-calories-12oz = Kalorier/12oz

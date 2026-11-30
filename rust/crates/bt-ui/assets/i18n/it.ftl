@@ -31,6 +31,7 @@ common-up = Su
 context-export = Esporta
 context-new = Nuovo
 context-recipe = Ricetta
+editor-other = Altro
 extras-bottle-keg-age-days = Bottiglia/Fusto età (giorni)
 extras-bottle-keg-temp = Bottiglia/fusto Temperatura
 extras-calories-12oz = Calorie/340gr

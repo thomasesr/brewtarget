@@ -30,6 +30,7 @@ common-up = Fel
 context-export = Exportálás
 context-new = Új
 context-recipe = Recept
+editor-other = Egyéb anyag
 extras-calories-12oz = Energiatartalom (Kcal/354ml)
 extras-notes = Megjegyzések
 figure-abv = alkoholfok (v/v%)

@@ -30,6 +30,7 @@ common-up = Góra
 context-export = Eksport
 context-new = Nowy
 context-recipe = Przepis
+editor-other = Inny
 extras-bottle-keg-age-days = Długość leżakowania (dni)
 extras-bottle-keg-temp = Temperatura leżakowania
 extras-calories-12oz = Kalorie w małym piwie

@@ -31,6 +31,7 @@ common-up = Haut
 context-export = Exporter
 context-new = Nouveau
 context-recipe = Recette
+editor-other = Autre
 extras-bottle-keg-age-days = Garde en bouteilles/fûts (jours)
 extras-bottle-keg-temp = Température en bouteilles/fûts
 extras-calories-12oz = Calories/33cl

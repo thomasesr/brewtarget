@@ -31,6 +31,7 @@ common-up = Amunt
 context-export = Exporta
 context-new = Nou
 context-recipe = Recepta
+editor-other = Altre
 extras-bottle-keg-age-days = Fermentació en ampolla/barril (dies)
 extras-bottle-keg-temp = Temperatura ampolla/barril
 extras-calories-12oz = Calories/12oz

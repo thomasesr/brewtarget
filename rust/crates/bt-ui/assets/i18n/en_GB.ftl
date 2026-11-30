@@ -14,6 +14,7 @@ common-name = Name
 context-export = Export
 context-new = New
 context-recipe = Recipe
+editor-other = Other
 extras-notes = Notes
 figure-abv = ABV
 figure-boil-time = Boil Time

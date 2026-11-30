@@ -30,6 +30,7 @@ common-up = Opp
 context-export = Eksportér
 context-new = Ny
 context-recipe = Oppskrift
+editor-other = Annet
 extras-bottle-keg-age-days = Flaske/Fat-tid (dager)
 extras-bottle-keg-temp = Flaske/Fat-temperatur
 extras-calories-12oz = Kalorier/12oz

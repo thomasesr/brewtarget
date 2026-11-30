@@ -44,16 +44,20 @@ CALLED_RE = re.compile(r"\bmessage(?:_with)?\s*\(\s*\"([^\"]+)\"")
 # `label: "recipe-style"` -- the live:: fields take the key and look it up where they draw
 # it, so the key is named at the call site rather than passed to a macro there.
 LABELLED_RE = re.compile(r"\b(?:label|title):\s*\"([a-z][a-z0-9-]*)\"")
+# A key handed to a function that looks it up itself, with no named argument to go by.
+# Counted only when `en.ftl` actually defines it, so a table name or a class cannot pass.
+BARE_RE = re.compile(r"\"([a-z][a-z0-9]*(?:-[a-z0-9]+)+)\"")
 # A Fluent message: an identifier at the start of a line, then `=`.
 DEFINED_RE = re.compile(r"^([a-zA-Z][a-zA-Z0-9_-]*)\s*=", re.MULTILINE)
 
 # A string literal that is probably shown to someone: starts with a capital or a digit,
 # has a letter in it, and is not an identifier, a path or a CSS class.
 LITERAL_RE = re.compile(r"\"([^\"\\\n{}]{2,})\"")
-NOT_PROSE_RE = re.compile(r"^[a-z0-9_\-/.]+$|^bt-|^/|^#")
+# A CSS media feature, a Rust path and a lower-case identifier are not things anyone reads.
+NOT_PROSE_RE = re.compile(r"^[a-z0-9_\-/.]+$|^bt-|^/|^#|::|^\([a-z-]+:")
 
 
-def keys_asked_for() -> dict[str, list[str]]:
+def keys_asked_for(defined: set[str]) -> dict[str, list[str]]:
     """Every message key the interface reads, and where it reads it."""
     found: dict[str, list[str]] = {}
     for path in sorted(SOURCE.rglob("*.rs")):
@@ -63,6 +67,9 @@ def keys_asked_for() -> dict[str, list[str]]:
                 continue
             for pattern in (ASKED_RE, CALLED_RE, LABELLED_RE):
                 for match in pattern.finditer(line):
+                    found.setdefault(match.group(1), []).append(f"{path.relative_to(REPO)}:{number}")
+            for match in BARE_RE.finditer(line):
+                if match.group(1) in defined:
                     found.setdefault(match.group(1), []).append(f"{path.relative_to(REPO)}:{number}")
     return found
 
@@ -103,8 +110,8 @@ def main() -> int:
         print(f"no English catalogue at {english.relative_to(REPO)}", file=sys.stderr)
         return 1
 
-    asked = keys_asked_for()
     defined = keys_defined_in(english)
+    asked = keys_asked_for(defined)
     problems = 0
 
     for key in sorted(set(asked) - defined):

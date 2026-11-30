@@ -19,6 +19,8 @@
 //! it.  The stylesheet keys off all three.
 
 use dioxus::prelude::*;
+
+use crate::t;
 use serde_json::json;
 
 use crate::Client;
@@ -179,8 +181,8 @@ pub fn ModeToggle() -> Element {
         button {
             r#type: "button",
             class: "bt-icon",
-            aria_label: if dark { "Switch to light mode" } else { "Switch to dark mode" },
-            title: if dark { "Switch to light mode" } else { "Switch to dark mode" },
+            aria_label: if dark { t!("theme-switch-to-light-mode") } else { t!("theme-switch-to-dark-mode") },
+            title: if dark { t!("theme-switch-to-light-mode") } else { t!("theme-switch-to-dark-mode") },
             onclick: move |_| state.toggle_mode(&client),
             if dark { "☀" } else { "☾" }
         }
