@@ -545,13 +545,18 @@ mode.  `OgCorrectionTool` is done too, as a recipe-reached "Correct OG" screen, 
 `RecipeFormatter` as a "Copy" dialog that emits plain text or BBCode.  A full-recipe
 page prints through the browser (`/recipes/{id}/print`), the inventory has a Print
 button, and the catalogues and recipe list tick rows and delete them together, as the
-Qt tree's extended selection does.  Item 8 closes with two deliberate omissions:
-**database backup/restore** -- the BeerJSON/BeerXML/.beer export and import already save
-and restore the data, and a raw SQLite-file copy would not generalise to the PostgreSQL
-and MariaDB backends (which need `pg_dump`/`mysqldump`), so that is deployment tooling
-rather than an in-application screen -- and **drag and drop of an ingredient into a
-recipe** -- the Add button on each ingredient tab already covers it, and a cross-screen
-drag is a large feature for little more.
+Qt tree's extended selection does.  Item 8 closes with one deliberate omission, **drag and drop of an
+ingredient into a recipe** -- the Add button on each ingredient tab already covers it, and a
+cross-screen drag is a large feature for little more.
+
+**Database backup and restore was the other, and is no longer.**  The argument for leaving it
+out was that export and import already save the data and that a raw file copy would not
+generalise past SQLite, so it was deployment tooling rather than a screen.  The first half was
+only ever half true -- BeerJSON carries recipes and ingredients, not brew logs, inventory,
+folders or snapshots -- and the second half stopped applying when a brewery became a tenant.
+A brewery's library is now a thing one person owns, and somebody who owns their data should be
+able to take a copy of it away and put it back without asking whoever runs the server.  See
+Appendix B, *Taking a copy away*.
 
 Still deferred, unchanged: undo/redo (§9b), i18n (§9b), and the Options tabs that
 configure the server rather than the application -- database engine and logging -- which
@@ -1628,6 +1633,38 @@ Nothing here weakens the first-run rules in Appendix A. There is still no defaul
 setup route is still gone the moment an account exists, and a configured server with no accounts
 still serves only the page that makes the first one.
 
+#### Taking a copy away
+
+A brewery's admin can download their whole library and put it back, from a screen of their own.
+
+**Not a database dump.**  `pg_dump` and `mysqldump` are not in the image, produce three
+incompatible things, and -- the part that decides it -- restoring one means *executing* it. A
+backup file somebody is invited to upload is untrusted input, and a SQL dump is a program. A
+restore would then be "run this as me", which is the whole of the attack.
+
+So a backup is **every row of the brewery's tables, as data**: a header saying which format and
+which schema version it is, and then the rows. Faithful where an export is not -- it keeps brew
+logs, inventory, folders, snapshots and the keys that tie them together -- portable across the
+three backends, because it is the ported schema rather than one backend's idea of it, and
+inert, because restoring it is typed inserts into tables we already know the shape of. Nothing
+in the file is executed, and nothing in it can name a table that is not in the schema.
+
+Restoring **replaces** the library, so:
+
+- It is the brewery's admin or a superuser, and it lands in **their own** brewery. The file
+  records which brewery it came from, for a person reading it; that is never what decides where
+  it goes. Taking the target from the session is what stops a file being a way into somebody
+  else's brewery.
+- It is all or nothing. A restore that stops halfway leaves a brewery with some of its old
+  library and some of its new one, which is worse than either, so it happens in one transaction
+  and the rows go in in dependency order rather than with the foreign keys switched off.
+- A file from a newer schema than this server is refused rather than half-understood.
+- It is asked for twice, and recorded.
+
+The rows are written and read by generated code, from the same schema the tables come from, so
+a column added to the port is in the backup the day it is added rather than the day somebody
+remembers.
+
 #### Provisioning lifecycle
 
 Tenant state lives in the auth store (`tenant` table: key, account id, backend,
@@ -1684,6 +1721,8 @@ In the order it has to be built, because each step is what makes the next one te
    administers one brewery rather than the server.
 7. **Getting in.** The `setting` table and the switch a superuser throws, *create a brewery*
    beside *sign in*, and invitations: making one, the link, accepting it, revoking it.
+8. **Taking a copy away.** Backup and restore of a brewery's whole library, as data rather than
+   as a dump, from a screen its admin can reach.
 
 The rest of this list is what those steps consist of.
 
