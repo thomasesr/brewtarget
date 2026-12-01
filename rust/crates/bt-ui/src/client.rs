@@ -464,3 +464,132 @@ impl Client {
         })
     }
 }
+
+/// Whether this server has accounts at all.
+///
+/// The same wasm is served by both builds of the server, so the interface asks rather than being
+/// compiled one way or the other: a build without the `auth` feature says `false`, and then no
+/// login is offered and no account screen exists to reach.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct AuthStatus {
+    pub authentication: bool,
+}
+
+/// Whether this server still needs its first account.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SetupState {
+    pub needed: bool,
+}
+
+/// Who is signed in.
+///
+/// Mirrors `bt_api::auth_api::Me`.  Restated here for the same reason `Folder` is: `bt-api` pulls
+/// in `bt-store`, which does not build for a browser.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Me {
+    pub id: i64,
+    pub username: String,
+    pub display_name: String,
+    pub email: Option<String>,
+    /// `admin`, `user` or `viewer`.
+    pub role: String,
+    /// Whether this account may change anything.  What the interface greys out; the server
+    /// refuses regardless, which is what makes greying it out an affordance rather than a control.
+    pub may_write: bool,
+}
+
+impl Me {
+    pub fn is_admin(&self) -> bool {
+        self.role == "admin"
+    }
+}
+
+impl Client {
+    /// Whether this server has accounts.
+    pub async fn auth_status(&self) -> Result<AuthStatus, ApiError> {
+        self.get("/auth/status").await
+    }
+
+    /// Whether this server still needs its first account.
+    pub async fn setup_needed(&self) -> Result<SetupState, ApiError> {
+        self.get("/auth/setup").await
+    }
+
+    /// Make the first account, which is an admin, and be signed in as it.
+    pub async fn setup(&self, username: &str, password: &str) -> Result<Me, ApiError> {
+        self.send(
+            reqwest::Method::POST,
+            "/auth/setup",
+            &serde_json::json!({
+                "username": username,
+                "password": password,
+            }),
+        )
+        .await
+    }
+
+    /// Who is signed in, or [`ApiError::Refused`] with 401 if nobody is.
+    pub async fn me(&self) -> Result<Me, ApiError> {
+        self.get("/auth/me").await
+    }
+
+    pub async fn login(&self, username: &str, password: &str) -> Result<Me, ApiError> {
+        self.send(
+            reqwest::Method::POST,
+            "/auth/login",
+            &serde_json::json!({
+                "username": username,
+                "password": password,
+            }),
+        )
+        .await
+    }
+
+    pub async fn logout(&self) -> Result<(), ApiError> {
+        self.send_empty(reqwest::Method::POST, "/auth/logout", &serde_json::json!({})).await
+    }
+
+    /// Change one's own name and address.  An empty address clears it.
+    pub async fn amend_me(&self, display_name: &str, email: &str) -> Result<Me, ApiError> {
+        self.send(
+            reqwest::Method::PATCH,
+            "/auth/me",
+            &serde_json::json!({
+                "display_name": display_name,
+                "email": email,
+            }),
+        )
+        .await
+    }
+
+    /// Change one's own password, which ends every other session this account has.
+    pub async fn change_password(&self, current: &str, new: &str) -> Result<(), ApiError> {
+        self.send_empty(
+            reqwest::Method::POST,
+            "/auth/password",
+            &serde_json::json!({
+                "current": current,
+                "new": new,
+            }),
+        )
+        .await
+    }
+
+    /// Send something that answers with nothing.
+    async fn send_empty<B: Serialize>(&self, method: reqwest::Method, path: &str, body: &B) -> Result<(), ApiError> {
+        self.check_base()?;
+        let url = self.url(path);
+        let response =
+            self.http.request(method, &url).json(body).send().await.map_err(|error| unreachable(&url, error))?;
+        let status = response.status();
+        if status.is_success() {
+            return Ok(());
+        }
+        let body = response.text().await.unwrap_or_default();
+        let refusal = serde_json::from_str::<Refusal>(&body).unwrap_or(Refusal {
+            kind: "unknown".to_owned(),
+            message: crate::t!("client-server-answered", status = status.to_string()),
+        });
+        Err(ApiError::Refused { status: status.as_u16(), kind: refusal.kind, message: refusal.message })
+    }
+}

@@ -1237,3 +1237,65 @@ async fn editing_a_step_snapshots_the_recipes_using_its_profile() {
     let ancestor = full.row.ancestor_id.expect("the step edit spawned a snapshot");
     assert_ne!(ancestor, id);
 }
+
+#[tokio::test]
+async fn the_client_can_ask_who_is_signed_in() {
+    let client = serving("auth-me").await;
+
+    let status = client.auth_status().await.expect("ask whether there are accounts");
+    assert!(status.authentication, "the test server is built with accounts");
+
+    let me = client.me().await.expect("who am I");
+    assert_eq!(me.username, "brewer");
+    assert_eq!(me.role, "admin");
+    assert!(me.is_admin());
+    assert!(me.may_write);
+    assert_eq!(me.email, None, "the first account is made without one");
+}
+
+#[tokio::test]
+async fn the_client_changes_its_own_name_and_address() {
+    let client = serving("auth-details").await;
+
+    let changed = client.amend_me("The Brewer", "brewer@example.com").await.expect("amend");
+    assert_eq!(changed.display_name, "The Brewer");
+    assert_eq!(changed.email.as_deref(), Some("brewer@example.com"));
+    // And it stuck, rather than only being what the one answer said.
+    assert_eq!(client.me().await.expect("who am I").display_name, "The Brewer");
+
+    // An empty address clears it rather than being refused as badly shaped.
+    let cleared = client.amend_me("The Brewer", "").await.expect("clear the address");
+    assert_eq!(cleared.email, None);
+
+    let refused = client.amend_me("The Brewer", "not an address").await;
+    assert!(refused.is_err(), "{refused:?}");
+}
+
+#[tokio::test]
+async fn the_client_changes_its_own_password() {
+    let client = serving("auth-password").await;
+
+    // The current one is asked for, and the wrong one changes nothing.
+    let refused = client.change_password("not the password", "a longer new password").await;
+    assert!(matches!(refused, Err(bt_ui::ApiError::Refused { status: 401, .. })), "{refused:?}");
+
+    client.change_password("a test password", "a longer new password").await.expect("change it");
+
+    // This session carries on, which is the whole point of keeping the one that asked.
+    assert_eq!(client.me().await.expect("still signed in").username, "brewer");
+}
+
+#[tokio::test]
+async fn signing_out_ends_the_session_the_server_knows_about() {
+    let client = serving("auth-logout").await;
+    assert!(client.me().await.is_ok());
+
+    client.logout().await.expect("sign out");
+
+    // The test server puts the cookie back on every request, so what is being checked here is
+    // that the server stopped honouring it -- which is the part that matters.
+    let after = client.me().await;
+    assert!(matches!(after, Err(bt_ui::ApiError::Refused { status: 401, .. })), "{after:?}");
+    let data = client.hops().await;
+    assert!(matches!(data, Err(bt_ui::ApiError::Refused { status: 401, .. })), "{data:?}");
+}

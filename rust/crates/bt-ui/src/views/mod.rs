@@ -9,6 +9,7 @@
 
 //! The screens.
 
+pub mod account;
 pub mod additions;
 pub mod brewday;
 pub mod brewlog;
@@ -32,6 +33,7 @@ pub mod recipe_format;
 pub mod recipes;
 pub mod rulers;
 pub mod scale;
+pub mod session;
 pub mod steps;
 pub mod stock;
 pub mod table;
@@ -355,11 +357,16 @@ pub fn Shell() -> Element {
     let state = use_context::<crate::theme::ThemeState>();
 
     rsx! {
-        dialog::DialogHost {
-            if state.theme() == "classic" {
-                classic::ClassicShell {}
-            } else {
-                ModernShell {}
+        // Nothing of the brewing data is drawn until the server has said who is asking.  On a
+        // server without accounts that answer arrives in one request and is always "the local
+        // brewer"; on one with them, this is the sign-in.
+        session::SessionGate {
+            dialog::DialogHost {
+                if state.theme() == "classic" {
+                    classic::ClassicShell {}
+                } else {
+                    ModernShell {}
+                }
             }
         }
     }
@@ -379,6 +386,8 @@ fn ModernShell() -> Element {
     // The bottom bar's "Ingredients" also covers the catalogues themselves.
     let on_ingredients = matches!(route, Route::Ingredients {} | Route::Catalogue { .. });
     let on_tools = matches!(route, Route::ToolsIndex {} | Route::Tools { .. });
+
+    let signed_in = session::Session(use_context::<Signal<session::SessionState>>()).get().me.is_some();
 
     let menu_label = t!("nav-menu");
     let sections_label = t!("nav-sections");
@@ -460,6 +469,18 @@ fn ModernShell() -> Element {
                             class: if matches!(route, Route::Options {}) { "bt-nav-item bt-chosen" } else { "bt-nav-item" },
                             {t!("nav-options")}
                         }
+                    }
+                    // Only where there are accounts.  A server without them has nobody to be and
+                    // nothing to sign out of, so it does not mention either.
+                    if signed_in {
+                        li {
+                            Link {
+                                to: Route::Account {},
+                                class: if matches!(route, Route::Account {}) { "bt-nav-item bt-chosen" } else { "bt-nav-item" },
+                                {t!("nav-account")}
+                            }
+                        }
+                        li { account::SignOutButton { class: "bt-nav-item bt-nav-action".to_owned() } }
                     }
                 }
             }

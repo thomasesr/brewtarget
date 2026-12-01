@@ -35,7 +35,7 @@ impl AuthStore {
     /// `search_path` or a default database settled at connect time rather than with a `SET`
     /// afterwards.
     pub async fn connect(url: &str) -> Result<Self, AuthError> {
-        Ok(AuthStore(Store::connect(url).await?))
+        Ok(AuthStore(Store::connect(&creating_if_missing(url)).await?))
     }
 
     pub fn dialect(&self) -> Dialect {
@@ -104,5 +104,26 @@ impl AuthStore {
     async fn execute(&self, statement: &str) -> Result<(), AuthError> {
         dispatch!(self.0, |pool| { sqlx::query(statement).execute(pool).await.map(|_| ()) })?;
         Ok(())
+    }
+}
+
+/// Ask SQLite to make the file if it is not there yet.
+///
+/// The brewing database is one the brewer already has; this one is made by the server on its
+/// first run, and a server that refuses to start because the file it was going to create does
+/// not exist is a poor first impression. Only SQLite: the other two are reached by a server that
+/// has already been set up.
+fn creating_if_missing(url: &str) -> String {
+    if url.starts_with("sqlite:") && !url.contains('?') { format!("{url}?mode=rwc") } else { url.to_owned() }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_sqlite_file_is_made_if_it_is_missing() {
+        assert_eq!(super::creating_if_missing("sqlite://auth.sqlite"), "sqlite://auth.sqlite?mode=rwc");
+        // Anything already said about the mode is left alone, and so is every other backend.
+        assert_eq!(super::creating_if_missing("sqlite://a.sqlite?mode=ro"), "sqlite://a.sqlite?mode=ro");
+        assert_eq!(super::creating_if_missing("postgres://host/db"), "postgres://host/db");
     }
 }

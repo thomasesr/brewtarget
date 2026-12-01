@@ -2153,3 +2153,129 @@ a.bt-context-item { text-decoration: none; }
       color-scheme: light;
    }
 }
+
+/* ---- Signing in, and the account screen ------------------------------------------------- */
+
+/* Nothing, while the server is being asked who is asking.  A sign-in that appears for half a
+   second and then vanishes is worse than a moment of blank. */
+.bt-settling { min-height: 100vh; }
+
+.bt-signin {
+   display: flex;
+   align-items: center;
+   justify-content: center;
+   min-height: 100vh;
+   padding: 1.5rem;
+}
+
+.bt-signin-card {
+   display: flex;
+   flex-direction: column;
+   gap: 0.4rem;
+   width: min(26rem, 100%);
+   padding: 2rem;
+   border: 1px solid var(--bt-rule);
+   border-radius: 0.5rem;
+   background: var(--bt-paper);
+}
+
+.bt-signin-card h1 {
+   margin: 0;
+   font-size: 1.4rem;
+   text-align: center;
+}
+
+.bt-signin-logo {
+   width: 4rem;
+   height: 4rem;
+   margin: 0 auto 0.5rem;
+}
+
+.bt-signin-lead {
+   margin: 0 0 0.75rem;
+   color: var(--bt-quiet);
+   font-size: 0.9rem;
+   text-align: center;
+}
+
+.bt-signin-card label,
+.bt-account-form label {
+   font-size: 0.75rem;
+   color: var(--bt-quiet);
+   text-transform: uppercase;
+   letter-spacing: 0.05em;
+}
+
+.bt-signin-card input,
+.bt-account-form input {
+   border: 1px solid var(--bt-rule);
+   border-radius: 0.25rem;
+   padding: 0.4rem 0.5rem;
+   background: var(--bt-paper);
+   color: var(--bt-ink);
+   font: inherit;
+}
+
+.bt-signin-card button { margin-top: 1rem; }
+
+.bt-signin-note,
+.bt-account-note {
+   margin: 0.25rem 0 0;
+   color: var(--bt-quiet);
+   font-size: 0.8rem;
+}
+
+.bt-signin-trouble,
+.bt-account-trouble {
+   margin: 0.5rem 0 0;
+   color: var(--bt-alarm);
+   font-size: 0.9rem;
+}
+
+.bt-account { max-width: 36rem; }
+
+.bt-account-facts {
+   display: grid;
+   grid-template-columns: auto 1fr;
+   gap: 0.3rem 1rem;
+   margin: 0 0 0.5rem;
+}
+
+.bt-account-facts dt { font-weight: 600; color: var(--bt-quiet); }
+.bt-account-facts dd { margin: 0; }
+
+.bt-account-form {
+   display: flex;
+   flex-direction: column;
+   gap: 0.35rem;
+   margin-top: 1.75rem;
+   padding-top: 1.25rem;
+   border-top: 1px solid var(--bt-rule);
+}
+
+.bt-account-form h3 { margin: 0 0 0.5rem; font-size: 1.05rem; }
+.bt-account-form button { margin-top: 0.9rem; align-self: flex-start; }
+
+.bt-account-said {
+   margin: 0.5rem 0 0;
+   color: var(--bt-wort);
+   font-size: 0.9rem;
+}
+
+.bt-account-leave {
+   margin-top: 1.75rem;
+   padding-top: 1.25rem;
+   border-top: 1px solid var(--bt-rule);
+}
+
+/* Signing out sits in the navigation list, so it has to look like the links beside it rather
+   than like a button that wandered in. */
+.bt-nav-action {
+   width: 100%;
+   border: 0;
+   background: none;
+   color: inherit;
+   font: inherit;
+   text-align: left;
+   cursor: pointer;
+}

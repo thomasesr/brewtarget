@@ -30,13 +30,32 @@ use super::{Which, tools};
 
 /// One entry in a menu: a link, an action that opens a dialog, or a disabled placeholder.
 enum Item {
-    Link { to: Route, label: String, icon: Option<Asset> },
-    Dialog { kind: DialogKind, label: String, icon: Option<Asset> },
-    Disabled { label: String, icon: Option<Asset> },
+    Link {
+        to: Route,
+        label: String,
+        icon: Option<Asset>,
+    },
+    Dialog {
+        kind: DialogKind,
+        label: String,
+        icon: Option<Asset>,
+    },
+    Disabled {
+        label: String,
+        icon: Option<Asset>,
+    },
+    /// Signing out, which is neither a place to go nor a dialog to open.
+    SignOut {
+        label: String,
+        icon: Option<Asset>,
+    },
 }
 
 /// The five menus, in the Qt order: File, Edit, View, Tools, About.
-fn menus() -> Vec<(String, Vec<Item>)> {
+///
+/// `signed_in` is false on a server without accounts, where the File menu has nothing to say
+/// about them: there is nobody to be and nothing to sign out of.
+fn menus(signed_in: bool) -> Vec<(String, Vec<Item>)> {
     let mut tools_menu = Vec::new();
     for tool in tools::Tool::ALL {
         tools_menu.push(Item::Dialog {
@@ -65,22 +84,25 @@ fn menus() -> Vec<(String, Vec<Item>)> {
         icon: Some(icon::named("inventory")),
     });
 
+    let mut file_menu = vec![
+        Item::Dialog {
+            kind: DialogKind::Recipe { id: None },
+            label: t!("classic-new-recipe"),
+            icon: Some(icon::named("new")),
+        },
+        Item::Link { to: Route::Transfer {}, label: t!("classic-import-export"), icon: Some(icon::named("import")) },
+    ];
+    if signed_in {
+        file_menu.push(Item::Link {
+            to: Route::Account {},
+            label: t!("nav-account"),
+            icon: Some(icon::named("options")),
+        });
+        file_menu.push(Item::SignOut { label: t!("account-sign-out"), icon: None });
+    }
+
     vec![
-        (
-            t!("classic-menu-file"),
-            vec![
-                Item::Dialog {
-                    kind: DialogKind::Recipe { id: None },
-                    label: t!("classic-new-recipe"),
-                    icon: Some(icon::named("new")),
-                },
-                Item::Link {
-                    to: Route::Transfer {},
-                    label: t!("classic-import-export"),
-                    icon: Some(icon::named("import")),
-                },
-            ],
-        ),
+        (t!("classic-menu-file"), file_menu),
         (
             t!("classic-menu-edit"),
             vec![
@@ -110,7 +132,9 @@ fn menus() -> Vec<(String, Vec<Item>)> {
 fn MenuBar() -> Element {
     let mut open = use_signal(|| Option::<usize>::None);
     let mut dialog = use_dialog();
-    let menus = menus();
+    let client = use_context::<crate::client::Client>();
+    let session = super::session::Session(use_context::<Signal<super::session::SessionState>>());
+    let menus = menus(session.get().me.is_some());
 
     rsx! {
         nav { class: "bt-menubar", aria_label: t!("nav-menu"),
@@ -153,6 +177,24 @@ fn MenuBar() -> Element {
                                             onclick: move |_| {
                                                 dialog.set(Some(kind.clone()));
                                                 open.set(None);
+                                            },
+                                            if let Some(src) = icon {
+                                                icon::Icon { src, alt: label.clone(), size: "1rem" }
+                                            }
+                                            "{label}"
+                                        }
+                                    },
+                                    Item::SignOut { label, icon } => rsx! {
+                                        button {
+                                            r#type: "button",
+                                            class: "bt-menu-item",
+                                            role: "menuitem",
+                                            onclick: {
+                                                let client = client.clone();
+                                                move |_| {
+                                                    super::session::sign_out(client.clone(), session);
+                                                    open.set(None);
+                                                }
                                             },
                                             if let Some(src) = icon {
                                                 icon::Icon { src, alt: label.clone(), size: "1rem" }

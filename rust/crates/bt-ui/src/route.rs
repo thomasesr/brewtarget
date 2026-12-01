@@ -57,6 +57,8 @@ pub enum Route {
         EditStep { recipe: i32, kind: views::steps::StepKind, id: i32 },
         #[route("/options")]
         Options {},
+        #[route("/account")]
+        Account {},
         #[route("/inventory")]
         Inventory {},
         #[route("/inventory/:kind/buy")]
@@ -96,6 +98,11 @@ pub fn Home() -> Element {
 #[component]
 pub fn Recipes() -> Element {
     rsx! { views::recipes::Recipes {} }
+}
+
+#[component]
+pub fn Account() -> Element {
+    rsx! { views::account::Account {} }
 }
 
 #[component]

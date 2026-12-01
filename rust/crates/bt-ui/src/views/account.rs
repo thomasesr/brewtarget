@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// bt-ui/src/views/account.rs is part of Brewtarget, and is copyright the following authors 2026:
+//   • The Brewtarget contributors
+//
+// Brewtarget is free software: you can redistribute it and/or modify it under the terms of the GNU General Public
+// License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later
+// version.  See <http://www.gnu.org/licenses/>.
+
+//! The account screen: who you are signed in as, and the two things you may change about it.
+//!
+//! The username is shown and not editable. It is what the audit log's older rows name, and
+//! renaming it would quietly rewrite who did what -- so the server does not offer it either, and
+//! this screen says so rather than presenting a box that would be refused.
+
+use dioxus::prelude::*;
+
+use super::session::{Session, SessionState, sign_out};
+use crate::client::Client;
+use crate::t;
+
+#[component]
+pub fn Account() -> Element {
+    let session = Session(use_context::<Signal<SessionState>>());
+    let state = session.get();
+
+    let Some(me) = state.me.clone() else {
+        // A server without accounts has no account screen to show.  Reached only by typing the
+        // address, so it is a sentence rather than an error.
+        return rsx! {
+            section { class: "bt-screen",
+                h2 { {t!("account-title")} }
+                p { {t!("account-none")} }
+            }
+        };
+    };
+
+    rsx! {
+        section { class: "bt-screen bt-account",
+            h2 { {t!("account-title")} }
+
+            dl { class: "bt-account-facts",
+                dt { {t!("account-username")} }
+                dd { "{me.username}" }
+                dt { {t!("account-role")} }
+                dd { {role_name(&me.role)} }
+            }
+            p { class: "bt-account-note", {t!("account-username-fixed")} }
+
+            Details { me: me.clone() }
+            Password {}
+
+            div { class: "bt-account-leave",
+                SignOutButton { class: "bt-secondary".to_owned() }
+            }
+        }
+    }
+}
+
+/// The word for a role, in the brewer's language.
+fn role_name(role: &str) -> String {
+    match role {
+        "admin" => t!("account-role-admin"),
+        "viewer" => t!("account-role-viewer"),
+        _ => t!("account-role-user"),
+    }
+}
+
+/// A button that signs out, for the account screen and for either theme's menu.
+#[component]
+pub fn SignOutButton(class: String) -> Element {
+    let client = use_context::<Client>();
+    let session = Session(use_context::<Signal<SessionState>>());
+    rsx! {
+        button {
+            r#type: "button",
+            class: "{class}",
+            onclick: move |_| sign_out(client.clone(), session),
+            {t!("account-sign-out")}
+        }
+    }
+}
+
+/// The name shown on screen, and the address kept against the account.
+///
+/// Takes the account rather than reading it back out of the session: this form cannot be drawn
+/// without one, and a component that takes what it needs has no case left to panic in.
+#[component]
+fn Details(me: crate::client::Me) -> Element {
+    let client = use_context::<Client>();
+    let session = Session(use_context::<Signal<SessionState>>());
+
+    let mut display_name = use_signal(|| me.display_name.clone());
+    let mut email = use_signal(|| me.email.clone().unwrap_or_default());
+    let mut said = use_signal(|| Option::<Result<String, String>>::None);
+
+    let save = move |_| {
+        let client = client.clone();
+        let (name, address) = (display_name(), email());
+        spawn(async move {
+            match client.amend_me(&name, &address).await {
+                Ok(me) => {
+                    session.arrived(me);
+                    said.set(Some(Ok(t!("account-saved"))));
+                }
+                Err(error) => said.set(Some(Err(error.to_string()))),
+            }
+        });
+    };
+
+    rsx! {
+        form { class: "bt-account-form", onsubmit: save,
+            h3 { {t!("account-details")} }
+            label { r#for: "bt-display-name", {t!("account-display-name")} }
+            input {
+                id: "bt-display-name",
+                r#type: "text",
+                value: "{display_name}",
+                oninput: move |event| display_name.set(event.value()),
+            }
+            label { r#for: "bt-email", {t!("account-email")} }
+            input {
+                id: "bt-email",
+                r#type: "email",
+                autocomplete: "email",
+                value: "{email}",
+                oninput: move |event| email.set(event.value()),
+            }
+            p { class: "bt-account-note", {t!("account-email-optional")} }
+            Said { said: said() }
+            button { r#type: "submit", class: "bt-primary", {t!("common-save")} }
+        }
+    }
+}
+
+/// Changing one's own password, which ends every other session this account has.
+#[component]
+fn Password() -> Element {
+    let client = use_context::<Client>();
+    let session = Session(use_context::<Signal<SessionState>>());
+
+    let mut current = use_signal(String::new);
+    let mut fresh = use_signal(String::new);
+    let mut again = use_signal(String::new);
+    let mut said = use_signal(|| Option::<Result<String, String>>::None);
+
+    let save = move |_| {
+        let client = client.clone();
+        let (old, new, repeated) = (current(), fresh(), again());
+        if new != repeated {
+            said.set(Some(Err(t!("account-passwords-differ"))));
+            return;
+        }
+        spawn(async move {
+            let outcome = client.change_password(&old, &new).await;
+            // Whatever happened, the three boxes are emptied: a password left in a field is a
+            // password on the screen of whoever sits down next.
+            current.set(String::new());
+            fresh.set(String::new());
+            again.set(String::new());
+            match outcome {
+                Ok(()) => {
+                    said.set(Some(Ok(t!("account-password-changed"))));
+                    // The session that asked carries on, but who we are is worth re-reading: the
+                    // server may have changed more than the password.
+                    let _ = session;
+                }
+                Err(error) => said.set(Some(Err(error.to_string()))),
+            }
+        });
+    };
+
+    rsx! {
+        form { class: "bt-account-form", onsubmit: save,
+            h3 { {t!("account-password")} }
+            label { r#for: "bt-current-password", {t!("account-current-password")} }
+            input {
+                id: "bt-current-password",
+                r#type: "password",
+                autocomplete: "current-password",
+                value: "{current}",
+                oninput: move |event| current.set(event.value()),
+            }
+            label { r#for: "bt-new-password", {t!("account-new-password")} }
+            input {
+                id: "bt-new-password",
+                r#type: "password",
+                autocomplete: "new-password",
+                value: "{fresh}",
+                oninput: move |event| fresh.set(event.value()),
+            }
+            label { r#for: "bt-new-password-again", {t!("account-new-password-again")} }
+            input {
+                id: "bt-new-password-again",
+                r#type: "password",
+                autocomplete: "new-password",
+                value: "{again}",
+                oninput: move |event| again.set(event.value()),
+            }
+            p { class: "bt-account-note", {t!("account-password-ends-others")} }
+            Said { said: said() }
+            button { r#type: "submit", class: "bt-primary", {t!("account-change-password")} }
+        }
+    }
+}
+
+/// What came of the last attempt, said once and in the right colour.
+#[component]
+fn Said(said: Option<Result<String, String>>) -> Element {
+    rsx! {
+        match said {
+            Some(Ok(word)) => rsx! { p { class: "bt-account-said", role: "status", "{word}" } },
+            Some(Err(why)) => rsx! { p { class: "bt-account-trouble", role: "alert", "{why}" } },
+            None => rsx! {},
+        }
+    }
+}
