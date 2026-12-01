@@ -7,7 +7,7 @@
 // License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later
 // version.  See <http://www.gnu.org/licenses/>.
 
-//! Managing accounts, which only an admin may do.
+//! Managing accounts and reading the audit log, both of which only an admin may do.
 //!
 //! These sit **inside** the session guard, unlike `auth_api.rs`: there is nothing here you do
 //! before you have a session. The guard has already settled that the caller is signed in, may
@@ -23,7 +23,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use bt_auth::audit::{self, Outcome, action};
 use bt_auth::{NewAccount, Role, Secret, Status, accounts, sessions};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::principal::Authority;
 use crate::principal::auth_api::{Credentials, Me, refusal};
@@ -34,6 +34,7 @@ pub fn routes() -> Router<AppState> {
         .route("/accounts", get(list).post(create))
         .route("/accounts/{id}", get(read).patch(amend).delete(remove))
         .route("/accounts/{id}/password", post(reset_password))
+        .route("/audit", get(audit_log))
 }
 
 /// The authority, and the caller's right to be here.
@@ -215,4 +216,89 @@ async fn remove(State(state): State<AppState>, principal: Principal, Path(id): P
     note(authority, &principal, action::ACCOUNT_DELETED, id).await?;
     accounts::delete(authority.store(), id).await.map_err(refusal)?;
     Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// What to show of the audit log.
+///
+/// `before` is the id of the last row already seen, which is how the next page is asked for.
+/// Paged by id rather than by offset because the log is written to while it is being read.
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+pub struct AuditQuery {
+    pub before: Option<i64>,
+    pub account: Option<i64>,
+    pub action: Option<String>,
+    pub since: Option<i64>,
+    pub until: Option<i64>,
+    pub limit: Option<i64>,
+}
+
+/// A page of the log, and how to ask for the next one.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct AuditPage {
+    pub events: Vec<AuditRecord>,
+    /// The `before` to send for the page after this one, or `null` at the end.
+    pub next: Option<i64>,
+}
+
+/// One row, as an admin reads it.
+///
+/// `session_ref` is not here.  It is a session's stored hash, and there is no use for it on this
+/// screen worth handing out a value sessions are looked up by.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct AuditRecord {
+    pub id: i64,
+    pub at: i64,
+    pub actor_id: Option<i64>,
+    pub actor_label: Option<String>,
+    pub action: String,
+    pub outcome: String,
+    pub ip: Option<String>,
+    pub user_agent: Option<String>,
+    pub target_type: Option<String>,
+    pub target_id: Option<String>,
+    pub detail: Option<String>,
+}
+
+impl From<audit::Record> for AuditRecord {
+    fn from(row: audit::Record) -> Self {
+        AuditRecord {
+            id: row.id,
+            at: row.at,
+            actor_id: row.actor_id,
+            actor_label: row.actor_label,
+            action: row.action,
+            outcome: row.outcome,
+            ip: row.ip,
+            user_agent: row.user_agent,
+            target_type: row.target_type,
+            target_id: row.target_id,
+            detail: row.detail,
+        }
+    }
+}
+
+/// The default page, and the most that may be asked for at once.
+const PAGE: i64 = 100;
+const LARGEST_PAGE: i64 = 1000;
+
+async fn audit_log(
+    State(state): State<AppState>,
+    principal: Principal,
+    axum::extract::Query(query): axum::extract::Query<AuditQuery>,
+) -> ApiResult<Json<AuditPage>> {
+    let authority = as_admin(&state, &principal)?;
+    let limit = query.limit.unwrap_or(PAGE).clamp(1, LARGEST_PAGE);
+    let filter = audit::Filter {
+        before: query.before,
+        actor_id: query.account,
+        action: query.action,
+        since: query.since,
+        until: query.until,
+        limit,
+    };
+    let rows = audit::search(authority.store(), &filter).await.map_err(refusal)?;
+    // A full page means there may be more; a short one is the end.  Said this way rather than by
+    // counting the whole table, which would be a second query over a table that only grows.
+    let next = (rows.len() as i64 == limit).then(|| rows.last().map(|row| row.id)).flatten();
+    Ok(Json(AuditPage { events: rows.into_iter().map(AuditRecord::from).collect(), next }))
 }

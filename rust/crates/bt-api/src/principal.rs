@@ -465,3 +465,32 @@ pub async fn guard(
     parts.extensions.insert(principal);
     next.run(axum::extract::Request::from_parts(parts, body)).await
 }
+
+/// Start the work that keeps the auth store from growing for ever.
+///
+/// The audit log is kept for `retain_days` and the rate limiter's tally for minutes. Both are
+/// pruned on the way in and then once a day, which is often enough for a table whose oldest row
+/// matters less the older it gets, and rare enough to be invisible.
+///
+/// Does nothing in the standalone build, which has neither table.
+#[cfg(feature = "auth")]
+pub fn start_housekeeping(authority: &Authority, retain_days: i64) {
+    let store = authority.inner.store.clone();
+    tokio::spawn(async move {
+        let mut daily = tokio::time::interval(std::time::Duration::from_secs(24 * 60 * 60));
+        loop {
+            daily.tick().await;
+            match bt_auth::audit::prune(&store, retain_days).await {
+                Ok(0) => {}
+                Ok(dropped) => tracing::info!(dropped, retain_days, "pruned the audit log"),
+                Err(error) => tracing::error!(%error, "could not prune the audit log"),
+            }
+            if let Err(error) = bt_auth::rate_limit::prune(&store).await {
+                tracing::error!(%error, "could not prune the login attempts");
+            }
+        }
+    });
+}
+
+#[cfg(not(feature = "auth"))]
+pub fn start_housekeeping(_authority: &Authority, _retain_days: i64) {}

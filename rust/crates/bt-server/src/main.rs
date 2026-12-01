@@ -72,6 +72,8 @@ async fn main() -> anyhow::Result<()> {
         );
     }
 
+    bt_api::principal::start_housekeeping(&authority, config.audit_retain_days);
+
     let state = AppState::with_state_directory(store, &config.data_directory, &config.state_directory)
         .with_authority(authority);
     let app = api(state).merge(sounds(&config)).merge(frontend(&config)).layer(TraceLayer::new_for_http());

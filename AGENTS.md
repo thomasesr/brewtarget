@@ -299,7 +299,14 @@ fails its own request rather than running without one.
 **Environment:** `BT_AUTH_DB_URL` (its own database, never the brewing one),
 `BT_DEV_INSECURE=1` (drops `Secure` from the cookie — local HTTP only),
 `BT_TRUST_PROXY=1` (believe `X-Forwarded-For`; off by default because the rate
-limiter counts failures by address).
+limiter counts failures by address), `BT_AUDIT_RETAIN_DAYS` (365; the log records
+addresses, which are personal data in most places this will run).
+
+**The audit log is append-only.** Write through `bt_auth::audit::record` and nothing
+else. It records session, account and coarse library events — never per-field edits,
+which would be a row per keystroke and would put brewing data in the one store shared
+across tenants. `session_ref` is stored but never served: it is the value sessions
+are looked up by.
 
 The same switch eventually gates tenancy: with no account there is nothing to resolve
 a tenant from, so a build without `auth` is the pinned single-store mode of `PLAN.md`

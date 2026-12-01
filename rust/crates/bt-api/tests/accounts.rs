@@ -275,3 +275,60 @@ async fn a_brewer_may_change_their_own_name_but_not_their_own_role() {
         send(&app, "PATCH", "/api/auth/me", Some(&ann), Some(json!({"email": "not an address"}))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
 }
+
+#[tokio::test]
+async fn the_audit_log_records_what_was_done_and_only_an_admin_reads_it() {
+    let (app, boss) = with_an_admin("audit").await;
+    send(&app, "POST", "/api/accounts", Some(&boss), Some(json!({"username": "ann", "password": PASSWORD}))).await;
+    let ann = sign_in(&app, "ann", PASSWORD).await;
+    send(&app, "POST", "/api/auth/login", None, Some(json!({"username": "ann", "password": "wrong"}))).await;
+
+    // A brewer may not read who did what, even about themselves.
+    let (status, _, _) = send(&app, "GET", "/api/audit", Some(&ann), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let (status, page, _) = send(&app, "GET", "/api/audit", Some(&boss), None).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let events = page["events"].as_array().expect("a list").clone();
+    let actions: Vec<&str> = events.iter().filter_map(|row| row["action"].as_str()).collect();
+
+    // Newest first, and everything that happened is in it.
+    assert_eq!(actions.first(), Some(&"login_failed"));
+    for expected in ["account_created", "login"] {
+        assert!(actions.contains(&expected), "{expected} is missing from {actions:?}");
+    }
+    assert_eq!(page["next"], Value::Null, "one short page, so there is no page after it");
+
+    // The session a row was written by is never handed out: it is the value sessions are looked
+    // up by, and no screen needs it.
+    assert!(!page.to_string().contains("session_ref"), "{page}");
+}
+
+#[tokio::test]
+async fn the_audit_log_filters_and_pages() {
+    let (app, boss) = with_an_admin("audit-page").await;
+    for name in ["ann", "bob", "cat"] {
+        send(&app, "POST", "/api/accounts", Some(&boss), Some(json!({"username": name, "password": PASSWORD}))).await;
+    }
+
+    let (status, only, _) = send(&app, "GET", "/api/audit?action=account_created", Some(&boss), None).await;
+    assert_eq!(status, StatusCode::OK);
+    let events = only["events"].as_array().expect("a list");
+    // Four, not three: first-run setup makes an account too, and records it the same way.
+    assert_eq!(events.len(), 4, "{only}");
+    assert!(events.iter().all(|row| row["action"] == "account_created"));
+    assert!(events.iter().all(|row| row["target_type"] == "account"), "each names what it made");
+
+    // A full page says where the next one starts; the next one is the rest.
+    let (_, first, _) = send(&app, "GET", "/api/audit?limit=2", Some(&boss), None).await;
+    assert_eq!(first["events"].as_array().expect("a list").len(), 2);
+    let next = first["next"].as_i64().expect("a cursor");
+    let (_, second, _) = send(&app, "GET", &format!("/api/audit?limit=2&before={next}"), Some(&boss), None).await;
+    let second_ids: Vec<i64> =
+        second["events"].as_array().expect("a list").iter().filter_map(|row| row["id"].as_i64()).collect();
+    assert!(second_ids.iter().all(|id| *id < next), "the second page is older: {second_ids:?}");
+
+    // Asking for everything at once is bounded whatever is asked for.
+    let (status, _, _) = send(&app, "GET", "/api/audit?limit=100000", Some(&boss), None).await;
+    assert_eq!(status, StatusCode::OK);
+}

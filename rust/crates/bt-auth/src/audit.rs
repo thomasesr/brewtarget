@@ -187,3 +187,70 @@ pub async fn prune(auth: &AuthStore, retain_days: i64) -> Result<u64, AuthError>
         sqlx::query(&sql).bind(before).execute(pool).await.map(|done| done.rows_affected())
     })?)
 }
+
+/// Which rows an admin is asking for.
+///
+/// Paged by id rather than by offset: the log is written to while it is being read, and an
+/// `OFFSET` into a table that is growing at the front shows some rows twice and skips others.
+/// `before` is the id of the last row of the previous page.
+#[derive(Debug, Clone, Default)]
+pub struct Filter {
+    pub before: Option<i64>,
+    pub actor_id: Option<i64>,
+    pub action: Option<String>,
+    /// Inclusive, in milliseconds since the epoch.
+    pub since: Option<i64>,
+    pub until: Option<i64>,
+    pub limit: i64,
+}
+
+/// The rows matching `filter`, newest first.
+pub async fn search(auth: &AuthStore, filter: &Filter) -> Result<Vec<Record>, AuthError> {
+    let mut conditions: Vec<&str> = Vec::new();
+    if filter.before.is_some() {
+        conditions.push("id < ?");
+    }
+    if filter.actor_id.is_some() {
+        conditions.push("actor_id = ?");
+    }
+    if filter.action.is_some() {
+        conditions.push("action = ?");
+    }
+    if filter.since.is_some() {
+        conditions.push("at >= ?");
+    }
+    if filter.until.is_some() {
+        conditions.push("at <= ?");
+    }
+    let where_clause =
+        if conditions.is_empty() { String::new() } else { format!(" WHERE {}", conditions.join(" AND ")) };
+
+    let store = auth.store();
+    let sql = store.placeholders(&format!(
+        "SELECT id, at, actor_id, actor_label, action, outcome, ip, user_agent,
+                target_type, target_id, detail
+         FROM audit_event{where_clause} ORDER BY id DESC LIMIT ?"
+    ));
+    let limit = filter.limit.clamp(1, 1000);
+
+    // Built inside the dispatch: a query is typed to one backend the moment it exists.
+    Ok(dispatch!(store, |pool| {
+        let mut query = sqlx::query_as::<_, Record>(&sql);
+        if let Some(before) = filter.before {
+            query = query.bind(before);
+        }
+        if let Some(actor) = filter.actor_id {
+            query = query.bind(actor);
+        }
+        if let Some(action) = &filter.action {
+            query = query.bind(action);
+        }
+        if let Some(since) = filter.since {
+            query = query.bind(since);
+        }
+        if let Some(until) = filter.until {
+            query = query.bind(until);
+        }
+        query.bind(limit).fetch_all(pool).await
+    })?)
+}

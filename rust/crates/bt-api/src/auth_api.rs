@@ -152,7 +152,10 @@ async fn setup(
     let origin = whence(&parts, authority);
     audit::record(
         authority.store(),
-        audit::Event::new(action::ACCOUNT_CREATED, Outcome::Ok).by(account.id, &account.username).from(&origin),
+        audit::Event::new(action::ACCOUNT_CREATED, Outcome::Ok)
+            .by(account.id, &account.username)
+            .about("account", account.id)
+            .from(&origin),
     )
     .await
     .map_err(refusal)?;

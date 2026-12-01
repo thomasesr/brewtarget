@@ -39,6 +39,11 @@ pub struct Config {
     pub auth_database_url: String,
     /// Whether the session cookie may travel over plain HTTP.  Local development only.
     pub dev_insecure: bool,
+    /// How long a row of the audit log is kept.
+    ///
+    /// A year by default rather than for ever: the log records addresses, which are personal
+    /// data in most of the places this will run.
+    pub audit_retain_days: i64,
     /// Whether `X-Forwarded-For` is believed.  Only true when a proxy you control is the only
     /// way in: the rate limiter counts failures by address.
     pub trust_proxy: bool,
@@ -62,6 +67,7 @@ impl Default for Config {
             load_default_content: true,
             auth_database_url: "sqlite://auth.sqlite".to_owned(),
             dev_insecure: false,
+            audit_retain_days: 365,
             trust_proxy: false,
         }
     }
@@ -97,6 +103,11 @@ impl Config {
                 .unwrap_or(default.load_default_content),
             auth_database_url: std::env::var("BT_AUTH_DB_URL").unwrap_or(default.auth_database_url),
             dev_insecure: flag("BT_DEV_INSECURE"),
+            audit_retain_days: std::env::var("BT_AUDIT_RETAIN_DAYS")
+                .ok()
+                .and_then(|value| value.parse().ok())
+                .filter(|days| *days >= 1)
+                .unwrap_or(default.audit_retain_days),
             trust_proxy: flag("BT_TRUST_PROXY"),
         }
     }
