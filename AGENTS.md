@@ -14,10 +14,12 @@ a **Dioxus** interface, shipped as a Docker container. The interface renders to 
 browser, and the same components build as a desktop or mobile application. There is no
 Node and no npm anywhere in the build.
 
-**Current stage: Stage 1 — port the application.** Single-user, no authentication, no
-per-user isolation. Those are designed but deferred to Stage 2 (`PLAN.md` §5 and
-Appendices A/B). Do not start building them; *do* respect the four forward-compat
-constraints in `PLAN.md` §3.3, repeated as porting rules 7–9 below. See `PLAN.md` for the full porting plan,
+**Current stage: Stage 1 is feature-complete through Phase 8m; Stage 2 Phase 10
+(authentication) is being built now** in `rust/crates/bt-auth`. Per-user isolation
+(Phase 11, `bt-tenant`) is still designed-not-started, and the server still runs
+single-user until the API layer is wired up. Respect the four forward-compat
+constraints in `PLAN.md` §3.3, repeated as porting rules 7–9 below; the Stage 2
+security rules below are **in force** for anything under `bt-auth`. See `PLAN.md` for the full porting plan,
 phase order, and acceptance criteria. **Read `PLAN.md` before starting any port work.**
 
 ## Two trees live side by side
@@ -255,10 +257,13 @@ read/write control of the database and can export or wipe it. Therefore:
   allowlist invented ad hoc. If auth is needed, that is Stage 2 — say so rather than
   improvising one.
 
-### Stage 2 rules (not yet in force — do not implement early)
+### Stage 2 rules
 
-Recorded here so the eventual implementation does not drift from `PLAN.md`
-Appendix A / B. Breaking one of these is a vulnerability, not a style nit.
+**The authentication rules are in force** — `bt-auth` exists and implements them. The
+tenancy rules (namespace keys, pool keying, `search_path`, the two roles) are still
+ahead of the code: Phase 11 has not started, so treat them as the specification to
+build to rather than as something to work around. Breaking one of these is a
+vulnerability, not a style nit.
 
 - Passwords are hashed with **Argon2id** only. Never MD5, SHA-*, or an unsalted hash.
   Never store or log a plaintext password.

@@ -1,0 +1,249 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// bt-auth/src/accounts.rs is part of Brewtarget, and is copyright the following authors 2026:
+//   • The Brewtarget contributors
+//
+// Brewtarget is free software: you can redistribute it and/or modify it under the terms of the GNU General Public
+// License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later
+// version.  See <http://www.gnu.org/licenses/>.
+
+//! Accounts: who may log in, and as what.
+
+use bt_store::dispatch;
+use serde::{Deserialize, Serialize};
+
+use crate::password::Secret;
+use crate::{AuthError, AuthStore, identity, now_ms, password};
+
+/// What an account may do.
+///
+/// A column rather than an `is_admin` flag, because there are three of these and a flag only
+/// holds two.  Enforced on the server on every route: a hidden button is an affordance, never an
+/// access control.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Role {
+    /// Manages accounts and server settings.  Not, by itself, able to read another brewer's
+    /// library -- that takes an audited export (`PLAN.md` Appendix A).
+    Admin,
+    /// Full control of their own library.
+    User,
+    /// Reads their own library and is refused by every write route.
+    Viewer,
+}
+
+impl Role {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Role::Admin => "admin",
+            Role::User => "user",
+            Role::Viewer => "viewer",
+        }
+    }
+
+    pub fn parse(value: &str) -> Result<Self, AuthError> {
+        match value {
+            "admin" => Ok(Role::Admin),
+            "user" => Ok(Role::User),
+            "viewer" => Ok(Role::Viewer),
+            other => Err(AuthError::Invalid(format!("{other:?} is not a role"))),
+        }
+    }
+
+    /// Whether this role may change anything at all.
+    pub fn may_write(self) -> bool {
+        matches!(self, Role::Admin | Role::User)
+    }
+}
+
+/// Whether an account may be used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Status {
+    Active,
+    /// Kept, but refused at the door.  The first step of deleting an account, and what a lockout
+    /// an admin applies by hand looks like.
+    Disabled,
+}
+
+impl Status {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Status::Active => "active",
+            Status::Disabled => "disabled",
+        }
+    }
+
+    pub fn parse(value: &str) -> Result<Self, AuthError> {
+        match value {
+            "active" => Ok(Status::Active),
+            "disabled" => Ok(Status::Disabled),
+            other => Err(AuthError::Invalid(format!("{other:?} is not an account status"))),
+        }
+    }
+}
+
+/// A row of `account`, hash and all.
+///
+/// Crate-private: the hash leaves this module only to be verified against, never to be returned.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub(crate) struct AccountRow {
+    pub id: i64,
+    pub username: String,
+    pub email: Option<String>,
+    pub display_name: String,
+    pub password_hash: String,
+    pub role: String,
+    pub status: String,
+    pub created_at: i64,
+    pub last_login_at: Option<i64>,
+}
+
+/// An account, as everything outside this crate sees one.
+#[derive(Debug, Clone, Serialize)]
+pub struct Account {
+    pub id: i64,
+    pub username: String,
+    pub email: Option<String>,
+    pub display_name: String,
+    pub role: Role,
+    pub status: Status,
+    pub created_at: i64,
+    pub last_login_at: Option<i64>,
+}
+
+impl TryFrom<AccountRow> for Account {
+    type Error = AuthError;
+
+    fn try_from(row: AccountRow) -> Result<Self, AuthError> {
+        Ok(Account {
+            id: row.id,
+            username: row.username,
+            email: row.email,
+            display_name: row.display_name,
+            role: Role::parse(&row.role)?,
+            status: Status::parse(&row.status)?,
+            created_at: row.created_at,
+            last_login_at: row.last_login_at,
+        })
+    }
+}
+
+/// What is needed to make one.
+#[derive(Debug)]
+pub struct NewAccount {
+    pub username: String,
+    pub email: Option<String>,
+    pub display_name: Option<String>,
+    pub password: Secret,
+    pub role: Role,
+}
+
+const COLUMNS: &str = "id, username, email, display_name, password_hash, role, status, created_at, last_login_at";
+
+/// Create an account.
+///
+/// The password is validated and hashed before anything is written, so a rejected password never
+/// leaves a half-made row behind.
+pub async fn create(auth: &AuthStore, new: NewAccount) -> Result<Account, AuthError> {
+    let username_key = identity::username_key(&new.username)?;
+    let email_key = match &new.email {
+        Some(email) => identity::email_key(email)?,
+        None => None,
+    };
+    let password_hash = password::hash(&new.password.validated()?)?;
+    let username = identity::display_form(&new.username);
+    let display_name = match new.display_name {
+        Some(name) if !name.trim().is_empty() => identity::display_form(&name),
+        _ => username.clone(),
+    };
+    let email = email_key.as_ref().map(|_| identity::display_form(new.email.as_deref().unwrap_or_default()));
+    let at = now_ms();
+
+    let store = auth.store();
+    let sql = store.placeholders(
+        "INSERT INTO account
+            (username, username_key, email, email_key, display_name, password_hash,
+             role, status, created_at, updated_at, password_changed_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    );
+    let written = dispatch!(store, |pool| {
+        sqlx::query(&sql)
+            .bind(&username)
+            .bind(&username_key)
+            .bind(&email)
+            .bind(&email_key)
+            .bind(&display_name)
+            .bind(&password_hash)
+            .bind(new.role.as_str())
+            .bind(Status::Active.as_str())
+            .bind(at)
+            .bind(at)
+            .bind(at)
+            .execute(pool)
+            .await
+            .map(|_| ())
+    });
+    if let Err(error) = written {
+        // A clash on either unique index is the one thing a caller is told apart, because an
+        // admin creating an account has to know which field to change.  Which of the two it was
+        // is not worth a second round trip: the message names both.
+        if is_unique_violation(&error) {
+            return Err(AuthError::Taken(format!("{username:?} or that email address")));
+        }
+        return Err(error.into());
+    }
+    by_username_key(auth, &username_key)
+        .await?
+        .ok_or_else(|| AuthError::Internal("the account vanished as it was made".to_owned()))
+}
+
+/// Whether a database error is a broken `UNIQUE`, on any of the three backends.
+fn is_unique_violation(error: &sqlx::Error) -> bool {
+    match error {
+        sqlx::Error::Database(database) => {
+            // SQLite says 2067/1555, PostgreSQL says 23505, MariaDB says 1062.  `is_unique_violation`
+            // covers the ones sqlx classifies; the codes catch the rest.
+            database.is_unique_violation()
+                || matches!(database.code().as_deref(), Some("2067" | "1555" | "23505" | "1062"))
+        }
+        _ => false,
+    }
+}
+
+pub(crate) async fn row_by_username_key(auth: &AuthStore, key: &str) -> Result<Option<AccountRow>, AuthError> {
+    let store = auth.store();
+    let sql = store.placeholders(&format!("SELECT {COLUMNS} FROM account WHERE username_key = ?"));
+    Ok(dispatch!(store, |pool| { sqlx::query_as::<_, AccountRow>(&sql).bind(key).fetch_optional(pool).await })?)
+}
+
+/// Find an account by the key its username folds to.
+pub async fn by_username_key(auth: &AuthStore, key: &str) -> Result<Option<Account>, AuthError> {
+    row_by_username_key(auth, key).await?.map(Account::try_from).transpose()
+}
+
+/// Find an account by its key.
+pub async fn by_id(auth: &AuthStore, id: i64) -> Result<Option<Account>, AuthError> {
+    let store = auth.store();
+    let sql = store.placeholders(&format!("SELECT {COLUMNS} FROM account WHERE id = ?"));
+    let row = dispatch!(store, |pool| { sqlx::query_as::<_, AccountRow>(&sql).bind(id).fetch_optional(pool).await })?;
+    row.map(Account::try_from).transpose()
+}
+
+/// Every account, oldest first.
+pub async fn list(auth: &AuthStore) -> Result<Vec<Account>, AuthError> {
+    let store = auth.store();
+    let sql = format!("SELECT {COLUMNS} FROM account ORDER BY id");
+    let rows = dispatch!(store, |pool| { sqlx::query_as::<_, AccountRow>(&sql).fetch_all(pool).await })?;
+    rows.into_iter().map(Account::try_from).collect()
+}
+
+/// How many accounts exist.
+///
+/// What first-run setup asks: a server with none of them serves only the page that makes one.
+pub async fn count(auth: &AuthStore) -> Result<i64, AuthError> {
+    let store = auth.store();
+    let (count,): (i64,) =
+        dispatch!(store, |pool| { sqlx::query_as("SELECT COUNT(*) FROM account").fetch_one(pool).await })?;
+    Ok(count)
+}

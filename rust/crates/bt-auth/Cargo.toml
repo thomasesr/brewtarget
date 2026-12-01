@@ -1,0 +1,31 @@
+[package]
+name        = "bt-auth"
+description = "Accounts, passwords, sessions and the audit log"
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+repository.workspace   = true
+authors.workspace      = true
+
+[dependencies]
+# The auth store is a database like any other, so it reuses the three-backend pool and the
+# `dispatch!` macro rather than restating them.  It holds no brewing data and no tenant handle.
+bt-store.workspace = true
+bt-schema.workspace = true
+sqlx.workspace = true
+chrono.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+# Argon2id, and the PHC string that records its parameters alongside the hash.
+argon2 = { version = "0.6", features = ["alloc", "password-hash"] }
+# The one source of randomness: session tokens, password salts and namespace keys.
+getrandom = "0.3"
+# Session tokens are stored as their SHA-256, never as themselves.
+sha2 = "0.10"
+# A username is folded before it is compared, so `Tom` and `tom` are one account.
+unicode-normalization = "0.1"
+
+[dev-dependencies]
+tokio.workspace = true
