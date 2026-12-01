@@ -1092,8 +1092,12 @@ content.
 The desktop app had no login because it was a local single-user program. A server
 exposed over a network needs one, so v1 ships a login page.
 
-**Scope.** Local accounts, each owning one private brewing library. No self-service
-registration and no SSO in v1.
+**Scope.** Local accounts, each belonging to a brewery (Appendix B). No SSO in v1.
+
+Self-service registration **exists but is off**. A server starts closed: the only way in is an
+account somebody made for you. A superuser may open it, and then the sign-in page offers to make
+a brewery as well as to enter one. Whichever way a server is run, a brewery's admin can always
+invite people into their own brewery by a link. See *Getting in*, below.
 
 Logging in does two things: it establishes the session, and it resolves **which
 brewing data store the session is bound to** (Appendix B). A session is bound to exactly
@@ -1125,7 +1129,8 @@ never inside one.
 It gets its own pool, never one from `TenantPool`, and both directions are closed: no
 `TenantStore` can reach `bt_auth`, and `bt-auth` holds no tenant handle. A brewing handler that
 needs to know who is asking is told by the session layer, not handed a connection to look it up
-with. Six tables — `tenant` is Appendix B's, the other five are here.
+with. Eight tables — `brewery` is Appendix B's, and `invite` and `setting` are described under
+*Getting in*; the rest are below.
 
 **The account row.**
 
@@ -1147,9 +1152,9 @@ Normalised keys beside the typed forms, because `Tom` and `tom` must not become 
 a login should match what was meant rather than what was keyed. The fold and the uniqueness both
 live on the `*_key` columns; the typed columns are only ever displayed.
 
-Email is **optional**. There is no self-service registration and no self-service reset in this
-design — an admin creates accounts and resets passwords — so requiring an address would only
-produce invented ones on a household server. Unique when present.
+Email is **optional**. There is no self-service password reset in this design — an admin resets
+them — so requiring an address would only produce invented ones on a household server. Unique
+when present.
 
 `role`, not `profile`: this codebase already has mash profiles, water profiles, fermentation
 profiles and equipment profiles, and a permission column named `profile` would read as one more
@@ -1226,6 +1231,55 @@ isolation boundary the rest of this design is built to hold. Coarse lifecycle ev
 account did. **Field-level history, if it is ever wanted, belongs in the tenant's own store**,
 where it exports with the library it describes and stays behind the same namespace. This is the
 one choice in this section worth confirming before it is built.
+
+**Getting in.** There are three ways to have an account, and a server decides which of them it
+offers.
+
+*Somebody made you one.* A brewery's admin makes accounts in their own brewery; a superuser
+makes them anywhere. This always works and needs nothing turned on.
+
+*You made a brewery.* Off by default. A superuser may turn it on, and then the sign-in page
+grows a second button beside the first: not *create an account* but **create a brewery**, which
+is a sign-up form with the brewery's name on it as well. Whoever fills it in becomes the admin
+of the brewery it makes — of that one and of nothing else. The button is absent, not disabled,
+when the setting is off, and the route behind it refuses whether or not the button was drawn.
+
+That setting lives in a `setting` table rather than in the configuration file, because it is a
+thing a superuser changes from a screen rather than a thing a deployment declares; the file is
+for what a container needs before it can serve anything.
+
+An open server is a server anyone can make work for: each brewery is a namespace and a copy of
+the shipped content, which is a megabyte or two each time. So creation is rate limited by
+address like a login is, every one is recorded, and a superuser can close it again without a
+restart. A server that expects to grow should still be closed and use invitations.
+
+*You were invited.* A brewery's admin — and only into their own brewery — makes an invitation
+and gets back a link. It names the brewery and the role the invitation will grant, and whoever
+opens it chooses a username and a password and is thereby in.
+
+```
+invite
+  id
+  token_sha256   {k} NOT NULL UNIQUE   what is stored; the link carries the token itself
+  brewery_id     who they will join
+  role           what they will be: 'admin', 'user' or 'viewer' -- never 'superuser'
+  created_by     which account offered it
+  label          free text, so an admin can tell two unsent invitations apart
+  created_at  expires_at             seven days by default
+  accepted_at  accepted_by           NULL until it is used, and then never again
+```
+
+The token is 256 bits from the operating system and the table keeps only its SHA-256, for the
+same reason a session does: what is stored cannot be replayed by whoever reads the table. It is
+shown exactly once, when it is made, because there is nowhere to show it from afterwards.
+
+Single use and dated. An invitation that has been accepted is not a credential any more, and one
+left lying in an inbox for a year is not either. An admin can revoke one before it is used.
+
+A link that is not a live invitation says so in the same words whichever way it is wrong —
+unknown, expired, already used — because telling them apart tells somebody holding a guessed
+token which guesses are close. Guessing 256 bits is not a real worry; saying so anyway costs a
+sentence.
 
 **Retention, and who may read it.** `BT_AUDIT_RETAIN_DAYS`, default 365, with a pruning job.
 `login_attempt` stays a separate table rather than being merged into this one: it is hot, tiny
@@ -1614,6 +1668,8 @@ In the order it has to be built, because each step is what makes the next one te
    none of them change.
 6. **The screens.** Breweries for a superuser, and the account screens learning that an admin
    administers one brewery rather than the server.
+7. **Getting in.** The `setting` table and the switch a superuser throws, *create a brewery*
+   beside *sign in*, and invitations: making one, the link, accepting it, revoking it.
 
 The rest of this list is what those steps consist of.
 
@@ -1673,6 +1729,14 @@ The rest of this list is what those steps consist of.
 - An environment variable beats the file; the file beats the default; and the wizard does not
   write what the environment already said.
 - A server whose accounts predate breweries comes up with each of them in a brewery of its own.
+- With registration off the sign-up route is refused whether or not a button was drawn for it,
+  and with it on a brewery made that way has exactly one account, which is its admin.
+- An invitation is single use: the second attempt is refused, and so are an expired one, a
+  revoked one and one that never existed — all in the same words.
+- An invitation only ever lands in the brewery that made it, whatever the account that accepts
+  it asks for, and an admin cannot make one for a brewery that is not theirs.
+- The token is never stored, never logged and never served; it appears once, in the answer to
+  the request that made it.
 - A request bound to tenant A can never be served a pool belonging to tenant B, under
   concurrent load with an undersized pool cache that forces eviction and rebuild.
 - On PostgreSQL, a recycled connection always reports the expected `search_path`.
