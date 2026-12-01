@@ -211,11 +211,16 @@ pub fn ModeToggle() -> Element {
 #[component]
 pub fn ThemeProvider() -> Element {
     let client = use_context::<Client>();
+    // Only once somebody is signed in.  Preferences are a brewer's own, so asking for them
+    // before there is a brewer is a request that deserves the refusal it gets -- and this is
+    // re-run when the session changes, so signing in brings the choices with it.
+    let session = crate::views::session::Session(use_context::<Signal<crate::views::session::SessionState>>());
     let prefs = use_resource({
         let client = client.clone();
         move || {
             let client = client.clone();
-            async move { client.preferences().await }
+            let open = session.get().open();
+            async move { if open { client.preferences().await } else { Ok(Default::default()) } }
         }
     });
 

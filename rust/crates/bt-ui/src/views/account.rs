@@ -95,7 +95,8 @@ fn Details(me: crate::client::Me) -> Element {
     let mut email = use_signal(|| me.email.clone().unwrap_or_default());
     let mut said = use_signal(|| Option::<Result<String, String>>::None);
 
-    let save = move |_| {
+    let save = move |event: FormEvent| {
+        event.prevent_default();
         let client = client.clone();
         let (name, address) = (display_name(), email());
         spawn(async move {
@@ -145,7 +146,8 @@ fn Password() -> Element {
     let mut again = use_signal(String::new);
     let mut said = use_signal(|| Option::<Result<String, String>>::None);
 
-    let save = move |_| {
+    let save = move |event: FormEvent| {
+        event.prevent_default();
         let client = client.clone();
         let (old, new, repeated) = (current(), fresh(), again());
         if new != repeated {

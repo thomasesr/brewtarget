@@ -226,7 +226,8 @@ fn ResetPassword(account: Me, said: Signal<Option<Result<String, String>>>) -> E
                 onsubmit: {
                     let client = client.clone();
                     let id = account.id;
-                    move |_| {
+                    move |event: FormEvent| {
+                        event.prevent_default();
                         let client = client.clone();
                         let new = fresh();
                         spawn(async move {
@@ -321,7 +322,8 @@ fn NewAccount(said: Signal<Option<Result<String, String>>>, refresh: Signal<u32>
     let mut email = use_signal(String::new);
     let mut role = use_signal(|| "user".to_owned());
 
-    let make = move |_| {
+    let make = move |event: FormEvent| {
+        event.prevent_default();
         let client = client.clone();
         let (name, secret, address, chosen) = (username(), password(), email(), role());
         if name.trim().is_empty() || secret.is_empty() {

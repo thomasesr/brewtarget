@@ -85,9 +85,14 @@ impl Session {
     }
 }
 
-/// Provide the session, and keep the brewing screens behind it.
+/// Ask the server who is asking, and hand the answer to everything below.
+///
+/// Sits above the theme rather than inside it, because the preferences the theme reads are a
+/// brewer's own and there is no brewer until this has answered.  A server with accounts would
+/// otherwise be asked for them by somebody who has not signed in, and refuse -- which is correct
+/// of it and a waste of two requests and a flash of error on the way to a sign-in form.
 #[component]
-pub fn SessionGate(children: Element) -> Element {
+pub fn SessionProvider(children: Element) -> Element {
     let client = use_context::<Client>();
     let session = Session(use_context_provider(|| Signal::new(SessionState::default())));
 
@@ -96,6 +101,13 @@ pub fn SessionGate(children: Element) -> Element {
         async move { session.refresh(client).await }
     });
 
+    rsx! { {children} }
+}
+
+/// Keep the brewing screens behind the sign-in.
+#[component]
+pub fn SessionGate(children: Element) -> Element {
+    let session = Session(use_context::<Signal<SessionState>>());
     let state = session.get();
     rsx! {
         if !state.settled {
@@ -125,7 +137,11 @@ pub fn SignIn() -> Element {
     let mut trouble = use_signal(|| Option::<String>::None);
     let mut working = use_signal(|| false);
 
-    let submit = move |_| {
+    let submit = move |event: FormEvent| {
+        // Without this the browser submits the form itself: a GET to this address with the
+        // fields as query parameters, which reloads the page, cancels the request in flight --
+        // and puts the password in the address bar, the history and every log along the way.
+        event.prevent_default();
         if working() {
             return;
         }

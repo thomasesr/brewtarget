@@ -41,9 +41,11 @@ pub fn App() -> Element {
         document::Link { rel: "stylesheet", href: asset!("/assets/brewtarget.css") }
         document::Link { rel: "icon", href: asset!("/assets/icons/brewtarget.svg") }
         main { class: "bt-app",
-            // The theme provider fetches the brewer's choice, applies it to the page, and
-            // renders the router under it so every screen can reach the choice.
-            theme::ThemeProvider {}
+            // Who is asking is settled first, because the choices the theme reads belong to
+            // whoever that is.  Then the theme provider applies them and renders the router.
+            views::session::SessionProvider {
+                theme::ThemeProvider {}
+            }
         }
     }
 }
