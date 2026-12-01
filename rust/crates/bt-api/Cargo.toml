@@ -19,6 +19,7 @@ auth = ["dep:bt-auth", "dep:image", "dep:sha2"]
 bt-measure.workspace = true
 bt-model.workspace = true
 bt-calc.workspace = true
+bt-config.workspace = true
 bt-schema.workspace = true
 bt-store.workspace = true
 # Optional, and the `auth` feature is what makes it present.  A build without it has no accounts,

@@ -53,7 +53,7 @@ pub struct FolderPath {
 )]
 /// Every folder of one kind, each with the path that reaches it.
 async fn tree(State(state): State<AppState>, Path(entity): Path<String>) -> ApiResult<Json<Vec<Folder>>> {
-    let tree = bt_store::folders::load_tree(state.store(), &entity)
+    let tree = bt_store::folders::load_tree(&state.store()?, &entity)
         .await
         .map_err(|error| ApiError::BadRequest(error.to_string()))?;
     //
@@ -92,11 +92,11 @@ async fn ensure(
     if wanted.path.trim().is_empty() {
         return Err(ApiError::BadRequest("a folder needs a path".to_owned()));
     }
-    let id = bt_store::folders::ensure_path(state.store(), &entity, &wanted.path)
+    let id = bt_store::folders::ensure_path(&state.store()?, &entity, &wanted.path)
         .await
         .map_err(|error| ApiError::BadRequest(error.to_string()))?
         .ok_or_else(|| ApiError::BadRequest("that path names no folder".to_owned()))?;
-    let tree = bt_store::folders::load_tree(state.store(), &entity).await?;
+    let tree = bt_store::folders::load_tree(&state.store()?, &entity).await?;
     Ok(Json(Folder {
         id,
         name: tree.get(id).map(|node| node.name.clone()).unwrap_or_default(),

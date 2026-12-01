@@ -106,7 +106,7 @@ pub struct ImportSummary {
 /// wrapping it buys nothing.
 async fn import(State(state): State<AppState>, body: String) -> ApiResult<Json<ImportSummary>> {
     let (format, document) = read(&body)?;
-    let imported = bt_store::import::import(state.store(), &document).await?;
+    let imported = bt_store::import::import(&state.store()?, &document).await?;
     Ok(Json(ImportSummary { format, rows_written: imported.rows_written, recipe_ids: imported.recipe_ids }))
 }
 
@@ -139,10 +139,10 @@ async fn export(
     use axum::response::IntoResponse;
 
     let document = match query.recipe {
-        Some(id) => bt_store::export::export_recipe(state.store(), id)
+        Some(id) => bt_store::export::export_recipe(&state.store()?, id)
             .await?
             .ok_or_else(|| ApiError::NotFound(format!("there is no recipe with id {id}")))?,
-        None => bt_store::export::export(state.store()).await?,
+        None => bt_store::export::export(&state.store()?).await?,
     };
     let format = query.format.unwrap_or(Format::DotBeer);
 

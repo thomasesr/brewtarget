@@ -48,7 +48,7 @@ async fn usage(
     if bt_model::tables::columns_of(&table).is_none() {
         return Err(ApiError::BadRequest(format!("{table:?} is not a table in this schema")));
     }
-    let counts = bt_store::usage::recipe_counts(state.store(), &table).await?;
+    let counts = bt_store::usage::recipe_counts(&state.store()?, &table).await?;
     // JSON object keys are strings, so the ids are rendered as such.
     Ok(Json(counts.into_iter().map(|(id, used)| (id.to_string(), used)).collect()))
 }
@@ -80,7 +80,7 @@ fn kind_of(kind: &str) -> ApiResult<Kind> {
 )]
 /// Everything on hand, of every kind.
 async fn everything(State(state): State<AppState>, Query(filter): Query<Filter>) -> ApiResult<Json<Vec<Holding>>> {
-    Ok(Json(filtered(bt_store::inventory::everything(state.store()).await?, &filter)))
+    Ok(Json(filtered(bt_store::inventory::everything(&state.store()?).await?, &filter)))
 }
 
 #[utoipa::path(
@@ -97,7 +97,7 @@ async fn of_kind(
     Path(kind): Path<String>,
     Query(filter): Query<Filter>,
 ) -> ApiResult<Json<Vec<Holding>>> {
-    let holdings = bt_store::inventory::holdings(state.store(), kind_of(&kind)?).await?;
+    let holdings = bt_store::inventory::holdings(&state.store()?, kind_of(&kind)?).await?;
     Ok(Json(filtered(holdings, &filter)))
 }
 
@@ -115,7 +115,7 @@ async fn of_kind(
 /// What is on hand of one ingredient, including the lots it is held in.
 async fn one(State(state): State<AppState>, Path((kind, id)): Path<(String, i32)>) -> ApiResult<Json<Holding>> {
     let kind = kind_of(&kind)?;
-    bt_store::inventory::holdings(state.store(), kind)
+    bt_store::inventory::holdings(&state.store()?, kind)
         .await?
         .into_iter()
         .find(|holding| holding.ingredient_id == id)

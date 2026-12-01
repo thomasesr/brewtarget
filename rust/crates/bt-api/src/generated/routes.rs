@@ -40,7 +40,7 @@ pub mod boil {
         responses((status = 200, description = "Every Boil row", body = Vec<BoilRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<BoilRow>>> {
-        Ok(Json(tables::boil::list(state.store()).await?))
+        Ok(Json(tables::boil::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -52,7 +52,7 @@ pub mod boil {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<BoilRow>> {
-        tables::boil::get(state.store(), id)
+        tables::boil::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no Boil with id {id}")))
@@ -64,7 +64,7 @@ pub mod boil {
         responses((status = 200, description = "The Boil as stored, with the key the database gave it", body = BoilRow)),
     )]
     async fn create(State(state): State<AppState>, Json(row): Json<BoilRow>) -> ApiResult<Json<BoilRow>> {
-        let id = tables::boil::insert(state.store(), &row).await?;
+        let id = tables::boil::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -85,10 +85,10 @@ pub mod boil {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::boil::get(state.store(), id).await?.is_none() {
+        if tables::boil::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no Boil with id {id}")));
         }
-        tables::boil::update(state.store(), &row).await?;
+        tables::boil::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -100,7 +100,7 @@ pub mod boil {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::boil::soft_delete(state.store(), id, true).await?;
+        tables::boil::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -118,7 +118,7 @@ pub mod boil_step {
         responses((status = 200, description = "Every BoilStep row", body = Vec<BoilStepRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<BoilStepRow>>> {
-        Ok(Json(tables::boil_step::list(state.store()).await?))
+        Ok(Json(tables::boil_step::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -130,7 +130,7 @@ pub mod boil_step {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<BoilStepRow>> {
-        tables::boil_step::get(state.store(), id)
+        tables::boil_step::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no BoilStep with id {id}")))
@@ -142,7 +142,7 @@ pub mod boil_step {
         responses((status = 200, description = "The BoilStep as stored, with the key the database gave it", body = BoilStepRow)),
     )]
     async fn create(State(state): State<AppState>, Json(row): Json<BoilStepRow>) -> ApiResult<Json<BoilStepRow>> {
-        let id = tables::boil_step::insert(state.store(), &row).await?;
+        let id = tables::boil_step::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -163,10 +163,10 @@ pub mod boil_step {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::boil_step::get(state.store(), id).await?.is_none() {
+        if tables::boil_step::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no BoilStep with id {id}")));
         }
-        tables::boil_step::update(state.store(), &row).await?;
+        tables::boil_step::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -178,7 +178,7 @@ pub mod boil_step {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::boil_step::soft_delete(state.store(), id, true).await?;
+        tables::boil_step::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -196,7 +196,7 @@ pub mod brew_log {
         responses((status = 200, description = "Every BrewLog row", body = Vec<BrewLogRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<BrewLogRow>>> {
-        Ok(Json(tables::brew_log::list(state.store()).await?))
+        Ok(Json(tables::brew_log::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -208,7 +208,7 @@ pub mod brew_log {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<BrewLogRow>> {
-        tables::brew_log::get(state.store(), id)
+        tables::brew_log::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no BrewLog with id {id}")))
@@ -220,7 +220,7 @@ pub mod brew_log {
         responses((status = 200, description = "The BrewLog as stored, with the key the database gave it", body = BrewLogRow)),
     )]
     async fn create(State(state): State<AppState>, Json(row): Json<BrewLogRow>) -> ApiResult<Json<BrewLogRow>> {
-        let id = tables::brew_log::insert(state.store(), &row).await?;
+        let id = tables::brew_log::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -241,10 +241,10 @@ pub mod brew_log {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::brew_log::get(state.store(), id).await?.is_none() {
+        if tables::brew_log::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no BrewLog with id {id}")));
         }
-        tables::brew_log::update(state.store(), &row).await?;
+        tables::brew_log::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -256,7 +256,7 @@ pub mod brew_log {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::brew_log::soft_delete(state.store(), id, true).await?;
+        tables::brew_log::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -274,7 +274,7 @@ pub mod equipment {
         responses((status = 200, description = "Every Equipment row", body = Vec<EquipmentRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<EquipmentRow>>> {
-        Ok(Json(tables::equipment::list(state.store()).await?))
+        Ok(Json(tables::equipment::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -286,7 +286,7 @@ pub mod equipment {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<EquipmentRow>> {
-        tables::equipment::get(state.store(), id)
+        tables::equipment::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no Equipment with id {id}")))
@@ -298,7 +298,7 @@ pub mod equipment {
         responses((status = 200, description = "The Equipment as stored, with the key the database gave it", body = EquipmentRow)),
     )]
     async fn create(State(state): State<AppState>, Json(row): Json<EquipmentRow>) -> ApiResult<Json<EquipmentRow>> {
-        let id = tables::equipment::insert(state.store(), &row).await?;
+        let id = tables::equipment::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -319,10 +319,10 @@ pub mod equipment {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::equipment::get(state.store(), id).await?.is_none() {
+        if tables::equipment::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no Equipment with id {id}")));
         }
-        tables::equipment::update(state.store(), &row).await?;
+        tables::equipment::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -334,7 +334,7 @@ pub mod equipment {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::equipment::soft_delete(state.store(), id, true).await?;
+        tables::equipment::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -352,7 +352,7 @@ pub mod fermentable {
         responses((status = 200, description = "Every Fermentable row", body = Vec<FermentableRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<FermentableRow>>> {
-        Ok(Json(tables::fermentable::list(state.store()).await?))
+        Ok(Json(tables::fermentable::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -364,7 +364,7 @@ pub mod fermentable {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<FermentableRow>> {
-        tables::fermentable::get(state.store(), id)
+        tables::fermentable::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no Fermentable with id {id}")))
@@ -376,7 +376,7 @@ pub mod fermentable {
         responses((status = 200, description = "The Fermentable as stored, with the key the database gave it", body = FermentableRow)),
     )]
     async fn create(State(state): State<AppState>, Json(row): Json<FermentableRow>) -> ApiResult<Json<FermentableRow>> {
-        let id = tables::fermentable::insert(state.store(), &row).await?;
+        let id = tables::fermentable::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -397,10 +397,10 @@ pub mod fermentable {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::fermentable::get(state.store(), id).await?.is_none() {
+        if tables::fermentable::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no Fermentable with id {id}")));
         }
-        tables::fermentable::update(state.store(), &row).await?;
+        tables::fermentable::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -412,7 +412,7 @@ pub mod fermentable {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::fermentable::soft_delete(state.store(), id, true).await?;
+        tables::fermentable::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -430,7 +430,7 @@ pub mod fermentable_in_recipe {
         responses((status = 200, description = "Every RecipeAdditionFermentable row", body = Vec<FermentableInRecipeRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<FermentableInRecipeRow>>> {
-        Ok(Json(tables::fermentable_in_recipe::list(state.store()).await?))
+        Ok(Json(tables::fermentable_in_recipe::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -442,7 +442,7 @@ pub mod fermentable_in_recipe {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<FermentableInRecipeRow>> {
-        tables::fermentable_in_recipe::get(state.store(), id)
+        tables::fermentable_in_recipe::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no RecipeAdditionFermentable with id {id}")))
@@ -457,7 +457,7 @@ pub mod fermentable_in_recipe {
         State(state): State<AppState>,
         Json(row): Json<FermentableInRecipeRow>,
     ) -> ApiResult<Json<FermentableInRecipeRow>> {
-        let id = tables::fermentable_in_recipe::insert(state.store(), &row).await?;
+        let id = tables::fermentable_in_recipe::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -478,10 +478,10 @@ pub mod fermentable_in_recipe {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::fermentable_in_recipe::get(state.store(), id).await?.is_none() {
+        if tables::fermentable_in_recipe::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no RecipeAdditionFermentable with id {id}")));
         }
-        tables::fermentable_in_recipe::update(state.store(), &row).await?;
+        tables::fermentable_in_recipe::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -493,7 +493,7 @@ pub mod fermentable_in_recipe {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::fermentable_in_recipe::soft_delete(state.store(), id, true).await?;
+        tables::fermentable_in_recipe::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -511,7 +511,7 @@ pub mod fermentable_stock_purchase {
         responses((status = 200, description = "Every StockPurchaseFermentable row", body = Vec<FermentableStockPurchaseRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<FermentableStockPurchaseRow>>> {
-        Ok(Json(tables::fermentable_stock_purchase::list(state.store()).await?))
+        Ok(Json(tables::fermentable_stock_purchase::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -523,7 +523,7 @@ pub mod fermentable_stock_purchase {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<FermentableStockPurchaseRow>> {
-        tables::fermentable_stock_purchase::get(state.store(), id)
+        tables::fermentable_stock_purchase::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no StockPurchaseFermentable with id {id}")))
@@ -538,7 +538,7 @@ pub mod fermentable_stock_purchase {
         State(state): State<AppState>,
         Json(row): Json<FermentableStockPurchaseRow>,
     ) -> ApiResult<Json<FermentableStockPurchaseRow>> {
-        let id = tables::fermentable_stock_purchase::insert(state.store(), &row).await?;
+        let id = tables::fermentable_stock_purchase::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -559,10 +559,10 @@ pub mod fermentable_stock_purchase {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::fermentable_stock_purchase::get(state.store(), id).await?.is_none() {
+        if tables::fermentable_stock_purchase::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no StockPurchaseFermentable with id {id}")));
         }
-        tables::fermentable_stock_purchase::update(state.store(), &row).await?;
+        tables::fermentable_stock_purchase::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -574,7 +574,7 @@ pub mod fermentable_stock_purchase {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::fermentable_stock_purchase::soft_delete(state.store(), id, true).await?;
+        tables::fermentable_stock_purchase::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -592,7 +592,7 @@ pub mod fermentable_stock_use {
         responses((status = 200, description = "Every StockUseFermentable row", body = Vec<FermentableStockUseRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<FermentableStockUseRow>>> {
-        Ok(Json(tables::fermentable_stock_use::list(state.store()).await?))
+        Ok(Json(tables::fermentable_stock_use::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -604,7 +604,7 @@ pub mod fermentable_stock_use {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<FermentableStockUseRow>> {
-        tables::fermentable_stock_use::get(state.store(), id)
+        tables::fermentable_stock_use::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no StockUseFermentable with id {id}")))
@@ -619,7 +619,7 @@ pub mod fermentable_stock_use {
         State(state): State<AppState>,
         Json(row): Json<FermentableStockUseRow>,
     ) -> ApiResult<Json<FermentableStockUseRow>> {
-        let id = tables::fermentable_stock_use::insert(state.store(), &row).await?;
+        let id = tables::fermentable_stock_use::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -640,10 +640,10 @@ pub mod fermentable_stock_use {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::fermentable_stock_use::get(state.store(), id).await?.is_none() {
+        if tables::fermentable_stock_use::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no StockUseFermentable with id {id}")));
         }
-        tables::fermentable_stock_use::update(state.store(), &row).await?;
+        tables::fermentable_stock_use::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -655,7 +655,7 @@ pub mod fermentable_stock_use {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::fermentable_stock_use::soft_delete(state.store(), id, true).await?;
+        tables::fermentable_stock_use::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -673,7 +673,7 @@ pub mod fermentation {
         responses((status = 200, description = "Every Fermentation row", body = Vec<FermentationRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<FermentationRow>>> {
-        Ok(Json(tables::fermentation::list(state.store()).await?))
+        Ok(Json(tables::fermentation::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -685,7 +685,7 @@ pub mod fermentation {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<FermentationRow>> {
-        tables::fermentation::get(state.store(), id)
+        tables::fermentation::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no Fermentation with id {id}")))
@@ -700,7 +700,7 @@ pub mod fermentation {
         State(state): State<AppState>,
         Json(row): Json<FermentationRow>,
     ) -> ApiResult<Json<FermentationRow>> {
-        let id = tables::fermentation::insert(state.store(), &row).await?;
+        let id = tables::fermentation::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -721,10 +721,10 @@ pub mod fermentation {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::fermentation::get(state.store(), id).await?.is_none() {
+        if tables::fermentation::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no Fermentation with id {id}")));
         }
-        tables::fermentation::update(state.store(), &row).await?;
+        tables::fermentation::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -736,7 +736,7 @@ pub mod fermentation {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::fermentation::soft_delete(state.store(), id, true).await?;
+        tables::fermentation::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -754,7 +754,7 @@ pub mod fermentation_step {
         responses((status = 200, description = "Every FermentationStep row", body = Vec<FermentationStepRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<FermentationStepRow>>> {
-        Ok(Json(tables::fermentation_step::list(state.store()).await?))
+        Ok(Json(tables::fermentation_step::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -766,7 +766,7 @@ pub mod fermentation_step {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<FermentationStepRow>> {
-        tables::fermentation_step::get(state.store(), id)
+        tables::fermentation_step::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no FermentationStep with id {id}")))
@@ -781,7 +781,7 @@ pub mod fermentation_step {
         State(state): State<AppState>,
         Json(row): Json<FermentationStepRow>,
     ) -> ApiResult<Json<FermentationStepRow>> {
-        let id = tables::fermentation_step::insert(state.store(), &row).await?;
+        let id = tables::fermentation_step::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -802,10 +802,10 @@ pub mod fermentation_step {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::fermentation_step::get(state.store(), id).await?.is_none() {
+        if tables::fermentation_step::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no FermentationStep with id {id}")));
         }
-        tables::fermentation_step::update(state.store(), &row).await?;
+        tables::fermentation_step::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -817,7 +817,7 @@ pub mod fermentation_step {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::fermentation_step::soft_delete(state.store(), id, true).await?;
+        tables::fermentation_step::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -835,7 +835,7 @@ pub mod folder_for_boil {
         responses((status = 200, description = "Every Folder<Boil> row", body = Vec<FolderForBoilRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<FolderForBoilRow>>> {
-        Ok(Json(tables::folder_for_boil::list(state.store()).await?))
+        Ok(Json(tables::folder_for_boil::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -847,7 +847,7 @@ pub mod folder_for_boil {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<FolderForBoilRow>> {
-        tables::folder_for_boil::get(state.store(), id)
+        tables::folder_for_boil::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no Folder<Boil> with id {id}")))
@@ -862,7 +862,7 @@ pub mod folder_for_boil {
         State(state): State<AppState>,
         Json(row): Json<FolderForBoilRow>,
     ) -> ApiResult<Json<FolderForBoilRow>> {
-        let id = tables::folder_for_boil::insert(state.store(), &row).await?;
+        let id = tables::folder_for_boil::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -883,10 +883,10 @@ pub mod folder_for_boil {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::folder_for_boil::get(state.store(), id).await?.is_none() {
+        if tables::folder_for_boil::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no Folder<Boil> with id {id}")));
         }
-        tables::folder_for_boil::update(state.store(), &row).await?;
+        tables::folder_for_boil::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -898,7 +898,7 @@ pub mod folder_for_boil {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::folder_for_boil::soft_delete(state.store(), id, true).await?;
+        tables::folder_for_boil::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -916,7 +916,7 @@ pub mod folder_for_equipment {
         responses((status = 200, description = "Every Folder<Equipment> row", body = Vec<FolderForEquipmentRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<FolderForEquipmentRow>>> {
-        Ok(Json(tables::folder_for_equipment::list(state.store()).await?))
+        Ok(Json(tables::folder_for_equipment::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -928,7 +928,7 @@ pub mod folder_for_equipment {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<FolderForEquipmentRow>> {
-        tables::folder_for_equipment::get(state.store(), id)
+        tables::folder_for_equipment::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no Folder<Equipment> with id {id}")))
@@ -943,7 +943,7 @@ pub mod folder_for_equipment {
         State(state): State<AppState>,
         Json(row): Json<FolderForEquipmentRow>,
     ) -> ApiResult<Json<FolderForEquipmentRow>> {
-        let id = tables::folder_for_equipment::insert(state.store(), &row).await?;
+        let id = tables::folder_for_equipment::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -964,10 +964,10 @@ pub mod folder_for_equipment {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::folder_for_equipment::get(state.store(), id).await?.is_none() {
+        if tables::folder_for_equipment::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no Folder<Equipment> with id {id}")));
         }
-        tables::folder_for_equipment::update(state.store(), &row).await?;
+        tables::folder_for_equipment::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -979,7 +979,7 @@ pub mod folder_for_equipment {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::folder_for_equipment::soft_delete(state.store(), id, true).await?;
+        tables::folder_for_equipment::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -997,7 +997,7 @@ pub mod folder_for_fermentable {
         responses((status = 200, description = "Every Folder<Fermentable> row", body = Vec<FolderForFermentableRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<FolderForFermentableRow>>> {
-        Ok(Json(tables::folder_for_fermentable::list(state.store()).await?))
+        Ok(Json(tables::folder_for_fermentable::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -1009,7 +1009,7 @@ pub mod folder_for_fermentable {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<FolderForFermentableRow>> {
-        tables::folder_for_fermentable::get(state.store(), id)
+        tables::folder_for_fermentable::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no Folder<Fermentable> with id {id}")))
@@ -1024,7 +1024,7 @@ pub mod folder_for_fermentable {
         State(state): State<AppState>,
         Json(row): Json<FolderForFermentableRow>,
     ) -> ApiResult<Json<FolderForFermentableRow>> {
-        let id = tables::folder_for_fermentable::insert(state.store(), &row).await?;
+        let id = tables::folder_for_fermentable::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -1045,10 +1045,10 @@ pub mod folder_for_fermentable {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::folder_for_fermentable::get(state.store(), id).await?.is_none() {
+        if tables::folder_for_fermentable::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no Folder<Fermentable> with id {id}")));
         }
-        tables::folder_for_fermentable::update(state.store(), &row).await?;
+        tables::folder_for_fermentable::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -1060,7 +1060,7 @@ pub mod folder_for_fermentable {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::folder_for_fermentable::soft_delete(state.store(), id, true).await?;
+        tables::folder_for_fermentable::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -1078,7 +1078,7 @@ pub mod folder_for_fermentation {
         responses((status = 200, description = "Every Folder<Fermentation> row", body = Vec<FolderForFermentationRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<FolderForFermentationRow>>> {
-        Ok(Json(tables::folder_for_fermentation::list(state.store()).await?))
+        Ok(Json(tables::folder_for_fermentation::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -1090,7 +1090,7 @@ pub mod folder_for_fermentation {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<FolderForFermentationRow>> {
-        tables::folder_for_fermentation::get(state.store(), id)
+        tables::folder_for_fermentation::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no Folder<Fermentation> with id {id}")))
@@ -1105,7 +1105,7 @@ pub mod folder_for_fermentation {
         State(state): State<AppState>,
         Json(row): Json<FolderForFermentationRow>,
     ) -> ApiResult<Json<FolderForFermentationRow>> {
-        let id = tables::folder_for_fermentation::insert(state.store(), &row).await?;
+        let id = tables::folder_for_fermentation::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -1126,10 +1126,10 @@ pub mod folder_for_fermentation {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::folder_for_fermentation::get(state.store(), id).await?.is_none() {
+        if tables::folder_for_fermentation::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no Folder<Fermentation> with id {id}")));
         }
-        tables::folder_for_fermentation::update(state.store(), &row).await?;
+        tables::folder_for_fermentation::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -1141,7 +1141,7 @@ pub mod folder_for_fermentation {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::folder_for_fermentation::soft_delete(state.store(), id, true).await?;
+        tables::folder_for_fermentation::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -1159,7 +1159,7 @@ pub mod folder_for_hop {
         responses((status = 200, description = "Every Folder<Hop> row", body = Vec<FolderForHopRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<FolderForHopRow>>> {
-        Ok(Json(tables::folder_for_hop::list(state.store()).await?))
+        Ok(Json(tables::folder_for_hop::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -1171,7 +1171,7 @@ pub mod folder_for_hop {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<FolderForHopRow>> {
-        tables::folder_for_hop::get(state.store(), id)
+        tables::folder_for_hop::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no Folder<Hop> with id {id}")))
@@ -1186,7 +1186,7 @@ pub mod folder_for_hop {
         State(state): State<AppState>,
         Json(row): Json<FolderForHopRow>,
     ) -> ApiResult<Json<FolderForHopRow>> {
-        let id = tables::folder_for_hop::insert(state.store(), &row).await?;
+        let id = tables::folder_for_hop::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -1207,10 +1207,10 @@ pub mod folder_for_hop {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::folder_for_hop::get(state.store(), id).await?.is_none() {
+        if tables::folder_for_hop::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no Folder<Hop> with id {id}")));
         }
-        tables::folder_for_hop::update(state.store(), &row).await?;
+        tables::folder_for_hop::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -1222,7 +1222,7 @@ pub mod folder_for_hop {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::folder_for_hop::soft_delete(state.store(), id, true).await?;
+        tables::folder_for_hop::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -1240,7 +1240,7 @@ pub mod folder_for_mash {
         responses((status = 200, description = "Every Folder<Mash> row", body = Vec<FolderForMashRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<FolderForMashRow>>> {
-        Ok(Json(tables::folder_for_mash::list(state.store()).await?))
+        Ok(Json(tables::folder_for_mash::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -1252,7 +1252,7 @@ pub mod folder_for_mash {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<FolderForMashRow>> {
-        tables::folder_for_mash::get(state.store(), id)
+        tables::folder_for_mash::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no Folder<Mash> with id {id}")))
@@ -1267,7 +1267,7 @@ pub mod folder_for_mash {
         State(state): State<AppState>,
         Json(row): Json<FolderForMashRow>,
     ) -> ApiResult<Json<FolderForMashRow>> {
-        let id = tables::folder_for_mash::insert(state.store(), &row).await?;
+        let id = tables::folder_for_mash::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -1288,10 +1288,10 @@ pub mod folder_for_mash {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::folder_for_mash::get(state.store(), id).await?.is_none() {
+        if tables::folder_for_mash::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no Folder<Mash> with id {id}")));
         }
-        tables::folder_for_mash::update(state.store(), &row).await?;
+        tables::folder_for_mash::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -1303,7 +1303,7 @@ pub mod folder_for_mash {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::folder_for_mash::soft_delete(state.store(), id, true).await?;
+        tables::folder_for_mash::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -1321,7 +1321,7 @@ pub mod folder_for_misc {
         responses((status = 200, description = "Every Folder<Misc> row", body = Vec<FolderForMiscRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<FolderForMiscRow>>> {
-        Ok(Json(tables::folder_for_misc::list(state.store()).await?))
+        Ok(Json(tables::folder_for_misc::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -1333,7 +1333,7 @@ pub mod folder_for_misc {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<FolderForMiscRow>> {
-        tables::folder_for_misc::get(state.store(), id)
+        tables::folder_for_misc::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no Folder<Misc> with id {id}")))
@@ -1348,7 +1348,7 @@ pub mod folder_for_misc {
         State(state): State<AppState>,
         Json(row): Json<FolderForMiscRow>,
     ) -> ApiResult<Json<FolderForMiscRow>> {
-        let id = tables::folder_for_misc::insert(state.store(), &row).await?;
+        let id = tables::folder_for_misc::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -1369,10 +1369,10 @@ pub mod folder_for_misc {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::folder_for_misc::get(state.store(), id).await?.is_none() {
+        if tables::folder_for_misc::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no Folder<Misc> with id {id}")));
         }
-        tables::folder_for_misc::update(state.store(), &row).await?;
+        tables::folder_for_misc::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -1384,7 +1384,7 @@ pub mod folder_for_misc {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::folder_for_misc::soft_delete(state.store(), id, true).await?;
+        tables::folder_for_misc::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -1402,7 +1402,7 @@ pub mod folder_for_recipe {
         responses((status = 200, description = "Every Folder<Recipe> row", body = Vec<FolderForRecipeRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<FolderForRecipeRow>>> {
-        Ok(Json(tables::folder_for_recipe::list(state.store()).await?))
+        Ok(Json(tables::folder_for_recipe::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -1414,7 +1414,7 @@ pub mod folder_for_recipe {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<FolderForRecipeRow>> {
-        tables::folder_for_recipe::get(state.store(), id)
+        tables::folder_for_recipe::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no Folder<Recipe> with id {id}")))
@@ -1429,7 +1429,7 @@ pub mod folder_for_recipe {
         State(state): State<AppState>,
         Json(row): Json<FolderForRecipeRow>,
     ) -> ApiResult<Json<FolderForRecipeRow>> {
-        let id = tables::folder_for_recipe::insert(state.store(), &row).await?;
+        let id = tables::folder_for_recipe::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -1450,10 +1450,10 @@ pub mod folder_for_recipe {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::folder_for_recipe::get(state.store(), id).await?.is_none() {
+        if tables::folder_for_recipe::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no Folder<Recipe> with id {id}")));
         }
-        tables::folder_for_recipe::update(state.store(), &row).await?;
+        tables::folder_for_recipe::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -1465,7 +1465,7 @@ pub mod folder_for_recipe {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::folder_for_recipe::soft_delete(state.store(), id, true).await?;
+        tables::folder_for_recipe::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -1483,7 +1483,7 @@ pub mod folder_for_style {
         responses((status = 200, description = "Every Folder<Style> row", body = Vec<FolderForStyleRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<FolderForStyleRow>>> {
-        Ok(Json(tables::folder_for_style::list(state.store()).await?))
+        Ok(Json(tables::folder_for_style::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -1495,7 +1495,7 @@ pub mod folder_for_style {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<FolderForStyleRow>> {
-        tables::folder_for_style::get(state.store(), id)
+        tables::folder_for_style::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no Folder<Style> with id {id}")))
@@ -1510,7 +1510,7 @@ pub mod folder_for_style {
         State(state): State<AppState>,
         Json(row): Json<FolderForStyleRow>,
     ) -> ApiResult<Json<FolderForStyleRow>> {
-        let id = tables::folder_for_style::insert(state.store(), &row).await?;
+        let id = tables::folder_for_style::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -1531,10 +1531,10 @@ pub mod folder_for_style {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::folder_for_style::get(state.store(), id).await?.is_none() {
+        if tables::folder_for_style::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no Folder<Style> with id {id}")));
         }
-        tables::folder_for_style::update(state.store(), &row).await?;
+        tables::folder_for_style::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -1546,7 +1546,7 @@ pub mod folder_for_style {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::folder_for_style::soft_delete(state.store(), id, true).await?;
+        tables::folder_for_style::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -1564,7 +1564,7 @@ pub mod folder_for_water {
         responses((status = 200, description = "Every Folder<Water> row", body = Vec<FolderForWaterRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<FolderForWaterRow>>> {
-        Ok(Json(tables::folder_for_water::list(state.store()).await?))
+        Ok(Json(tables::folder_for_water::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -1576,7 +1576,7 @@ pub mod folder_for_water {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<FolderForWaterRow>> {
-        tables::folder_for_water::get(state.store(), id)
+        tables::folder_for_water::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no Folder<Water> with id {id}")))
@@ -1591,7 +1591,7 @@ pub mod folder_for_water {
         State(state): State<AppState>,
         Json(row): Json<FolderForWaterRow>,
     ) -> ApiResult<Json<FolderForWaterRow>> {
-        let id = tables::folder_for_water::insert(state.store(), &row).await?;
+        let id = tables::folder_for_water::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -1612,10 +1612,10 @@ pub mod folder_for_water {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::folder_for_water::get(state.store(), id).await?.is_none() {
+        if tables::folder_for_water::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no Folder<Water> with id {id}")));
         }
-        tables::folder_for_water::update(state.store(), &row).await?;
+        tables::folder_for_water::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -1627,7 +1627,7 @@ pub mod folder_for_water {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::folder_for_water::soft_delete(state.store(), id, true).await?;
+        tables::folder_for_water::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -1645,7 +1645,7 @@ pub mod folder_for_yeast {
         responses((status = 200, description = "Every Folder<Yeast> row", body = Vec<FolderForYeastRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<FolderForYeastRow>>> {
-        Ok(Json(tables::folder_for_yeast::list(state.store()).await?))
+        Ok(Json(tables::folder_for_yeast::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -1657,7 +1657,7 @@ pub mod folder_for_yeast {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<FolderForYeastRow>> {
-        tables::folder_for_yeast::get(state.store(), id)
+        tables::folder_for_yeast::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no Folder<Yeast> with id {id}")))
@@ -1672,7 +1672,7 @@ pub mod folder_for_yeast {
         State(state): State<AppState>,
         Json(row): Json<FolderForYeastRow>,
     ) -> ApiResult<Json<FolderForYeastRow>> {
-        let id = tables::folder_for_yeast::insert(state.store(), &row).await?;
+        let id = tables::folder_for_yeast::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -1693,10 +1693,10 @@ pub mod folder_for_yeast {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::folder_for_yeast::get(state.store(), id).await?.is_none() {
+        if tables::folder_for_yeast::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no Folder<Yeast> with id {id}")));
         }
-        tables::folder_for_yeast::update(state.store(), &row).await?;
+        tables::folder_for_yeast::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -1708,7 +1708,7 @@ pub mod folder_for_yeast {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::folder_for_yeast::soft_delete(state.store(), id, true).await?;
+        tables::folder_for_yeast::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -1726,7 +1726,7 @@ pub mod hop {
         responses((status = 200, description = "Every Hop row", body = Vec<HopRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<HopRow>>> {
-        Ok(Json(tables::hop::list(state.store()).await?))
+        Ok(Json(tables::hop::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -1738,7 +1738,7 @@ pub mod hop {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<HopRow>> {
-        tables::hop::get(state.store(), id)
+        tables::hop::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no Hop with id {id}")))
@@ -1750,7 +1750,7 @@ pub mod hop {
         responses((status = 200, description = "The Hop as stored, with the key the database gave it", body = HopRow)),
     )]
     async fn create(State(state): State<AppState>, Json(row): Json<HopRow>) -> ApiResult<Json<HopRow>> {
-        let id = tables::hop::insert(state.store(), &row).await?;
+        let id = tables::hop::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -1771,10 +1771,10 @@ pub mod hop {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::hop::get(state.store(), id).await?.is_none() {
+        if tables::hop::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no Hop with id {id}")));
         }
-        tables::hop::update(state.store(), &row).await?;
+        tables::hop::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -1786,7 +1786,7 @@ pub mod hop {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::hop::soft_delete(state.store(), id, true).await?;
+        tables::hop::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -1804,7 +1804,7 @@ pub mod hop_in_recipe {
         responses((status = 200, description = "Every RecipeAdditionHop row", body = Vec<HopInRecipeRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<HopInRecipeRow>>> {
-        Ok(Json(tables::hop_in_recipe::list(state.store()).await?))
+        Ok(Json(tables::hop_in_recipe::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -1816,7 +1816,7 @@ pub mod hop_in_recipe {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<HopInRecipeRow>> {
-        tables::hop_in_recipe::get(state.store(), id)
+        tables::hop_in_recipe::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no RecipeAdditionHop with id {id}")))
@@ -1828,7 +1828,7 @@ pub mod hop_in_recipe {
         responses((status = 200, description = "The RecipeAdditionHop as stored, with the key the database gave it", body = HopInRecipeRow)),
     )]
     async fn create(State(state): State<AppState>, Json(row): Json<HopInRecipeRow>) -> ApiResult<Json<HopInRecipeRow>> {
-        let id = tables::hop_in_recipe::insert(state.store(), &row).await?;
+        let id = tables::hop_in_recipe::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -1849,10 +1849,10 @@ pub mod hop_in_recipe {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::hop_in_recipe::get(state.store(), id).await?.is_none() {
+        if tables::hop_in_recipe::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no RecipeAdditionHop with id {id}")));
         }
-        tables::hop_in_recipe::update(state.store(), &row).await?;
+        tables::hop_in_recipe::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -1864,7 +1864,7 @@ pub mod hop_in_recipe {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::hop_in_recipe::soft_delete(state.store(), id, true).await?;
+        tables::hop_in_recipe::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -1882,7 +1882,7 @@ pub mod hop_stock_purchase {
         responses((status = 200, description = "Every StockPurchaseHop row", body = Vec<HopStockPurchaseRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<HopStockPurchaseRow>>> {
-        Ok(Json(tables::hop_stock_purchase::list(state.store()).await?))
+        Ok(Json(tables::hop_stock_purchase::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -1894,7 +1894,7 @@ pub mod hop_stock_purchase {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<HopStockPurchaseRow>> {
-        tables::hop_stock_purchase::get(state.store(), id)
+        tables::hop_stock_purchase::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no StockPurchaseHop with id {id}")))
@@ -1909,7 +1909,7 @@ pub mod hop_stock_purchase {
         State(state): State<AppState>,
         Json(row): Json<HopStockPurchaseRow>,
     ) -> ApiResult<Json<HopStockPurchaseRow>> {
-        let id = tables::hop_stock_purchase::insert(state.store(), &row).await?;
+        let id = tables::hop_stock_purchase::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -1930,10 +1930,10 @@ pub mod hop_stock_purchase {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::hop_stock_purchase::get(state.store(), id).await?.is_none() {
+        if tables::hop_stock_purchase::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no StockPurchaseHop with id {id}")));
         }
-        tables::hop_stock_purchase::update(state.store(), &row).await?;
+        tables::hop_stock_purchase::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -1945,7 +1945,7 @@ pub mod hop_stock_purchase {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::hop_stock_purchase::soft_delete(state.store(), id, true).await?;
+        tables::hop_stock_purchase::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -1963,7 +1963,7 @@ pub mod hop_stock_use {
         responses((status = 200, description = "Every StockUseHop row", body = Vec<HopStockUseRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<HopStockUseRow>>> {
-        Ok(Json(tables::hop_stock_use::list(state.store()).await?))
+        Ok(Json(tables::hop_stock_use::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -1975,7 +1975,7 @@ pub mod hop_stock_use {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<HopStockUseRow>> {
-        tables::hop_stock_use::get(state.store(), id)
+        tables::hop_stock_use::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no StockUseHop with id {id}")))
@@ -1987,7 +1987,7 @@ pub mod hop_stock_use {
         responses((status = 200, description = "The StockUseHop as stored, with the key the database gave it", body = HopStockUseRow)),
     )]
     async fn create(State(state): State<AppState>, Json(row): Json<HopStockUseRow>) -> ApiResult<Json<HopStockUseRow>> {
-        let id = tables::hop_stock_use::insert(state.store(), &row).await?;
+        let id = tables::hop_stock_use::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -2008,10 +2008,10 @@ pub mod hop_stock_use {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::hop_stock_use::get(state.store(), id).await?.is_none() {
+        if tables::hop_stock_use::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no StockUseHop with id {id}")));
         }
-        tables::hop_stock_use::update(state.store(), &row).await?;
+        tables::hop_stock_use::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -2023,7 +2023,7 @@ pub mod hop_stock_use {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::hop_stock_use::soft_delete(state.store(), id, true).await?;
+        tables::hop_stock_use::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -2041,7 +2041,7 @@ pub mod instruction {
         responses((status = 200, description = "Every Instruction row", body = Vec<InstructionRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<InstructionRow>>> {
-        Ok(Json(tables::instruction::list(state.store()).await?))
+        Ok(Json(tables::instruction::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -2053,7 +2053,7 @@ pub mod instruction {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<InstructionRow>> {
-        tables::instruction::get(state.store(), id)
+        tables::instruction::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no Instruction with id {id}")))
@@ -2065,7 +2065,7 @@ pub mod instruction {
         responses((status = 200, description = "The Instruction as stored, with the key the database gave it", body = InstructionRow)),
     )]
     async fn create(State(state): State<AppState>, Json(row): Json<InstructionRow>) -> ApiResult<Json<InstructionRow>> {
-        let id = tables::instruction::insert(state.store(), &row).await?;
+        let id = tables::instruction::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -2086,10 +2086,10 @@ pub mod instruction {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::instruction::get(state.store(), id).await?.is_none() {
+        if tables::instruction::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no Instruction with id {id}")));
         }
-        tables::instruction::update(state.store(), &row).await?;
+        tables::instruction::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -2101,7 +2101,7 @@ pub mod instruction {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::instruction::soft_delete(state.store(), id, true).await?;
+        tables::instruction::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -2119,7 +2119,7 @@ pub mod mash {
         responses((status = 200, description = "Every Mash row", body = Vec<MashRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<MashRow>>> {
-        Ok(Json(tables::mash::list(state.store()).await?))
+        Ok(Json(tables::mash::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -2131,7 +2131,7 @@ pub mod mash {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<MashRow>> {
-        tables::mash::get(state.store(), id)
+        tables::mash::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no Mash with id {id}")))
@@ -2143,7 +2143,7 @@ pub mod mash {
         responses((status = 200, description = "The Mash as stored, with the key the database gave it", body = MashRow)),
     )]
     async fn create(State(state): State<AppState>, Json(row): Json<MashRow>) -> ApiResult<Json<MashRow>> {
-        let id = tables::mash::insert(state.store(), &row).await?;
+        let id = tables::mash::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -2164,10 +2164,10 @@ pub mod mash {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::mash::get(state.store(), id).await?.is_none() {
+        if tables::mash::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no Mash with id {id}")));
         }
-        tables::mash::update(state.store(), &row).await?;
+        tables::mash::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -2179,7 +2179,7 @@ pub mod mash {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::mash::soft_delete(state.store(), id, true).await?;
+        tables::mash::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -2197,7 +2197,7 @@ pub mod mash_step {
         responses((status = 200, description = "Every MashStep row", body = Vec<MashStepRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<MashStepRow>>> {
-        Ok(Json(tables::mash_step::list(state.store()).await?))
+        Ok(Json(tables::mash_step::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -2209,7 +2209,7 @@ pub mod mash_step {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<MashStepRow>> {
-        tables::mash_step::get(state.store(), id)
+        tables::mash_step::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no MashStep with id {id}")))
@@ -2221,7 +2221,7 @@ pub mod mash_step {
         responses((status = 200, description = "The MashStep as stored, with the key the database gave it", body = MashStepRow)),
     )]
     async fn create(State(state): State<AppState>, Json(row): Json<MashStepRow>) -> ApiResult<Json<MashStepRow>> {
-        let id = tables::mash_step::insert(state.store(), &row).await?;
+        let id = tables::mash_step::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -2242,10 +2242,10 @@ pub mod mash_step {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::mash_step::get(state.store(), id).await?.is_none() {
+        if tables::mash_step::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no MashStep with id {id}")));
         }
-        tables::mash_step::update(state.store(), &row).await?;
+        tables::mash_step::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -2257,7 +2257,7 @@ pub mod mash_step {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::mash_step::soft_delete(state.store(), id, true).await?;
+        tables::mash_step::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -2275,7 +2275,7 @@ pub mod misc {
         responses((status = 200, description = "Every Misc row", body = Vec<MiscRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<MiscRow>>> {
-        Ok(Json(tables::misc::list(state.store()).await?))
+        Ok(Json(tables::misc::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -2287,7 +2287,7 @@ pub mod misc {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<MiscRow>> {
-        tables::misc::get(state.store(), id)
+        tables::misc::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no Misc with id {id}")))
@@ -2299,7 +2299,7 @@ pub mod misc {
         responses((status = 200, description = "The Misc as stored, with the key the database gave it", body = MiscRow)),
     )]
     async fn create(State(state): State<AppState>, Json(row): Json<MiscRow>) -> ApiResult<Json<MiscRow>> {
-        let id = tables::misc::insert(state.store(), &row).await?;
+        let id = tables::misc::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -2320,10 +2320,10 @@ pub mod misc {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::misc::get(state.store(), id).await?.is_none() {
+        if tables::misc::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no Misc with id {id}")));
         }
-        tables::misc::update(state.store(), &row).await?;
+        tables::misc::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -2335,7 +2335,7 @@ pub mod misc {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::misc::soft_delete(state.store(), id, true).await?;
+        tables::misc::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -2353,7 +2353,7 @@ pub mod misc_in_recipe {
         responses((status = 200, description = "Every RecipeAdditionMisc row", body = Vec<MiscInRecipeRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<MiscInRecipeRow>>> {
-        Ok(Json(tables::misc_in_recipe::list(state.store()).await?))
+        Ok(Json(tables::misc_in_recipe::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -2365,7 +2365,7 @@ pub mod misc_in_recipe {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<MiscInRecipeRow>> {
-        tables::misc_in_recipe::get(state.store(), id)
+        tables::misc_in_recipe::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no RecipeAdditionMisc with id {id}")))
@@ -2380,7 +2380,7 @@ pub mod misc_in_recipe {
         State(state): State<AppState>,
         Json(row): Json<MiscInRecipeRow>,
     ) -> ApiResult<Json<MiscInRecipeRow>> {
-        let id = tables::misc_in_recipe::insert(state.store(), &row).await?;
+        let id = tables::misc_in_recipe::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -2401,10 +2401,10 @@ pub mod misc_in_recipe {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::misc_in_recipe::get(state.store(), id).await?.is_none() {
+        if tables::misc_in_recipe::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no RecipeAdditionMisc with id {id}")));
         }
-        tables::misc_in_recipe::update(state.store(), &row).await?;
+        tables::misc_in_recipe::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -2416,7 +2416,7 @@ pub mod misc_in_recipe {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::misc_in_recipe::soft_delete(state.store(), id, true).await?;
+        tables::misc_in_recipe::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -2434,7 +2434,7 @@ pub mod misc_stock_purchase {
         responses((status = 200, description = "Every StockPurchaseMisc row", body = Vec<MiscStockPurchaseRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<MiscStockPurchaseRow>>> {
-        Ok(Json(tables::misc_stock_purchase::list(state.store()).await?))
+        Ok(Json(tables::misc_stock_purchase::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -2446,7 +2446,7 @@ pub mod misc_stock_purchase {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<MiscStockPurchaseRow>> {
-        tables::misc_stock_purchase::get(state.store(), id)
+        tables::misc_stock_purchase::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no StockPurchaseMisc with id {id}")))
@@ -2461,7 +2461,7 @@ pub mod misc_stock_purchase {
         State(state): State<AppState>,
         Json(row): Json<MiscStockPurchaseRow>,
     ) -> ApiResult<Json<MiscStockPurchaseRow>> {
-        let id = tables::misc_stock_purchase::insert(state.store(), &row).await?;
+        let id = tables::misc_stock_purchase::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -2482,10 +2482,10 @@ pub mod misc_stock_purchase {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::misc_stock_purchase::get(state.store(), id).await?.is_none() {
+        if tables::misc_stock_purchase::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no StockPurchaseMisc with id {id}")));
         }
-        tables::misc_stock_purchase::update(state.store(), &row).await?;
+        tables::misc_stock_purchase::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -2497,7 +2497,7 @@ pub mod misc_stock_purchase {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::misc_stock_purchase::soft_delete(state.store(), id, true).await?;
+        tables::misc_stock_purchase::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -2515,7 +2515,7 @@ pub mod misc_stock_use {
         responses((status = 200, description = "Every StockUseMisc row", body = Vec<MiscStockUseRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<MiscStockUseRow>>> {
-        Ok(Json(tables::misc_stock_use::list(state.store()).await?))
+        Ok(Json(tables::misc_stock_use::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -2527,7 +2527,7 @@ pub mod misc_stock_use {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<MiscStockUseRow>> {
-        tables::misc_stock_use::get(state.store(), id)
+        tables::misc_stock_use::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no StockUseMisc with id {id}")))
@@ -2542,7 +2542,7 @@ pub mod misc_stock_use {
         State(state): State<AppState>,
         Json(row): Json<MiscStockUseRow>,
     ) -> ApiResult<Json<MiscStockUseRow>> {
-        let id = tables::misc_stock_use::insert(state.store(), &row).await?;
+        let id = tables::misc_stock_use::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -2563,10 +2563,10 @@ pub mod misc_stock_use {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::misc_stock_use::get(state.store(), id).await?.is_none() {
+        if tables::misc_stock_use::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no StockUseMisc with id {id}")));
         }
-        tables::misc_stock_use::update(state.store(), &row).await?;
+        tables::misc_stock_use::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -2578,7 +2578,7 @@ pub mod misc_stock_use {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::misc_stock_use::soft_delete(state.store(), id, true).await?;
+        tables::misc_stock_use::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -2596,7 +2596,7 @@ pub mod recipe {
         responses((status = 200, description = "Every Recipe row", body = Vec<RecipeRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<RecipeRow>>> {
-        Ok(Json(tables::recipe::list(state.store()).await?))
+        Ok(Json(tables::recipe::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -2608,7 +2608,7 @@ pub mod recipe {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<RecipeRow>> {
-        tables::recipe::get(state.store(), id)
+        tables::recipe::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no Recipe with id {id}")))
@@ -2620,7 +2620,7 @@ pub mod recipe {
         responses((status = 200, description = "The Recipe as stored, with the key the database gave it", body = RecipeRow)),
     )]
     async fn create(State(state): State<AppState>, Json(row): Json<RecipeRow>) -> ApiResult<Json<RecipeRow>> {
-        let id = tables::recipe::insert(state.store(), &row).await?;
+        let id = tables::recipe::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -2641,10 +2641,10 @@ pub mod recipe {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::recipe::get(state.store(), id).await?.is_none() {
+        if tables::recipe::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no Recipe with id {id}")));
         }
-        tables::recipe::update(state.store(), &row).await?;
+        tables::recipe::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -2656,7 +2656,7 @@ pub mod recipe {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::recipe::soft_delete(state.store(), id, true).await?;
+        tables::recipe::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -2674,7 +2674,7 @@ pub mod style {
         responses((status = 200, description = "Every Style row", body = Vec<StyleRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<StyleRow>>> {
-        Ok(Json(tables::style::list(state.store()).await?))
+        Ok(Json(tables::style::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -2686,7 +2686,7 @@ pub mod style {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<StyleRow>> {
-        tables::style::get(state.store(), id)
+        tables::style::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no Style with id {id}")))
@@ -2698,7 +2698,7 @@ pub mod style {
         responses((status = 200, description = "The Style as stored, with the key the database gave it", body = StyleRow)),
     )]
     async fn create(State(state): State<AppState>, Json(row): Json<StyleRow>) -> ApiResult<Json<StyleRow>> {
-        let id = tables::style::insert(state.store(), &row).await?;
+        let id = tables::style::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -2719,10 +2719,10 @@ pub mod style {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::style::get(state.store(), id).await?.is_none() {
+        if tables::style::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no Style with id {id}")));
         }
-        tables::style::update(state.store(), &row).await?;
+        tables::style::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -2734,7 +2734,7 @@ pub mod style {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::style::soft_delete(state.store(), id, true).await?;
+        tables::style::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -2752,7 +2752,7 @@ pub mod water {
         responses((status = 200, description = "Every Water row", body = Vec<WaterRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<WaterRow>>> {
-        Ok(Json(tables::water::list(state.store()).await?))
+        Ok(Json(tables::water::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -2764,7 +2764,7 @@ pub mod water {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<WaterRow>> {
-        tables::water::get(state.store(), id)
+        tables::water::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no Water with id {id}")))
@@ -2776,7 +2776,7 @@ pub mod water {
         responses((status = 200, description = "The Water as stored, with the key the database gave it", body = WaterRow)),
     )]
     async fn create(State(state): State<AppState>, Json(row): Json<WaterRow>) -> ApiResult<Json<WaterRow>> {
-        let id = tables::water::insert(state.store(), &row).await?;
+        let id = tables::water::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -2797,10 +2797,10 @@ pub mod water {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::water::get(state.store(), id).await?.is_none() {
+        if tables::water::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no Water with id {id}")));
         }
-        tables::water::update(state.store(), &row).await?;
+        tables::water::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -2812,7 +2812,7 @@ pub mod water {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::water::soft_delete(state.store(), id, true).await?;
+        tables::water::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -2830,7 +2830,7 @@ pub mod yeast {
         responses((status = 200, description = "Every Yeast row", body = Vec<YeastRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<YeastRow>>> {
-        Ok(Json(tables::yeast::list(state.store()).await?))
+        Ok(Json(tables::yeast::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -2842,7 +2842,7 @@ pub mod yeast {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<YeastRow>> {
-        tables::yeast::get(state.store(), id)
+        tables::yeast::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no Yeast with id {id}")))
@@ -2854,7 +2854,7 @@ pub mod yeast {
         responses((status = 200, description = "The Yeast as stored, with the key the database gave it", body = YeastRow)),
     )]
     async fn create(State(state): State<AppState>, Json(row): Json<YeastRow>) -> ApiResult<Json<YeastRow>> {
-        let id = tables::yeast::insert(state.store(), &row).await?;
+        let id = tables::yeast::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -2875,10 +2875,10 @@ pub mod yeast {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::yeast::get(state.store(), id).await?.is_none() {
+        if tables::yeast::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no Yeast with id {id}")));
         }
-        tables::yeast::update(state.store(), &row).await?;
+        tables::yeast::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -2890,7 +2890,7 @@ pub mod yeast {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::yeast::soft_delete(state.store(), id, true).await?;
+        tables::yeast::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -2908,7 +2908,7 @@ pub mod yeast_in_recipe {
         responses((status = 200, description = "Every RecipeAdditionYeast row", body = Vec<YeastInRecipeRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<YeastInRecipeRow>>> {
-        Ok(Json(tables::yeast_in_recipe::list(state.store()).await?))
+        Ok(Json(tables::yeast_in_recipe::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -2920,7 +2920,7 @@ pub mod yeast_in_recipe {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<YeastInRecipeRow>> {
-        tables::yeast_in_recipe::get(state.store(), id)
+        tables::yeast_in_recipe::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no RecipeAdditionYeast with id {id}")))
@@ -2935,7 +2935,7 @@ pub mod yeast_in_recipe {
         State(state): State<AppState>,
         Json(row): Json<YeastInRecipeRow>,
     ) -> ApiResult<Json<YeastInRecipeRow>> {
-        let id = tables::yeast_in_recipe::insert(state.store(), &row).await?;
+        let id = tables::yeast_in_recipe::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -2956,10 +2956,10 @@ pub mod yeast_in_recipe {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::yeast_in_recipe::get(state.store(), id).await?.is_none() {
+        if tables::yeast_in_recipe::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no RecipeAdditionYeast with id {id}")));
         }
-        tables::yeast_in_recipe::update(state.store(), &row).await?;
+        tables::yeast_in_recipe::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -2971,7 +2971,7 @@ pub mod yeast_in_recipe {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::yeast_in_recipe::soft_delete(state.store(), id, true).await?;
+        tables::yeast_in_recipe::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -2989,7 +2989,7 @@ pub mod yeast_stock_purchase {
         responses((status = 200, description = "Every StockPurchaseYeast row", body = Vec<YeastStockPurchaseRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<YeastStockPurchaseRow>>> {
-        Ok(Json(tables::yeast_stock_purchase::list(state.store()).await?))
+        Ok(Json(tables::yeast_stock_purchase::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -3001,7 +3001,7 @@ pub mod yeast_stock_purchase {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<YeastStockPurchaseRow>> {
-        tables::yeast_stock_purchase::get(state.store(), id)
+        tables::yeast_stock_purchase::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no StockPurchaseYeast with id {id}")))
@@ -3016,7 +3016,7 @@ pub mod yeast_stock_purchase {
         State(state): State<AppState>,
         Json(row): Json<YeastStockPurchaseRow>,
     ) -> ApiResult<Json<YeastStockPurchaseRow>> {
-        let id = tables::yeast_stock_purchase::insert(state.store(), &row).await?;
+        let id = tables::yeast_stock_purchase::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -3037,10 +3037,10 @@ pub mod yeast_stock_purchase {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::yeast_stock_purchase::get(state.store(), id).await?.is_none() {
+        if tables::yeast_stock_purchase::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no StockPurchaseYeast with id {id}")));
         }
-        tables::yeast_stock_purchase::update(state.store(), &row).await?;
+        tables::yeast_stock_purchase::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -3052,7 +3052,7 @@ pub mod yeast_stock_purchase {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::yeast_stock_purchase::soft_delete(state.store(), id, true).await?;
+        tables::yeast_stock_purchase::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }
@@ -3070,7 +3070,7 @@ pub mod yeast_stock_use {
         responses((status = 200, description = "Every StockUseYeast row", body = Vec<YeastStockUseRow>)),
     )]
     async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<YeastStockUseRow>>> {
-        Ok(Json(tables::yeast_stock_use::list(state.store()).await?))
+        Ok(Json(tables::yeast_stock_use::list(&state.store()?).await?))
     }
 
     #[utoipa::path(
@@ -3082,7 +3082,7 @@ pub mod yeast_stock_use {
         ),
     )]
     async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<YeastStockUseRow>> {
-        tables::yeast_stock_use::get(state.store(), id)
+        tables::yeast_stock_use::get(&state.store()?, id)
             .await?
             .map(Json)
             .ok_or_else(|| ApiError::NotFound(format!("no StockUseYeast with id {id}")))
@@ -3097,7 +3097,7 @@ pub mod yeast_stock_use {
         State(state): State<AppState>,
         Json(row): Json<YeastStockUseRow>,
     ) -> ApiResult<Json<YeastStockUseRow>> {
-        let id = tables::yeast_stock_use::insert(state.store(), &row).await?;
+        let id = tables::yeast_stock_use::insert(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -3118,10 +3118,10 @@ pub mod yeast_stock_use {
         // The key in the path is the one that counts; a body claiming another is a
         // mistake rather than a way to move a row.
         row.id = id;
-        if tables::yeast_stock_use::get(state.store(), id).await?.is_none() {
+        if tables::yeast_stock_use::get(&state.store()?, id).await?.is_none() {
             return Err(ApiError::NotFound(format!("no StockUseYeast with id {id}")));
         }
-        tables::yeast_stock_use::update(state.store(), &row).await?;
+        tables::yeast_stock_use::update(&state.store()?, &row).await?;
         read(State(state), Path(id)).await
     }
 
@@ -3133,7 +3133,7 @@ pub mod yeast_stock_use {
     async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<axum::http::StatusCode> {
         // Deleting is soft: the row stays so that anything referring to it still
         // resolves, and is simply hidden from the lists.
-        tables::yeast_stock_use::soft_delete(state.store(), id, true).await?;
+        tables::yeast_stock_use::soft_delete(&state.store()?, id, true).await?;
         Ok(axum::http::StatusCode::NO_CONTENT)
     }
 }

@@ -287,6 +287,7 @@ dependencies = [
  "axum",
  "bt-auth",
  "bt-calc",
+ "bt-config",
  "bt-format",
  "bt-measure",
  "bt-model",

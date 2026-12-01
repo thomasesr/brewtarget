@@ -23,8 +23,12 @@ use std::path::PathBuf;
 /// than one it has to keep asking about -- see [`Config::from_environment`].
 #[derive(Debug, Clone)]
 pub struct Config {
-    /// Where the brewing data lives.
-    pub database_url: String,
+    /// Where the brewing data lives, or `None` if nobody has said yet.
+    ///
+    /// An option rather than a default, because "nobody has said" is a state this server has to
+    /// be able to be in: it is what separates starting up and serving a setup page from opening
+    /// a database.
+    pub database_url: Option<String>,
     /// Where the files that ship with the application are.  Read, never written -- in a
     /// container this is part of the image.
     pub data_directory: PathBuf,
@@ -55,12 +59,6 @@ pub struct Config {
     pub trust_proxy: bool,
 }
 
-/// What a server falls back to when nothing has said where its data is.
-///
-/// Phase 11 step 2 replaces this with a server that starts unconfigured and serves a setup page.
-/// Until then, this keeps the behaviour this binary has always had.
-const HISTORICAL_DEFAULT: &str = "sqlite://brewtarget.sqlite";
-
 impl Config {
     /// Read the configuration: environment, then file, then default.
     pub fn from_environment() -> Self {
@@ -72,7 +70,7 @@ impl Config {
         });
         let settings = loaded.settings();
         Config {
-            database_url: settings.database_url.clone().unwrap_or_else(|| HISTORICAL_DEFAULT.to_owned()),
+            database_url: settings.database_url.clone(),
             data_directory: settings.data_directory.clone(),
             state_directory: settings.state_directory.clone(),
             assets_directory: settings.assets_directory.clone(),

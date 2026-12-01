@@ -32,8 +32,12 @@ fn locked(message: String) -> Response {
 }
 
 async fn is_locked(state: &AppState, recipe_id: Option<i32>) -> bool {
+    // A server with no database has no locked recipes in it.  The request this is guarding will
+    // be told there is no database by whoever it reaches; that is not this layer's sentence to
+    // say, and saying "nothing is locked" does not let anything through that was not already.
+    let Ok(store) = state.store() else { return false };
     match recipe_id {
-        Some(recipe_id) => bt_store::recipes::is_locked(state.store(), recipe_id).await.unwrap_or(false),
+        Some(recipe_id) => bt_store::recipes::is_locked(&store, recipe_id).await.unwrap_or(false),
         None => false,
     }
 }
@@ -83,7 +87,10 @@ pub async fn lock_guard(State(state): State<AppState>, request: Request, next: N
     // for a create it is the `recipe_id` in the body.
     if let Some((_, column)) = bt_store::recipes::OWNED_BY_RECIPE.iter().find(|(name, _)| *name == table) {
         let recipe_id = match id {
-            Some(id) => bt_store::recipes::owning_recipe(state.store(), table, id).await.unwrap_or(None),
+            Some(id) => match state.store() {
+                Ok(store) => bt_store::recipes::owning_recipe(&store, table, id).await.unwrap_or(None),
+                Err(_) => None,
+            },
             None => {
                 let (request, body) = buffered(request).await;
                 let recipe_id =

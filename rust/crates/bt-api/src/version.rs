@@ -54,9 +54,11 @@ async fn parts_and_body(request: Request) -> (Parts, serde_json::Value) {
 /// Snapshot a recipe before the request is allowed to change it, where it needs one, and return
 /// the snapshot's key.
 async fn snapshot_if_needed(state: &AppState, recipe_id: i32) -> Option<i32> {
-    if bt_store::recipes::needs_snapshot(state.store(), recipe_id).await.unwrap_or(false) {
+    // No database means no recipe to snapshot, and the request behind this will say so itself.
+    let store = state.store().ok()?;
+    if bt_store::recipes::needs_snapshot(&store, recipe_id).await.unwrap_or(false) {
         let today = chrono::Local::now().date_naive();
-        bt_store::recipes::snapshot(state.store(), recipe_id, today).await.ok()
+        bt_store::recipes::snapshot(&store, recipe_id, today).await.ok()
     } else {
         None
     }
@@ -102,7 +104,10 @@ pub async fn version_guard(state: State<AppState>, request: Request, next: Next)
     // for a create it is the `recipe_id` in the body.
     if VERSIONED_TABLES.contains(&table) {
         let recipe_id = match id {
-            Some(id) => bt_store::recipes::owning_recipe(state.store(), table, id).await.unwrap_or(None),
+            Some(id) => match state.store() {
+                Ok(store) => bt_store::recipes::owning_recipe(&store, table, id).await.unwrap_or(None),
+                Err(_) => None,
+            },
             None => {
                 let (request, body) = buffered(request).await;
                 let recipe_id =
@@ -121,7 +126,10 @@ pub async fn version_guard(state: State<AppState>, request: Request, next: Next)
     // A mash, boil or fermentation step: version every recipe using the profile it belongs to.
     if let Some((_, owner_column)) = STEP_TABLES.iter().find(|(name, _)| *name == table) {
         let owner_id = match id {
-            Some(id) => bt_store::recipes::step_owner(state.store(), table, id).await.unwrap_or(None),
+            Some(id) => match state.store() {
+                Ok(store) => bt_store::recipes::step_owner(&store, table, id).await.unwrap_or(None),
+                Err(_) => None,
+            },
             None => {
                 let (request, body) = buffered(request).await;
                 let owner_id =
@@ -142,7 +150,9 @@ pub async fn version_guard(state: State<AppState>, request: Request, next: Next)
 
 /// Snapshot every recipe that uses a profile, where it needs one.
 async fn snapshot_profile(state: &AppState, table: &str, owner_id: i32) {
-    let recipes = bt_store::recipes::recipes_using_profile(state.store(), table, owner_id).await.unwrap_or_default();
+    // No database means no recipes using the profile, and the request will say so for itself.
+    let Ok(store) = state.store() else { return };
+    let recipes = bt_store::recipes::recipes_using_profile(&store, table, owner_id).await.unwrap_or_default();
     for recipe_id in recipes {
         snapshot_if_needed(state, recipe_id).await;
     }

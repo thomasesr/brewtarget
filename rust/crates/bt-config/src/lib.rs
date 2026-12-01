@@ -156,8 +156,22 @@ impl Config {
         Self::resolve(&|name| std::env::var(name).ok())
     }
 
+    /// As [`Config::load`], but for a state directory the caller already knows.
+    ///
+    /// The server resolved where things are written when it started; a request that wants to
+    /// write the configuration should use that rather than asking the environment again, which
+    /// is how a file ends up next to whatever the working directory happened to be.
+    pub fn load_at(state_directory: &Path) -> Result<Self, ConfigError> {
+        Self::resolve_at(Some(state_directory), &|name| std::env::var(name).ok())
+    }
+
     /// As [`Config::load`], against a given environment.
     pub fn resolve(environment: Environment<'_>) -> Result<Self, ConfigError> {
+        Self::resolve_at(None, environment)
+    }
+
+    /// The whole of it: where the file is, and what the environment says.
+    pub fn resolve_at(state_directory: Option<&Path>, environment: Environment<'_>) -> Result<Self, ConfigError> {
         let mut from_env = BTreeSet::new();
         let mut took = |name: &'static str| -> Option<String> {
             let value = environment(name);
@@ -169,16 +183,23 @@ impl Config {
 
         // The state directory first, because the file lives in it and cannot say where it is.
         let defaults = Settings::default();
-        let state_directory =
-            took("BT_STATE_DIR").map(PathBuf::from).unwrap_or_else(|| defaults.state_directory.clone());
+        let from_environment = took("BT_STATE_DIR").map(PathBuf::from);
+        let state_directory = state_directory
+            .map(Path::to_path_buf)
+            .or(from_environment)
+            .unwrap_or_else(|| defaults.state_directory.clone());
         let path = state_directory.join(FILE_NAME);
         let file = read_file(&path)?;
 
         let settings = Settings {
             database_url: took("BT_DB_URL").or_else(|| file.database.url.clone()),
+            // Beside the state directory rather than wherever the process happened to be
+            // started.  A relative default means a server launched from a different directory
+            // silently finds a different, empty set of accounts, which reads as "everybody's
+            // account vanished" and is a miserable thing to work out.
             auth_database_url: took("BT_AUTH_DB_URL")
                 .or_else(|| file.database.auth_url.clone())
-                .unwrap_or(defaults.auth_database_url),
+                .unwrap_or_else(|| default_auth_url(&state_directory)),
             provision_database_url: took("BT_PROVISION_DB_URL").or_else(|| file.database.provision_url.clone()),
             data_directory: took("BT_DATA_DIR").map(PathBuf::from).unwrap_or(defaults.data_directory),
             state_directory,
@@ -305,4 +326,10 @@ impl Config {
     pub fn as_file(&self) -> &FileConfig {
         &self.file
     }
+}
+
+/// Where accounts live when nobody has said: beside everything else that gets written.
+fn default_auth_url(state_directory: &Path) -> String {
+    let path = state_directory.join("auth.sqlite");
+    format!("sqlite://{}", path.display())
 }

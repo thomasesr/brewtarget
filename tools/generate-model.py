@@ -820,7 +820,7 @@ def generate_routes(schema: dict) -> str:
             f'        responses((status = 200, description = "Every {singular} row", body = Vec<{struct}>)),',
             "    )]",
             f"    async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<{struct}>>> {{",
-            f"        Ok(Json(tables::{module}::list(state.store()).await?))",
+            f"        Ok(Json(tables::{module}::list(&state.store()?).await?))",
             "    }",
             "",
             "    #[utoipa::path(",
@@ -832,7 +832,7 @@ def generate_routes(schema: dict) -> str:
             "        ),",
             "    )]",
             f"    async fn read(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<{struct}>> {{",
-            f"        tables::{module}::get(state.store(), id)",
+            f"        tables::{module}::get(&state.store()?, id)",
             "            .await?",
             "            .map(Json)",
             f'            .ok_or_else(|| ApiError::NotFound(format!("no {singular} with id {{id}}")))',
@@ -844,7 +844,7 @@ def generate_routes(schema: dict) -> str:
             f'        responses((status = 200, description = "The {singular} as stored, with the key the database gave it", body = {struct})),',
             "    )]",
             f"    async fn create(State(state): State<AppState>, Json(row): Json<{struct}>) -> ApiResult<Json<{struct}>> {{",
-            f"        let id = tables::{module}::insert(state.store(), &row).await?;",
+            f"        let id = tables::{module}::insert(&state.store()?, &row).await?;",
             f"        read(State(state), Path(id)).await",
             "    }",
             "",
@@ -865,10 +865,10 @@ def generate_routes(schema: dict) -> str:
             "        // The key in the path is the one that counts; a body claiming another is a",
             "        // mistake rather than a way to move a row.",
             "        row.id = id;",
-            f"        if tables::{module}::get(state.store(), id).await?.is_none() {{",
+            f"        if tables::{module}::get(&state.store()?, id).await?.is_none() {{",
             f'            return Err(ApiError::NotFound(format!("no {singular} with id {{id}}")));',
             "        }",
-            f"        tables::{module}::update(state.store(), &row).await?;",
+            f"        tables::{module}::update(&state.store()?, &row).await?;",
             f"        read(State(state), Path(id)).await",
             "    }",
             "",
@@ -883,10 +883,10 @@ def generate_routes(schema: dict) -> str:
             out += [
                 "        // Deleting is soft: the row stays so that anything referring to it still",
                 "        // resolves, and is simply hidden from the lists.",
-                f"        tables::{module}::soft_delete(state.store(), id, true).await?;",
+                f"        tables::{module}::soft_delete(&state.store()?, id, true).await?;",
             ]
         else:
-            out += [f"        tables::{module}::delete(state.store(), id).await?;"]
+            out += [f"        tables::{module}::delete(&state.store()?, id).await?;"]
         out += [
             "        Ok(axum::http::StatusCode::NO_CONTENT)",
             "    }",

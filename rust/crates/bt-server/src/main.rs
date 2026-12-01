@@ -18,8 +18,6 @@ use std::net::SocketAddr;
 
 use axum::Router;
 use bt_api::{AppState, api};
-use bt_schema::Namespace;
-use bt_store::Store;
 use config::Config;
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::trace::TraceLayer;
@@ -37,23 +35,22 @@ async fn main() -> anyhow::Result<()> {
     report_build();
     warn_if_exposed(&config);
 
-    let store = Store::connect(&config.database_url).await?;
-    let version = store.prepare(&Namespace::Default).await?;
-    tracing::info!(schema_version = version, url = %redacted(&config.database_url), "database ready");
-
-    if config.load_default_content {
-        match bt_store::default_content::load(&store, &config.data_directory).await {
-            Ok(bt_store::default_content::Loaded::NothingToDo { version }) => {
-                tracing::info!(content_version = version, "default content already loaded");
-            }
-            Ok(bt_store::default_content::Loaded::UpTo { version, files, rows_written }) => {
-                tracing::info!(content_version = version, files = files.len(), rows_written, "loaded default content");
-            }
-            // A database that will not seed is still a database that works, so this is reported
-            // rather than fatal.
-            Err(error) => tracing::warn!(%error, "could not load the default content"),
+    // A server nobody has told where to put anything starts anyway, and says so.  Refusing to
+    // start would leave the person who has to fix it with a log line and no page.
+    let opened = match &config.database_url {
+        Some(url) => Some(
+            bt_api::setup::open(url, &config.data_directory, config.load_default_content)
+                .await
+                .map_err(|error| anyhow::anyhow!("{error}"))?,
+        ),
+        None => {
+            tracing::warn!(
+                "no database is configured: set BT_DB_URL, or open this server in a browser and \
+                 it will ask. Until then it serves only the page that asks."
+            );
+            None
         }
-    }
+    };
 
     // One call in both builds: the standalone one opens nothing and hands back an authority that
     // answers "the local brewer" to every question, so this file never learns which build it is.
@@ -74,8 +71,11 @@ async fn main() -> anyhow::Result<()> {
 
     bt_api::principal::start_housekeeping(&authority, config.audit_retain_days);
 
-    let state = AppState::with_state_directory(store, &config.data_directory, &config.state_directory)
-        .with_authority(authority);
+    let state = match opened {
+        Some(store) => AppState::with_state_directory(store, &config.data_directory, &config.state_directory),
+        None => AppState::unconfigured(&config.data_directory, &config.state_directory),
+    }
+    .with_authority(authority);
     let app = api(state).merge(sounds(&config)).merge(frontend(&config)).layer(TraceLayer::new_for_http());
 
     let address = SocketAddr::new(config.bind, config.port);
@@ -142,17 +142,5 @@ fn warn_if_exposed(config: &Config) {
             "this build has NO AUTHENTICATION: anyone who can reach this address has full control \
              of the database, including deleting it. Do not run it on a shared or public network."
         );
-    }
-}
-
-/// A database URL with any password taken out, for logging.
-fn redacted(url: &str) -> String {
-    // Everything between "://" and the "@" is credentials.
-    let Some((scheme, rest)) = url.split_once("://") else {
-        return url.to_owned();
-    };
-    match rest.split_once('@') {
-        Some((_, host)) => format!("{scheme}://***@{host}"),
-        None => url.to_owned(),
     }
 }

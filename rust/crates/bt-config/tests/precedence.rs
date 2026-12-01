@@ -152,3 +152,15 @@ fn a_file_that_is_not_toml_is_said_so_rather_than_ignored() {
     // something other than what it was told.
     assert!(matches!(refused, Err(bt_config::ConfigError::Unparsable { .. })), "{refused:?}");
 }
+
+#[test]
+fn accounts_live_beside_everything_else_that_is_written() {
+    let state = somewhere("auth-path", None);
+    let config = load(&[("BT_STATE_DIR", state.to_str().unwrap())]);
+
+    // Not relative to wherever the process was started from.  That default meant a server
+    // launched from a different directory found a different, empty set of accounts, which
+    // reads as every account having vanished.
+    let expected = format!("sqlite://{}", state.join("auth.sqlite").display());
+    assert_eq!(config.settings().auth_database_url, expected);
+}

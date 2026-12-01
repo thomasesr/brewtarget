@@ -40,7 +40,7 @@ pub fn routes() -> Router<AppState> {
 }
 
 async fn load(state: &AppState, id: i32) -> ApiResult<Recipe> {
-    bt_store::recipes::load(state.store(), id)
+    bt_store::recipes::load(&state.store()?, id)
         .await?
         .ok_or_else(|| ApiError::NotFound(format!("no recipe with id {id}")))
 }
@@ -162,7 +162,7 @@ async fn create(State(state): State<AppState>, Json(new): Json<NewRecipe>) -> Ap
     if new.name.trim().is_empty() {
         return Err(ApiError::BadRequest("a recipe needs a name".to_owned()));
     }
-    Ok(Json(bt_store::recipes::create(state.store(), &new).await?))
+    Ok(Json(bt_store::recipes::create(&state.store()?, &new).await?))
 }
 
 #[utoipa::path(
@@ -183,7 +183,7 @@ async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult
         return Err(ApiError::Locked(format!("recipe {id} is locked")));
     }
     let cascade = state.preferences().delete_snapshots;
-    bt_store::recipes::delete(state.store(), id, cascade).await?;
+    bt_store::recipes::delete(&state.store()?, id, cascade).await?;
     Ok(axum::http::StatusCode::NO_CONTENT)
 }
 
@@ -224,7 +224,7 @@ async fn generate_instructions(
         })
         .collect();
 
-    Ok(Json(bt_store::recipes::set_instructions(state.store(), id, &written).await?))
+    Ok(Json(bt_store::recipes::set_instructions(&state.store()?, id, &written).await?))
 }
 
 #[utoipa::path(
@@ -255,7 +255,7 @@ async fn brew(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<J
     let log = bt_calc::brewlog::defaults(&recipe, &figures);
 
     let today = chrono::Local::now().date_naive();
-    Ok(Json(bt_store::recipes::brew(state.store(), id, &log, today).await?))
+    Ok(Json(bt_store::recipes::brew(&state.store()?, id, &log, today).await?))
 }
 
 #[utoipa::path(
@@ -274,7 +274,7 @@ async fn brew(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<J
 async fn copy(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<Recipe>> {
     load(&state, id).await?;
     let today = chrono::Local::now().date_naive();
-    Ok(Json(bt_store::recipes::copy(state.store(), id, today).await?))
+    Ok(Json(bt_store::recipes::copy(&state.store()?, id, today).await?))
 }
 
 #[utoipa::path(
@@ -287,7 +287,7 @@ async fn copy(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<J
 /// snapshots newer recipes descend from) unless "show snapshots by default" is chosen.
 async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<RecipeRow>>> {
     let show_snapshots = state.preferences().show_snapshots;
-    Ok(Json(bt_store::recipes::list(state.store(), show_snapshots).await?))
+    Ok(Json(bt_store::recipes::list(&state.store()?, show_snapshots).await?))
 }
 
 #[utoipa::path(
@@ -302,7 +302,7 @@ async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<RecipeRow>>> 
 async fn snapshot(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<Recipe>> {
     load(&state, id).await?;
     let today = chrono::Local::now().date_naive();
-    let snapshot_id = bt_store::recipes::snapshot(state.store(), id, today).await?;
+    let snapshot_id = bt_store::recipes::snapshot(&state.store()?, id, today).await?;
     Ok(Json(load(&state, snapshot_id).await?))
 }
 
@@ -317,7 +317,7 @@ async fn snapshot(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResu
 /// The older versions a recipe descends from, oldest first.
 async fn ancestors(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<Vec<RecipeRow>>> {
     load(&state, id).await?;
-    Ok(Json(bt_store::recipes::ancestors(state.store(), id).await?))
+    Ok(Json(bt_store::recipes::ancestors(&state.store()?, id).await?))
 }
 
 #[utoipa::path(
@@ -331,7 +331,7 @@ async fn ancestors(State(state): State<AppState>, Path(id): Path<i32>) -> ApiRes
 /// The snapshots newer versions were cut from this recipe as.
 async fn descendants(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<Vec<RecipeRow>>> {
     load(&state, id).await?;
-    Ok(Json(bt_store::recipes::descendants(state.store(), id).await?))
+    Ok(Json(bt_store::recipes::descendants(&state.store()?, id).await?))
 }
 
 /// The recipe routes, for the API description.

@@ -93,6 +93,8 @@ pub fn api(state: AppState) -> Router {
         // the routes that give you one.
         .route("/healthz", get(healthz))
         .route("/api/auth/status", get(auth_status))
+        // Telling a server where its data goes is necessarily done before it has any.
+        .merge(crate::setup::routes())
         .merge(crate::principal::routes())
         .nest("/api", guarded)
         .with_state(state)

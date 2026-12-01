@@ -36,6 +36,13 @@ pub struct Preferences {
     pub show_snapshots: bool,
 }
 
+impl Inner {
+    /// The store, cloned out so the lock is not held across anything that awaits.
+    fn opened(&self) -> Option<Store> {
+        self.store.read().expect("the store lock").clone()
+    }
+}
+
 /// Everything the routes share.
 #[derive(Clone)]
 pub struct AppState {
@@ -43,7 +50,16 @@ pub struct AppState {
 }
 
 struct Inner {
-    store: Store,
+    /// The brewing database, once there is one.
+    ///
+    /// Behind a lock and an option because a server may be running before anybody has said
+    /// where its data goes: it starts, serves the page that asks, and has a store installed
+    /// without being restarted.  Telling somebody to restart a thing they have just configured
+    /// through its own web page is an admission that the page did not work.
+    ///
+    /// Read by cloning the handle out and letting the guard go, never by holding it across an
+    /// await.  `Store` is a pool behind an `Arc`, so cloning one is cheap.
+    store: std::sync::RwLock<Option<Store>>,
     /// What turns a request into a [`crate::Principal`].
     ///
     /// `None` is a build with accounts that was never told where they live, and it refuses every
@@ -83,7 +99,7 @@ impl AppState {
     ) -> Self {
         Self {
             inner: Arc::new(Inner {
-                store,
+                store: std::sync::RwLock::new(Some(store)),
                 authority: crate::principal::unconfigured(),
                 data_directory: data_directory.into(),
                 state_directory: state_directory.into(),
@@ -101,13 +117,42 @@ impl AppState {
         let inner = self.inner;
         AppState {
             inner: Arc::new(Inner {
-                store: inner.store.clone(),
+                store: std::sync::RwLock::new(inner.opened()),
                 authority: Some(authority),
                 data_directory: inner.data_directory.clone(),
                 state_directory: inner.state_directory.clone(),
                 preferences_lock: tokio::sync::Mutex::default(),
             }),
         }
+    }
+
+    /// A server that has not been told where its data goes.
+    ///
+    /// It starts, and every route that needs a database answers that there is not one yet. The
+    /// setup page is the one that does not.
+    pub fn unconfigured(
+        data_directory: impl Into<std::path::PathBuf>,
+        state_directory: impl Into<std::path::PathBuf>,
+    ) -> Self {
+        AppState {
+            inner: Arc::new(Inner {
+                store: std::sync::RwLock::new(None),
+                authority: crate::principal::unconfigured(),
+                data_directory: data_directory.into(),
+                state_directory: state_directory.into(),
+                preferences_lock: tokio::sync::Mutex::default(),
+            }),
+        }
+    }
+
+    /// Hand this server its brewing database, or a different one.
+    pub fn install_store(&self, store: Store) {
+        *self.inner.store.write().expect("the store lock") = Some(store);
+    }
+
+    /// Whether this server has a brewing database yet.
+    pub fn is_configured(&self) -> bool {
+        self.inner.opened().is_some()
     }
 
     /// What resolves who is asking, if this server was given one.
@@ -122,10 +167,12 @@ impl AppState {
 
     /// The store this request should act on.
     ///
-    /// Stage 2 replaces the body of this with a lookup keyed by the authenticated account; every
-    /// handler already asks for its store this way, so none of them change.
-    pub fn store(&self) -> &Store {
-        &self.inner.store
+    /// A result rather than a handle, because there are two ways there may not be one: a server
+    /// nobody has configured yet, and -- once Phase 11 lands -- a brewery whose library is still
+    /// being prepared. Every handler already asks for its store this way, so when the body of
+    /// this becomes a lookup keyed by the asking account, none of them change.
+    pub fn store(&self) -> Result<Store, crate::ApiError> {
+        self.inner.opened().ok_or_else(|| crate::ApiError::Unavailable("this server has no database yet".to_owned()))
     }
 
     /// What the brewer has chosen, read fresh.
