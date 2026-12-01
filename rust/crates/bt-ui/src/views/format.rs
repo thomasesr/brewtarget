@@ -143,6 +143,19 @@ pub fn color_srm(lovibond: Option<f64>) -> String {
     }
 }
 
+/// A moment recorded by the server, as a date and a time.
+///
+/// Shown in UTC and labelled as such.  The server records UTC milliseconds, and turning that
+/// into the reader's own zone needs the browser's clock, which the desktop build does not have
+/// in the same form -- so rather than being right in one build and wrong in the other, it says
+/// which zone it means.
+pub fn moment(at_ms: i64) -> String {
+    match chrono::DateTime::from_timestamp_millis(at_ms) {
+        Some(moment) => moment.format("%Y-%m-%d %H:%M UTC").to_string(),
+        None => String::new(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use bt_model::enums::{FermentableType, MashStepType};

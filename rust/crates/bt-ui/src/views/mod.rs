@@ -10,7 +10,9 @@
 //! The screens.
 
 pub mod account;
+pub mod accounts_admin;
 pub mod additions;
+pub mod audit;
 pub mod brewday;
 pub mod brewlog;
 pub mod catalogue_index;
@@ -387,7 +389,9 @@ fn ModernShell() -> Element {
     let on_ingredients = matches!(route, Route::Ingredients {} | Route::Catalogue { .. });
     let on_tools = matches!(route, Route::ToolsIndex {} | Route::Tools { .. });
 
-    let signed_in = session::Session(use_context::<Signal<session::SessionState>>()).get().me.is_some();
+    let whoever = session::Session(use_context::<Signal<session::SessionState>>()).get().me;
+    let signed_in = whoever.is_some();
+    let is_admin = whoever.as_ref().map(crate::client::Me::is_admin).unwrap_or(false);
 
     let menu_label = t!("nav-menu");
     let sections_label = t!("nav-sections");
@@ -478,6 +482,24 @@ fn ModernShell() -> Element {
                                 to: Route::Account {},
                                 class: if matches!(route, Route::Account {}) { "bt-nav-item bt-chosen" } else { "bt-nav-item" },
                                 {t!("nav-account")}
+                            }
+                        }
+                        // Only an admin is offered these, and only an admin is given them: the
+                        // server refuses either way, which is what makes hiding them a courtesy.
+                        if is_admin {
+                            li {
+                                Link {
+                                    to: Route::Accounts {},
+                                    class: if matches!(route, Route::Accounts {}) { "bt-nav-item bt-chosen" } else { "bt-nav-item" },
+                                    {t!("nav-accounts")}
+                                }
+                            }
+                            li {
+                                Link {
+                                    to: Route::Audit {},
+                                    class: if matches!(route, Route::Audit {}) { "bt-nav-item bt-chosen" } else { "bt-nav-item" },
+                                    {t!("nav-audit")}
+                                }
                             }
                         }
                         li { account::SignOutButton { class: "bt-nav-item bt-nav-action".to_owned() } }

@@ -593,3 +593,95 @@ impl Client {
         Err(ApiError::Refused { status: status.as_u16(), kind: refusal.kind, message: refusal.message })
     }
 }
+
+/// One row of the audit log, as an admin reads it.
+///
+/// Mirrors `bt_api::accounts_api::AuditRecord`.  `session_ref` is not among its fields: the
+/// server stores it and never serves it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct AuditRecord {
+    pub id: i64,
+    pub at: i64,
+    pub actor_id: Option<i64>,
+    pub actor_label: Option<String>,
+    pub action: String,
+    pub outcome: String,
+    pub ip: Option<String>,
+    pub user_agent: Option<String>,
+    pub target_type: Option<String>,
+    pub target_id: Option<String>,
+    pub detail: Option<String>,
+}
+
+/// A page of the log, and how to ask for the one after it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct AuditPage {
+    pub events: Vec<AuditRecord>,
+    pub next: Option<i64>,
+}
+
+impl Client {
+    /// Every account.  Admin only; the server refuses anyone else.
+    pub async fn accounts(&self) -> Result<Vec<Me>, ApiError> {
+        self.get("/accounts").await
+    }
+
+    /// Make an account.  `role` is `admin`, `user` or `viewer`.
+    pub async fn create_account(
+        &self,
+        username: &str,
+        password: &str,
+        role: &str,
+        email: &str,
+    ) -> Result<Me, ApiError> {
+        self.send(
+            reqwest::Method::POST,
+            "/accounts",
+            &serde_json::json!({
+                "username": username,
+                "password": password,
+                "role": role,
+                "email": if email.is_empty() { Value::Null } else { Value::String(email.to_owned()) },
+            }),
+        )
+        .await
+    }
+
+    /// Change somebody's role or whether they may sign in.
+    pub async fn amend_account(&self, id: i64, role: Option<&str>, status: Option<&str>) -> Result<Me, ApiError> {
+        let mut change = serde_json::Map::new();
+        if let Some(role) = role {
+            change.insert("role".to_owned(), Value::String(role.to_owned()));
+        }
+        if let Some(status) = status {
+            change.insert("status".to_owned(), Value::String(status.to_owned()));
+        }
+        self.send(reqwest::Method::PATCH, &format!("/accounts/{id}"), &Value::Object(change)).await
+    }
+
+    /// Set somebody's password, which ends every session they had.
+    pub async fn reset_account_password(&self, id: i64, new: &str) -> Result<(), ApiError> {
+        self.send_empty(
+            reqwest::Method::POST,
+            &format!("/accounts/{id}/password"),
+            &serde_json::json!({
+                "new": new,
+            }),
+        )
+        .await
+    }
+
+    /// Remove an account.  What it did stays in the log.
+    pub async fn delete_account(&self, id: i64) -> Result<(), ApiError> {
+        self.send_empty(reqwest::Method::DELETE, &format!("/accounts/{id}"), &serde_json::json!({})).await
+    }
+
+    /// A page of the audit log, newest first.  `before` is the id of the last row already seen.
+    pub async fn audit(&self, before: Option<i64>, limit: i64) -> Result<AuditPage, ApiError> {
+        let path = match before {
+            Some(before) => format!("/audit?limit={limit}&before={before}"),
+            None => format!("/audit?limit={limit}"),
+        };
+        self.get(&path).await
+    }
+}

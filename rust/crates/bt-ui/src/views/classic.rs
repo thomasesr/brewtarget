@@ -55,7 +55,7 @@ enum Item {
 ///
 /// `signed_in` is false on a server without accounts, where the File menu has nothing to say
 /// about them: there is nobody to be and nothing to sign out of.
-fn menus(signed_in: bool) -> Vec<(String, Vec<Item>)> {
+fn menus(signed_in: bool, is_admin: bool) -> Vec<(String, Vec<Item>)> {
     let mut tools_menu = Vec::new();
     for tool in tools::Tool::ALL {
         tools_menu.push(Item::Dialog {
@@ -98,6 +98,18 @@ fn menus(signed_in: bool) -> Vec<(String, Vec<Item>)> {
             label: t!("nav-account"),
             icon: Some(icon::named("options")),
         });
+        if is_admin {
+            file_menu.push(Item::Link {
+                to: Route::Accounts {},
+                label: t!("nav-accounts"),
+                icon: Some(icon::named("options")),
+            });
+            file_menu.push(Item::Link {
+                to: Route::Audit {},
+                label: t!("nav-audit"),
+                icon: Some(icon::named("options")),
+            });
+        }
         file_menu.push(Item::SignOut { label: t!("account-sign-out"), icon: None });
     }
 
@@ -134,7 +146,8 @@ fn MenuBar() -> Element {
     let mut dialog = use_dialog();
     let client = use_context::<crate::client::Client>();
     let session = super::session::Session(use_context::<Signal<super::session::SessionState>>());
-    let menus = menus(session.get().me.is_some());
+    let whoever = session.get().me;
+    let menus = menus(whoever.is_some(), whoever.as_ref().map(crate::client::Me::is_admin).unwrap_or(false));
 
     rsx! {
         nav { class: "bt-menubar", aria_label: t!("nav-menu"),

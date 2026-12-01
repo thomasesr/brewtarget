@@ -1299,3 +1299,55 @@ async fn signing_out_ends_the_session_the_server_knows_about() {
     let data = client.hops().await;
     assert!(matches!(data, Err(bt_ui::ApiError::Refused { status: 401, .. })), "{data:?}");
 }
+
+#[tokio::test]
+async fn an_admin_makes_and_unmakes_accounts_through_the_client() {
+    let client = serving("admin-accounts").await;
+
+    let made = client.create_account("ann", "a long enough password", "viewer", "").await.expect("make one");
+    assert_eq!(made.role, "viewer");
+    assert!(!made.may_write, "a reader may not write");
+
+    let everyone = client.accounts().await.expect("list them");
+    assert_eq!(everyone.len(), 2, "the admin the test made, and this one");
+
+    let changed = client.amend_account(made.id, Some("user"), None).await.expect("promote");
+    assert_eq!(changed.role, "user");
+    assert!(changed.may_write);
+
+    client.reset_account_password(made.id, "another long password").await.expect("set their password");
+    client.delete_account(made.id).await.expect("remove them");
+    assert_eq!(client.accounts().await.expect("list again").len(), 1);
+}
+
+#[tokio::test]
+async fn the_last_admin_is_refused_to_the_client_too() {
+    let client = serving("admin-last").await;
+    let me = client.me().await.expect("who am I");
+
+    // The rule lives on the server, and this is what the screen shows when it says no.
+    let refused = client.amend_account(me.id, Some("user"), None).await;
+    assert!(matches!(refused, Err(bt_ui::ApiError::Refused { status: 403, .. })), "{refused:?}");
+    let refused = client.delete_account(me.id).await;
+    assert!(matches!(refused, Err(bt_ui::ApiError::Refused { status: 403, .. })), "{refused:?}");
+}
+
+#[tokio::test]
+async fn the_client_reads_the_audit_log_a_page_at_a_time() {
+    let client = serving("admin-audit").await;
+    for name in ["ann", "bob", "cat"] {
+        client.create_account(name, "a long enough password", "user", "").await.expect("make one");
+    }
+
+    let page = client.audit(None, 2).await.expect("the first page");
+    assert_eq!(page.events.len(), 2);
+    let cursor = page.next.expect("a full page says where the next one starts");
+
+    let older = client.audit(Some(cursor), 50).await.expect("the rest");
+    assert!(older.events.iter().all(|row| row.id < cursor), "the next page is older");
+    assert!(older.events.iter().any(|row| row.action == "account_created"));
+
+    // What the server will not hand out does not appear whatever is asked for.
+    let everything = serde_json::to_string(&older).expect("as json");
+    assert!(!everything.contains("session_ref"), "{everything}");
+}

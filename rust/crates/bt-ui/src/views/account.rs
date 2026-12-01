@@ -205,8 +205,10 @@ fn Password() -> Element {
 }
 
 /// What came of the last attempt, said once and in the right colour.
+///
+/// Shared with the admin screen, which has the same two outcomes to report.
 #[component]
-fn Said(said: Option<Result<String, String>>) -> Element {
+pub fn Said(said: Option<Result<String, String>>) -> Element {
     rsx! {
         match said {
             Some(Ok(word)) => rsx! { p { class: "bt-account-said", role: "status", "{word}" } },

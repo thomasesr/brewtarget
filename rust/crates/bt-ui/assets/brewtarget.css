@@ -2279,3 +2279,55 @@ a.bt-context-item { text-decoration: none; }
    text-align: left;
    cursor: pointer;
 }
+
+/* ---- Managing accounts, and reading what was done ---------------------------------------- */
+
+.bt-accounts { max-width: 60rem; }
+.bt-audit { max-width: 60rem; }
+
+.bt-accounts-actions {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 0.4rem;
+   align-items: center;
+}
+
+.bt-accounts-enable {
+   display: flex;
+   gap: 0.3rem;
+}
+
+.bt-accounts-reset {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 0.3rem;
+   align-items: center;
+}
+
+.bt-accounts-reset input {
+   border: 1px solid var(--bt-rule);
+   border-radius: 0.25rem;
+   padding: 0.3rem 0.4rem;
+   background: var(--bt-paper);
+   color: var(--bt-ink);
+   font: inherit;
+   min-width: 10rem;
+}
+
+/* A two-step delete: the question and the two answers sit together so the dangerous one is
+   never where the harmless one just was. */
+.bt-accounts-confirm {
+   display: inline-flex;
+   flex-wrap: wrap;
+   gap: 0.3rem;
+   align-items: center;
+   font-size: 0.9rem;
+}
+
+.bt-audit-refused { color: var(--bt-alarm); }
+
+.bt-audit td:first-child,
+.bt-audit td:last-child {
+   white-space: nowrap;
+   font-variant-numeric: tabular-nums;
+}
