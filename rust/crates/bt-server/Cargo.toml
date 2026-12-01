@@ -18,6 +18,7 @@ auth = ["bt-api/auth"]
 # By path rather than inherited from the workspace: this is the one edge that has to be able to
 # turn `bt-api`'s default features off, and Cargo will not let an inherited dependency do that.
 bt-api = { path = "../bt-api", default-features = false }
+bt-config.workspace = true
 bt-schema.workspace = true
 bt-store.workspace = true
 axum.workspace = true

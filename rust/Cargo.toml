@@ -7,6 +7,7 @@ members = [
    "crates/bt-schema",
    "crates/bt-store",
    "crates/bt-auth",
+   "crates/bt-config",
    "crates/bt-format",
    "crates/bt-api",
    "crates/bt-server",
@@ -30,6 +31,7 @@ bt-calc    = { path = "crates/bt-calc"    }
 bt-schema  = { path = "crates/bt-schema"  }
 bt-store   = { path = "crates/bt-store"   }
 bt-auth    = { path = "crates/bt-auth"    }
+bt-config  = { path = "crates/bt-config"  }
 bt-format  = { path = "crates/bt-format"  }
 bt-api     = { path = "crates/bt-api"     }
 bt-ui      = { path = "crates/bt-ui"      }

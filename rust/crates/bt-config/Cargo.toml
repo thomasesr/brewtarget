@@ -1,0 +1,15 @@
+[package]
+name        = "bt-config"
+description = "What the server was told, and where it was told it"
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+repository.workspace   = true
+authors.workspace      = true
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+toml = "1"

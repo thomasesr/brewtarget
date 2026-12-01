@@ -11,10 +11,16 @@
 //!
 //! All from the environment, with defaults that are safe rather than convenient.
 
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::IpAddr;
 use std::path::PathBuf;
 
 /// How the server is configured.
+/// What this server was told, in the shape the rest of this binary wants it.
+///
+/// A thin reading of [`bt_config::Settings`], which is where the precedence lives: the
+/// environment, then `brewtarget.toml` in the state directory, then what the code would do
+/// anyway.  Kept as its own type because the binary wants a `database_url` it can use rather
+/// than one it has to keep asking about -- see [`Config::from_environment`].
 #[derive(Debug, Clone)]
 pub struct Config {
     /// Where the brewing data lives.
@@ -49,66 +55,34 @@ pub struct Config {
     pub trust_proxy: bool,
 }
 
-impl Default for Config {
-    fn default() -> Self {
-        Self {
-            database_url: "sqlite://brewtarget.sqlite".to_owned(),
-            data_directory: PathBuf::from("data"),
-            state_directory: PathBuf::from("."),
-            // Where the Docker image puts the built interface.  Building it here instead
-            // leaves it under `rust/target/dx/bt-web/<profile>/web/public`, which is what
-            // `BT_ASSETS_DIR` is for.
-            assets_directory: PathBuf::from("assets"),
-            // Loopback, deliberately.  Stage 1 has no authentication at all, so anything that can
-            // reach the port has full control of the database -- see PLAN.md §3.3 and the
-            // security posture in CLAUDE.md.  Binding anywhere else has to be asked for.
-            bind: IpAddr::V4(Ipv4Addr::LOCALHOST),
-            port: 8080,
-            load_default_content: true,
-            auth_database_url: "sqlite://auth.sqlite".to_owned(),
-            dev_insecure: false,
-            audit_retain_days: 365,
-            trust_proxy: false,
-        }
-    }
-}
-
-/// A switch that is off unless it is turned on, and only `1`, `true` or `yes` turn it on.
+/// What a server falls back to when nothing has said where its data is.
 ///
-/// Spelled out rather than "anything but empty", because `BT_DEV_INSECURE=0` meaning *on* is the
-/// kind of surprise that ends with a session cookie sent in the clear.
-fn flag(name: &str) -> bool {
-    match std::env::var(name) {
-        Ok(value) => {
-            let value = value.trim().to_ascii_lowercase();
-            value == "1" || value == "true" || value == "yes"
-        }
-        Err(_) => false,
-    }
-}
+/// Phase 11 step 2 replaces this with a server that starts unconfigured and serves a setup page.
+/// Until then, this keeps the behaviour this binary has always had.
+const HISTORICAL_DEFAULT: &str = "sqlite://brewtarget.sqlite";
 
 impl Config {
-    /// Read the configuration from the environment.
+    /// Read the configuration: environment, then file, then default.
     pub fn from_environment() -> Self {
-        let default = Self::default();
-        Self {
-            database_url: std::env::var("BT_DB_URL").unwrap_or(default.database_url),
-            data_directory: std::env::var("BT_DATA_DIR").map(PathBuf::from).unwrap_or(default.data_directory),
-            state_directory: std::env::var("BT_STATE_DIR").map(PathBuf::from).unwrap_or(default.state_directory),
-            assets_directory: std::env::var("BT_ASSETS_DIR").map(PathBuf::from).unwrap_or(default.assets_directory),
-            bind: std::env::var("BT_BIND").ok().and_then(|value| value.parse().ok()).unwrap_or(default.bind),
-            port: std::env::var("BT_PORT").ok().and_then(|value| value.parse().ok()).unwrap_or(default.port),
-            load_default_content: std::env::var("BT_LOAD_DEFAULT_CONTENT")
-                .map(|value| value != "0" && !value.eq_ignore_ascii_case("false"))
-                .unwrap_or(default.load_default_content),
-            auth_database_url: std::env::var("BT_AUTH_DB_URL").unwrap_or(default.auth_database_url),
-            dev_insecure: flag("BT_DEV_INSECURE"),
-            audit_retain_days: std::env::var("BT_AUDIT_RETAIN_DAYS")
-                .ok()
-                .and_then(|value| value.parse().ok())
-                .filter(|days| *days >= 1)
-                .unwrap_or(default.audit_retain_days),
-            trust_proxy: flag("BT_TRUST_PROXY"),
+        let loaded = bt_config::Config::load().unwrap_or_else(|error| {
+            // A file that cannot be read is not a reason to start with made-up settings, but it
+            // is also not worth dying over before anything is logged.
+            tracing::error!(%error, "could not read the configuration file; using the environment alone");
+            bt_config::Config::resolve(&|name| std::env::var(name).ok()).expect("the environment alone")
+        });
+        let settings = loaded.settings();
+        Config {
+            database_url: settings.database_url.clone().unwrap_or_else(|| HISTORICAL_DEFAULT.to_owned()),
+            data_directory: settings.data_directory.clone(),
+            state_directory: settings.state_directory.clone(),
+            assets_directory: settings.assets_directory.clone(),
+            bind: settings.bind,
+            port: settings.port,
+            load_default_content: settings.load_default_content,
+            auth_database_url: settings.auth_database_url.clone(),
+            dev_insecure: settings.dev_insecure,
+            audit_retain_days: settings.audit_retain_days,
+            trust_proxy: settings.trust_proxy,
         }
     }
 
