@@ -147,3 +147,43 @@ pub async fn record(auth: &AuthStore, event: Event) -> Result<(), AuthError> {
     })?;
     Ok(())
 }
+
+/// One row of the log, as an admin reads it.
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct Record {
+    pub id: i64,
+    pub at: i64,
+    pub actor_id: Option<i64>,
+    pub actor_label: Option<String>,
+    pub action: String,
+    pub outcome: String,
+    pub ip: Option<String>,
+    pub user_agent: Option<String>,
+    pub target_type: Option<String>,
+    pub target_id: Option<String>,
+    pub detail: Option<String>,
+}
+
+/// The most recent rows, newest first.
+///
+/// `session_ref` is not among the columns.  It is a session's stored hash, and an admin reading
+/// the log has no use for it that is worth handing out a value sessions are looked up by.
+pub async fn recent(auth: &AuthStore, limit: i64) -> Result<Vec<Record>, AuthError> {
+    let store = auth.store();
+    let sql = store.placeholders(
+        "SELECT id, at, actor_id, actor_label, action, outcome, ip, user_agent,
+                target_type, target_id, detail
+         FROM audit_event ORDER BY id DESC LIMIT ?",
+    );
+    Ok(dispatch!(store, |pool| { sqlx::query_as::<_, Record>(&sql).bind(limit.clamp(1, 1000)).fetch_all(pool).await })?)
+}
+
+/// Drop rows older than `retain_days`, which is what keeps the table from growing for ever.
+pub async fn prune(auth: &AuthStore, retain_days: i64) -> Result<u64, AuthError> {
+    let store = auth.store();
+    let sql = store.placeholders("DELETE FROM audit_event WHERE at < ?");
+    let before = now_ms() - retain_days.max(1) * 24 * 60 * 60 * 1000;
+    Ok(dispatch!(store, |pool| {
+        sqlx::query(&sql).bind(before).execute(pool).await.map(|done| done.rows_affected())
+    })?)
+}

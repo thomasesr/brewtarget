@@ -281,3 +281,11 @@ async fn touch_last_login(auth: &AuthStore, account_id: i64) -> Result<(), AuthE
     dispatch!(store, |pool| { sqlx::query(&sql).bind(now_ms()).bind(account_id).execute(pool).await.map(|_| ()) })?;
     Ok(())
 }
+
+/// How many sessions an account has open.
+pub async fn count_for(auth: &AuthStore, account_id: i64) -> Result<i64, AuthError> {
+    let store = auth.store();
+    let sql = store.placeholders("SELECT COUNT(*) FROM session WHERE account_id = ?");
+    let (count,): (i64,) = dispatch!(store, |pool| { sqlx::query_as(&sql).bind(account_id).fetch_one(pool).await })?;
+    Ok(count)
+}

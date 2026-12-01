@@ -182,3 +182,139 @@ fn version_1(dialect: Dialect) -> Vec<String> {
         format!("CREATE INDEX audit_event_action ON audit_event (action, at)"),
     ]
 }
+
+#[cfg(test)]
+mod tests {
+    //! What the database itself enforces, as opposed to what this crate remembers to check.
+    //!
+    //! These live in here rather than in `tests/` because probing a `UNIQUE` or a `CHECK` means
+    //! issuing SQL directly, and the pool that takes it is deliberately not reachable from
+    //! outside the crate -- see [`crate::AuthStore::store`].
+
+    use bt_store::{Store, dispatch};
+
+    use crate::AuthStore;
+
+    async fn fresh(label: &str) -> AuthStore {
+        let path = std::env::temp_dir().join(format!("bt-auth-ddl-{label}.sqlite"));
+        let _ = std::fs::remove_file(&path);
+        std::fs::File::create(&path).expect("create database file");
+        let auth = AuthStore::connect(&format!("sqlite://{}", path.display())).await.expect("connect");
+        assert_eq!(auth.prepare().await.expect("prepare"), 1);
+        auth
+    }
+
+    async fn try_execute(auth: &AuthStore, sql: &str) -> Result<(), sqlx::Error> {
+        let store = auth.store();
+        dispatch!(store, |pool| { sqlx::query(sql).execute(pool).await.map(|_| ()) })
+    }
+
+    fn insert_account(username: &str, email: &str) -> String {
+        let email = if email.is_empty() { "NULL, NULL".to_owned() } else { format!("'{email}', '{email}'") };
+        format!(
+            "INSERT INTO account
+                (username, username_key, email, email_key, display_name, password_hash,
+                 role, status, created_at, updated_at, password_changed_at)
+             VALUES ('{username}', '{}', {email}, 'x', 'hash', 'user', 'active', 0, 0, 0)",
+            username.to_lowercase()
+        )
+    }
+
+    #[tokio::test]
+    async fn creates_its_tables_once() {
+        let auth = fresh("once").await;
+        // Running it again must be a no-op rather than a second attempt at `CREATE TABLE`.
+        assert_eq!(auth.prepare().await.expect("prepare again"), 1);
+        for table in ["account", "account_avatar", "session", "login_attempt", "audit_event"] {
+            try_execute(&auth, &format!("SELECT * FROM {table}"))
+                .await
+                .unwrap_or_else(|error| panic!("{table}: {error}"));
+        }
+    }
+
+    #[tokio::test]
+    async fn a_username_is_unique_however_it_was_typed() {
+        let auth = fresh("unique").await;
+        try_execute(&auth, &insert_account("Tom", "")).await.expect("first account");
+        // The same name in another case folds to the same key, and the key is what is unique.
+        try_execute(&auth, &insert_account("tom", "")).await.expect_err("second account");
+    }
+
+    #[tokio::test]
+    async fn an_account_need_not_have_an_email() {
+        let auth = fresh("email").await;
+        try_execute(&auth, &insert_account("ann", "")).await.expect("first");
+        // Two accounts with no address do not collide: NULL is not equal to NULL.
+        try_execute(&auth, &insert_account("bob", "")).await.expect("second");
+        try_execute(&auth, &insert_account("cat", "cat@example.com")).await.expect("third");
+        try_execute(&auth, &insert_account("dan", "cat@example.com")).await.expect_err("same address");
+    }
+
+    #[tokio::test]
+    async fn only_the_three_roles_are_allowed() {
+        let auth = fresh("roles").await;
+        let invented = insert_account("eve", "").replace("'user', 'active'", "'root', 'active'");
+        try_execute(&auth, &invented).await.expect_err("an invented role");
+        let invented = insert_account("eve", "").replace("'user', 'active'", "'user', 'asleep'");
+        try_execute(&auth, &invented).await.expect_err("an invented status");
+    }
+
+    #[tokio::test]
+    async fn deleting_an_account_keeps_what_it_did() {
+        let auth = fresh("audit").await;
+        try_execute(&auth, &insert_account("fay", "")).await.expect("account");
+        try_execute(
+            &auth,
+            "INSERT INTO audit_event (at, actor_id, actor_label, action, outcome)
+             VALUES (1, 1, 'fay', 'login', 'ok')",
+        )
+        .await
+        .expect("audit row");
+        try_execute(
+            &auth,
+            "INSERT INTO session (token_sha256, account_id, created_at, last_seen_at, expires_at)
+             VALUES ('abc', 1, 0, 0, 1)",
+        )
+        .await
+        .expect("session");
+
+        try_execute(&auth, "DELETE FROM account WHERE id = 1").await.expect("delete the account");
+
+        let store = auth.store();
+        let (sessions,): (i64,) =
+            dispatch!(store, |pool| { sqlx::query_as("SELECT COUNT(*) FROM session").fetch_one(pool).await })
+                .expect("count sessions");
+        assert_eq!(sessions, 0, "sessions go with the account");
+
+        let (label, actor): (String, Option<i64>) = dispatch!(store, |pool| {
+            sqlx::query_as("SELECT actor_label, actor_id FROM audit_event").fetch_one(pool).await
+        })
+        .expect("the audit row survives");
+        assert_eq!(label, "fay", "and is still readable");
+        assert_eq!(actor, None, "with the account it named forgotten");
+    }
+
+    #[tokio::test]
+    async fn refuses_to_make_itself_at_home_in_a_brewing_database() {
+        // One process holds both handles, so the type system is the first line and this is the
+        // second: auth tables beside the 39 ported ones would end the guarantee that a brewing
+        // database still opens in the C++ desktop application.
+        let path = std::env::temp_dir().join("bt-auth-ddl-brewing.sqlite");
+        let _ = std::fs::remove_file(&path);
+        std::fs::File::create(&path).expect("create database file");
+        let url = format!("sqlite://{}", path.display());
+        let brewing = Store::connect(&url).await.expect("connect");
+        brewing.prepare(&bt_schema::Namespace::Default).await.expect("the brewing schema");
+
+        let auth = AuthStore::connect(&url).await.expect("connect");
+        let refused = auth.prepare().await;
+        assert!(matches!(refused, Err(crate::AuthError::Invalid(_))), "{refused:?}");
+
+        // And left nothing behind.
+        let store = auth.store();
+        let made = dispatch!(store, |pool| {
+            sqlx::query_as::<_, (i64,)>("SELECT COUNT(*) FROM account").fetch_one(pool).await
+        });
+        assert!(made.is_err(), "no account table was created");
+    }
+}

@@ -11,8 +11,7 @@
 //! down is written down.
 
 use bt_auth::audit::Origin;
-use bt_auth::{AuthError, AuthStore, NewAccount, Role, Secret, accounts, sessions};
-use bt_store::{Store, dispatch};
+use bt_auth::{AuthError, AuthStore, NewAccount, Role, Secret, Status, accounts, audit, sessions};
 
 const PASSWORD: &str = "correct horse battery staple";
 
@@ -20,8 +19,7 @@ async fn with_an_account(label: &str) -> AuthStore {
     let path = std::env::temp_dir().join(format!("bt-auth-login-{label}.sqlite"));
     let _ = std::fs::remove_file(&path);
     std::fs::File::create(&path).expect("create database file");
-    let store = Store::connect(&format!("sqlite://{}", path.display())).await.expect("connect");
-    let auth = AuthStore::from_store(store);
+    let auth = AuthStore::connect(&format!("sqlite://{}", path.display())).await.expect("connect");
     auth.prepare().await.expect("prepare");
     accounts::create(
         &auth,
@@ -42,12 +40,11 @@ fn from_somewhere() -> Origin {
     Origin { ip: Some("203.0.113.9".to_owned()), user_agent: Some("a test".to_owned()), session_ref: None }
 }
 
+/// Every action in the log, oldest first.  `recent` is newest-first, as an admin reads it.
 async fn audit_actions(auth: &AuthStore) -> Vec<String> {
-    let store = auth.store();
-    let rows: Vec<(String,)> =
-        dispatch!(store, |pool| { sqlx::query_as("SELECT action FROM audit_event ORDER BY id").fetch_all(pool).await })
-            .expect("read the audit log");
-    rows.into_iter().map(|(action,)| action).collect()
+    let mut rows = audit::recent(auth, 100).await.expect("read the audit log");
+    rows.reverse();
+    rows.into_iter().map(|row| row.action).collect()
 }
 
 #[tokio::test]
@@ -79,11 +76,7 @@ async fn every_way_of_failing_looks_the_same() {
         }
     }
     // A disabled account is refused the same way, and is not told that it is disabled.
-    let store = auth.store();
-    dispatch!(store, |pool| {
-        sqlx::query("UPDATE account SET status = 'disabled' WHERE id = 1").execute(pool).await.map(|_| ())
-    })
-    .expect("disable");
+    accounts::set_status(&auth, 1, Status::Disabled).await.expect("disable");
     let refused = sessions::login(&auth, "tom", &Secret::new(PASSWORD), &origin).await;
     assert!(matches!(refused, Err(AuthError::Credentials)), "{refused:?}");
 }
@@ -94,13 +87,10 @@ async fn a_failed_login_is_written_down_without_the_password() {
     let _ = sessions::login(&auth, "tom", &Secret::new("the wrong password"), &from_somewhere()).await;
     assert_eq!(audit_actions(&auth).await, vec!["login_failed"]);
 
-    let store = auth.store();
-    let (label, detail): (Option<String>, Option<String>) = dispatch!(store, |pool| {
-        sqlx::query_as("SELECT actor_label, detail FROM audit_event").fetch_one(pool).await
-    })
-    .expect("the row");
-    assert_eq!(label.as_deref(), Some("tom"), "the name tried is legible");
-    assert_eq!(detail, None, "and nothing else is");
+    let row = audit::recent(&auth, 1).await.expect("the log").pop().expect("the row");
+    assert_eq!(row.actor_label.as_deref(), Some("tom"), "the name tried is legible");
+    assert_eq!(row.detail, None, "and nothing else is");
+    assert_eq!(row.outcome, "denied");
 }
 
 #[tokio::test]

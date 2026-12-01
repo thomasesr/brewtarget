@@ -26,6 +26,11 @@ pub struct AuthStore(Store);
 impl AuthStore {
     /// Connect to `url`, choosing the backend from its scheme.
     ///
+    /// The only way to make one.  There is deliberately no constructor taking an open [`Store`]:
+    /// that is also what a brewing database is, and one process holds both handles, so the only
+    /// thing keeping them apart is that an [`AuthStore`] can be made from nothing but a URL of
+    /// its own.  [`AuthStore::prepare`] checks the far end anyway.
+    ///
     /// On PostgreSQL and MariaDB the URL is what puts this store in its own namespace: a
     /// `search_path` or a default database settled at connect time rather than with a `SET`
     /// afterwards.
@@ -33,23 +38,30 @@ impl AuthStore {
         Ok(AuthStore(Store::connect(url).await?))
     }
 
-    /// Wrap a store that is already open.  For tests, which share one in-memory database.
-    pub fn from_store(store: Store) -> Self {
-        AuthStore(store)
-    }
-
     pub fn dialect(&self) -> Dialect {
         self.0.dialect()
     }
 
-    /// The pool underneath, for the modules in this crate and for tests that check what the
-    /// database itself enforces.
-    pub fn store(&self) -> &Store {
+    /// The pool underneath, for the modules in this crate.
+    ///
+    /// Crate-private: handing a [`Store`] out would let a caller run brewing queries against the
+    /// auth database, or pass this pool to a `bt-store` repository.  Appendix B closes that door
+    /// in both directions, and in a single process the type system is what holds it shut.
+    pub(crate) fn store(&self) -> &Store {
         &self.0
     }
 
     /// Bring the auth store up to the current version, creating it if it is empty.
+    ///
+    /// Refuses outright to do it to a brewing database.  The two are separate stores in this
+    /// design, and the whole point of that is a brewing file the desktop application still opens
+    /// -- which it would not if five tables it has never heard of appeared beside the 39.
     pub async fn prepare(&self) -> Result<u32, AuthError> {
+        if self.holds_brewing_data().await {
+            return Err(AuthError::Invalid(
+                "that is a brewing database: the auth store needs its own (BT_AUTH_DB_URL)".to_owned(),
+            ));
+        }
         let from = self.version().await;
         for version in (from + 1)..=crate::schema::LATEST_VERSION {
             for statement in crate::schema::migration(self.dialect(), version) {
@@ -71,6 +83,16 @@ impl AuthStore {
             sqlx::query_as("SELECT version FROM auth_schema_version").fetch_one(pool).await
         });
         found.map(|(version,)| version as u32).unwrap_or(0)
+    }
+
+    /// Whether this database is a brewing one.
+    ///
+    /// Asked the same way as [`AuthStore::version`]: a table that is not there answers with an
+    /// error, and that error is the answer.  `recipe` is the table to ask about because it is in
+    /// every schema version the port supports, including the oldest one a migration starts from.
+    async fn holds_brewing_data(&self) -> bool {
+        dispatch!(self.0, |pool| { sqlx::query_as::<_, (i64,)>("SELECT COUNT(*) FROM recipe").fetch_one(pool).await })
+            .is_ok()
     }
 
     async fn set_version(&self, version: u32) -> Result<(), AuthError> {

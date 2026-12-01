@@ -247,3 +247,55 @@ pub async fn count(auth: &AuthStore) -> Result<i64, AuthError> {
         dispatch!(store, |pool| { sqlx::query_as("SELECT COUNT(*) FROM account").fetch_one(pool).await })?;
     Ok(count)
 }
+
+/// Change what an account may do.
+pub async fn set_role(auth: &AuthStore, id: i64, role: Role) -> Result<(), AuthError> {
+    amend(auth, id, "role = ?", role.as_str()).await
+}
+
+/// Let an account in, or stop letting it in.
+///
+/// Disabling is the first step of deleting one, and is also what a lockout applied by hand looks
+/// like.  Sessions are not revoked here -- the caller does that, because whether the account
+/// being shut out should be logged out of its other windows is the caller's question.
+pub async fn set_status(auth: &AuthStore, id: i64, status: Status) -> Result<(), AuthError> {
+    amend(auth, id, "status = ?", status.as_str()).await
+}
+
+async fn amend(auth: &AuthStore, id: i64, assignment: &str, value: &str) -> Result<(), AuthError> {
+    // `assignment` is one of the literals above, never anything a caller supplies.
+    let store = auth.store();
+    let sql = store.placeholders(&format!("UPDATE account SET {assignment}, updated_at = ? WHERE id = ?"));
+    let changed = dispatch!(store, |pool| {
+        sqlx::query(&sql).bind(value).bind(now_ms()).bind(id).execute(pool).await.map(|done| done.rows_affected())
+    })?;
+    if changed == 0 { Err(AuthError::NoSuchAccount) } else { Ok(()) }
+}
+
+/// Give an account a new password.
+///
+/// Every session it has is the caller's to revoke afterwards: a session issued under the old
+/// password should not outlive it, and `password_changed_at` is what that is enforced against.
+pub async fn set_password(auth: &AuthStore, id: i64, new: &Secret) -> Result<(), AuthError> {
+    let hash = password::hash(&new.clone().validated()?)?;
+    let at = now_ms();
+    let store = auth.store();
+    let sql = store
+        .placeholders("UPDATE account SET password_hash = ?, password_changed_at = ?, updated_at = ? WHERE id = ?");
+    let changed = dispatch!(store, |pool| {
+        sqlx::query(&sql).bind(&hash).bind(at).bind(at).bind(id).execute(pool).await.map(|done| done.rows_affected())
+    })?;
+    if changed == 0 { Err(AuthError::NoSuchAccount) } else { Ok(()) }
+}
+
+/// Remove an account outright.
+///
+/// Its sessions and its picture go with it; what it did does not -- `audit_event.actor_id` is
+/// nulled and `actor_label` keeps the row readable.
+pub async fn delete(auth: &AuthStore, id: i64) -> Result<(), AuthError> {
+    let store = auth.store();
+    let sql = store.placeholders("DELETE FROM account WHERE id = ?");
+    let changed =
+        dispatch!(store, |pool| { sqlx::query(&sql).bind(id).execute(pool).await.map(|done| done.rows_affected()) })?;
+    if changed == 0 { Err(AuthError::NoSuchAccount) } else { Ok(()) }
+}
