@@ -296,6 +296,20 @@ Adding a route outside that group is a decision to make it public. There is no w
 do it by accident: a handler that asks for a `Principal` and is not behind the guard
 fails its own request rather than running without one.
 
+**One writable directory.** `--config <dir>` (or `-c`) names where everything the server
+writes lives: `brewtarget.toml`, `auth.sqlite`, and any SQLite database the setup page
+is asked to make. It overrides `BT_STATE_DIR`, because somebody typing it is being
+more specific than an environment set up for them. A container mounts a volume there:
+
+```
+docker run -v brewtarget:/config brewtarget --config /config
+```
+
+Precedence throughout is **command line → environment → config file → default**. An
+argument the server does not understand is refused rather than ignored: one quietly
+dropped is a server doing something other than what it was told, with no way for the
+person who typed it to find out.
+
 **Environment:** `BT_AUTH_DB_URL` (its own database, never the brewing one),
 `BT_DEV_INSECURE=1` (drops `Secure` from the cookie — local HTTP only),
 `BT_TRUST_PROXY=1` (believe `X-Forwarded-For`; off by default because the rate

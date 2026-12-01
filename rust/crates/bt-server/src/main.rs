@@ -12,6 +12,7 @@
 //! One process: it serves the JSON API and the built frontend, and brings the database up to the
 //! current schema on the way in.
 
+mod cli;
 mod config;
 
 use std::net::SocketAddr;
@@ -31,7 +32,23 @@ async fn main() -> anyhow::Result<()> {
         )
         .init();
 
-    let config = Config::from_environment();
+    let arguments = match cli::parse(std::env::args()) {
+        Ok(arguments) => arguments,
+        Err(cli::Instead::Usage) => {
+            print!("{}", cli::USAGE);
+            return Ok(());
+        }
+        Err(cli::Instead::Version) => {
+            println!("bt-server {}", env!("CARGO_PKG_VERSION"));
+            return Ok(());
+        }
+        Err(cli::Instead::Unreadable(why)) => {
+            eprintln!("{why}\n\n{}", cli::USAGE);
+            std::process::exit(2);
+        }
+    };
+
+    let config = Config::from_environment(arguments.config_directory.as_deref());
     report_build();
     warn_if_exposed(&config);
 

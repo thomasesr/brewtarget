@@ -129,3 +129,24 @@ async fn the_configuration_is_written_where_this_server_keeps_what_it_writes() {
     assert!(written.exists(), "no configuration at {}", written.display());
     assert!(std::fs::read_to_string(&written).expect("read it").contains("brewtarget.sqlite"));
 }
+
+#[tokio::test]
+async fn the_sqlite_it_offers_is_inside_the_directory_it_writes_to() {
+    let state = std::env::temp_dir().join("bt-api-setup-suggest");
+    let _ = std::fs::remove_dir_all(&state);
+    std::fs::create_dir_all(&state).expect("a state directory");
+    let app = support::served(AppState::unconfigured(repository().join("data"), &state), "setup-suggest").await;
+
+    let (_, reported) = send(&app, "GET", "/api/setup", None).await;
+    let suggested = reported["suggested_sqlite"].as_str().expect("a path");
+
+    // A container mounts a volume at --config and expects its database to be in the volume
+    // rather than inside the image, where it would last exactly as long as the container.
+    assert!(suggested.starts_with("sqlite://"), "{suggested}");
+    assert!(suggested.contains(state.to_str().expect("a path")), "{suggested}");
+
+    // And taking the offer works, which is the only thing that makes it an offer.
+    let (status, _) = send(&app, "POST", "/api/setup", Some(json!({"url": suggested}))).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(state.join("brewtarget.sqlite").exists(), "the database is in the directory it offered");
+}

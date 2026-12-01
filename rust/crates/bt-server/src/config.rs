@@ -60,13 +60,19 @@ pub struct Config {
 }
 
 impl Config {
-    /// Read the configuration: environment, then file, then default.
-    pub fn from_environment() -> Self {
-        let loaded = bt_config::Config::load().unwrap_or_else(|error| {
+    /// Read the configuration: the command line, then the environment, then the file, then
+    /// what the code would do anyway.
+    ///
+    /// `config_directory` is `--config`, and it settles where the file is looked for and where
+    /// anything this server writes goes.  Somebody typing it is being more specific than an
+    /// environment that was set up for them, so it wins.
+    pub fn from_environment(config_directory: Option<&std::path::Path>) -> Self {
+        let read = |directory| bt_config::Config::resolve_at(directory, &|name| std::env::var(name).ok());
+        let loaded = read(config_directory).unwrap_or_else(|error| {
             // A file that cannot be read is not a reason to start with made-up settings, but it
             // is also not worth dying over before anything is logged.
             tracing::error!(%error, "could not read the configuration file; using the environment alone");
-            bt_config::Config::resolve(&|name| std::env::var(name).ok()).expect("the environment alone")
+            bt_config::Config::resolve(&|_| None).expect("the defaults")
         });
         let settings = loaded.settings();
         Config {

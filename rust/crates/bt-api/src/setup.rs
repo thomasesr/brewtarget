@@ -54,6 +54,12 @@ pub const BACKENDS: [Backend; 3] = [
 pub struct SetupState {
     pub configured: bool,
     pub backends: Vec<BackendInfo>,
+    /// Where a SQLite database would go if the brewer chooses one and says nothing more.
+    ///
+    /// Beside everything else this server writes, which is the directory `--config` names --
+    /// so a container mounting a volume at `/config` gets its database in the volume rather
+    /// than inside the image, where it would last exactly as long as the container.
+    pub suggested_sqlite: String,
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
@@ -69,7 +75,13 @@ async fn state_of_play(State(state): State<AppState>) -> Json<SetupState> {
             .iter()
             .map(|backend| BackendInfo { scheme: backend.scheme.to_owned(), needs_server: backend.needs_server })
             .collect(),
+        suggested_sqlite: suggested_sqlite(state.state_directory()),
     })
+}
+
+/// Where a SQLite database goes when nobody says otherwise.
+pub fn suggested_sqlite(state_directory: &std::path::Path) -> String {
+    format!("sqlite://{}", state_directory.join("brewtarget.sqlite").display())
 }
 
 /// Where to put the data.
@@ -119,7 +131,15 @@ async fn configure(State(state): State<AppState>, Json(wanted): Json<Wanted>) ->
 
     state.install_store(store);
     tracing::info!(url = %redacted(&url), "configured, and serving");
-    Ok((StatusCode::OK, Json(SetupState { configured: true, backends: Vec::new() })).into_response())
+    Ok((
+        StatusCode::OK,
+        Json(SetupState {
+            configured: true,
+            backends: Vec::new(),
+            suggested_sqlite: suggested_sqlite(state.state_directory()),
+        }),
+    )
+        .into_response())
 }
 
 /// Open a brewing database and make it ready to serve.

@@ -1581,10 +1581,18 @@ Until now the server has been configured entirely by environment variables, whic
 container and suits nothing else. A brewer putting this on a machine at home should not have to
 learn what an environment variable is to say "use SQLite, here is my name, here is my password".
 
-**Precedence is environment, then file, then default.** A variable that is set always wins, so a
-container stays exactly as declarative as it is now and nothing the wizard writes can quietly
-override a deployment. The file is `$BT_STATE_DIR/brewtarget.toml`, written only for values the
-environment did not supply.
+**Precedence is the command line, then the environment, then the file, then default.** A
+variable that is set always wins over the file, so a container stays exactly as declarative as
+it is now and nothing the wizard writes can quietly override a deployment; and `--config`
+outranks both, because somebody typing it is being more specific than an environment set up for
+them.
+
+`--config <dir>` names one writable directory and everything the server writes goes in it: the
+configuration file, the accounts, and any SQLite database the wizard is asked to make. That is
+what a container mounts a volume at — `docker run -v brewtarget:/config brewtarget --config
+/config` — and it is why the setup page offers a SQLite path inside it rather than one relative
+to wherever the process started, which would put the database inside the image, where it lasts
+exactly as long as the container.
 
 ```toml
 [database]
