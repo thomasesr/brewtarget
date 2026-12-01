@@ -1025,14 +1025,13 @@ content.
    binary and one image, with the binary keeping the single-store no-accounts mode the desktop
    build needs anyway. A gateway starting a container per tenant stays available as a deployment
    topology over the same image. See §5 and Appendix B, *Defence in depth*.
-5. **One database role per tenant, or one for all of them?** The defences that cost nothing are
-   being built regardless. A role per tenant is the one that makes a mis-keyed pool fail loudly
-   instead of quietly, and it is also the one that adds credential generation and storage to
-   provisioning. Worth it for tenants who have no reason to trust each other; arguably not for a
-   household. Decidable at the start of Phase 11, not before — and it does not apply to SQLite
-   at all, where the file path is the credential, which is why multi-tenant SQLite ships with a
-   startup warning and a recommendation rather than with a third answer. *Gates nothing until
-   Phase 11.*
+5. ~~**One database role per tenant, or one for all of them?**~~ — decided: **one per
+   brewery**, on PostgreSQL and MariaDB. It is what makes a mis-keyed pool a permission error
+   rather than somebody else's recipes, and provisioning a brewery is already a step that
+   creates things, so the credential is made alongside the namespace and kept in the auth store.
+   It does not apply to SQLite, where the file path is the credential — which is why
+   multi-tenant SQLite ships with a startup warning and a recommendation rather than a third
+   answer.
 6. **How much the audit log records.** Appendix A logs session, account and coarse library
    events in the auth store, and deliberately not each edit a brewer makes — that would put
    brewing data in the one store shared across tenants, and Phase 8m's in-place table editing
@@ -1104,11 +1103,17 @@ request, never taken from the client.
 | Role | May |
 | --- | --- |
 | `user` | full control of their own library; no visibility of any other library |
-| `viewer` | read their own library; refused by every write route. For a shared or demonstration account, and the reason a role is a column rather than an admin flag |
-| `admin` | manage accounts (create, disable, delete, reset password) and server settings. **Not** implicit read access to other users' libraries — an admin wanting one must trigger an audited export or a password reset |
+| `viewer` | read their own brewery's library; refused by every write route. For a shared or demonstration account, and the reason a role is a column rather than an admin flag |
+| `admin` | everything a `user` may do in their own brewery, plus managing that brewery's accounts (create, disable, delete, reset password). **Not** any reach into another brewery |
+| `superuser` | make and destroy breweries, manage every account, and configure the server. The account first-run setup creates. **Not** implicit read access to a brewery's recipes — reaching those means holding an account in that brewery, which is itself recorded |
 
-Three roles, not two: §A.1's test list has always required a `viewer` blocked from every write
-route while this table listed only two, and `viewer` is the half that was missing.
+Four roles. The first three are roles *within* a brewery and say nothing about any other; the
+fourth is the only one that is about the server. Keeping them apart is the point: a brewpub's
+head brewer administers their own brewery and cannot touch anybody else's, and whoever runs the
+server does not have to be a brewer anywhere to do their job.
+
+The superuser does get a brewery of its own, made by first-run setup alongside the account, so
+an install with one person in it behaves exactly as it did before any of this existed.
 
 **Storage.** Auth data lives in its own store with its own migration chain, so the
 brewing database stays a pristine Brewtarget file that the C++ desktop app can still
@@ -1318,15 +1323,29 @@ New crate `bt-auth`, sitting between `bt-store` and `bt-api`. Implements §3.3.
 **Done when:** an unauthenticated request to any data route returns 401, the setup
 flow creates exactly one admin, and the test list above is green.
 
-## Appendix B — Per-user isolation design (deferred to Stage 2)
+## Appendix B — Per-brewery isolation design
 
-*Written while tenancy was in v1 scope; retained verbatim as the Phase 11 specification.*
+*Written while tenancy was in v1 scope and revised once the shape of it was settled: the tenant
+is a **brewery**, not an account.*
 
-Every account owns a private, physically separate brewing data store. The Brewtarget
-schema inside each store is the untouched v23 schema from Phase 1 — isolation is
-achieved by giving each user their own namespace, never by adding a `user_id` column
-to the ported tables. That keeps the "schema identical, opens in the desktop app"
-guarantee intact, and makes per-user export a file copy rather than a query.
+Every brewery owns a private, physically separate brewing data store, and accounts belong to a
+brewery. The Brewtarget schema inside each store is the untouched schema from Phase 1 —
+isolation is achieved by giving each brewery its own namespace, never by adding an owner column
+to the ported tables. That keeps the "schema identical, opens in the desktop app" guarantee
+intact, and makes a brewery's export a file copy rather than a query.
+
+**Why a brewery rather than an account.** Brewing is not a solitary activity in the places this
+has to work: a club, a brewpub or a household wants one library of recipes and several people
+with different rights over it. One store per account would make sharing a recipe an export and
+an import. So a brewery is what owns the data, and the roles in Appendix A are roles *within*
+one — an `admin` administers their own brewery and nobody else's.
+
+Above all of them is the **superuser**, which is the account first-run setup creates. It is the
+only role that can make or destroy a brewery, and it is deliberately not the same thing as a
+brewery's own admin: a brewpub's head brewer administers their brewery without being able to
+touch anybody else's, and the person running the server does not have to be a brewer at anyone's
+to do their job. They do get a brewery of their own on first run, so a single-person install is
+exactly what it was before any of this existed.
 
 #### How each backend provides a namespace
 
@@ -1349,12 +1368,28 @@ Schema and database names **cannot be bound as query parameters**; they are
 interpolated into DDL as text. This is the one place in the system where a tenant
 identifier reaches SQL as a string, so:
 
-- The namespace key is a server-generated opaque 128-bit value rendered as 32 lower
-  case hex characters. It is **never** derived from the username, email, or any other
-  user-supplied text.
-- The full name is `bt_u_<key>`, validated against `^bt_u_[0-9a-f]{32}$` immediately
-  before every interpolation, in a single choke-point function. A value failing the
-  check is a panic-worthy internal invariant violation, not a user error.
+- The name is `bt_b_<slug>_<key>` — for example `bt_b_ashdown_brewery_3f9a1c22`. It is
+  readable on purpose: somebody holding a `psql` prompt or a directory listing at three in the
+  morning should be able to tell which brewery they are looking at without a lookup table.
+- The **slug is generated by the server from the brewery's name, never taken from it**. The name
+  is normalised, lower-cased, and everything that is not an ASCII letter or digit becomes an
+  underscore; runs are collapsed, the ends are trimmed, and the result is cut to 24 characters.
+  A name that leaves nothing behind — one written entirely in a script with no ASCII — slugs to
+  `brewery`, which is honest rather than clever.
+- The `<key>` is eight hex characters from the same source of randomness as everything else. It
+  is what makes the name unique, so two breweries called the same thing need no retry loop, and
+  it is why the slug can be lossy without consequence.
+- The whole name is validated against `^bt_b_[a-z0-9_]{1,24}_[0-9a-f]{8}$` immediately before
+  every interpolation, in a single choke-point function. A value failing the check is a
+  panic-worthy internal invariant violation, not a user error.
+
+That the slug is derived from a name the brewer chose is worth being explicit about, because the
+earlier rule said no part of an identifier may come from user-supplied text. What made that rule
+necessary is that the identifier reaches SQL as interpolated text, and what answers it is the
+validation rather than the provenance: the slug can only contain `[a-z0-9_]` both by how it is
+built and by the regex it must pass immediately before use, and the two are independent. A name
+of `"; DROP SCHEMA public CASCADE; --` slugs to `drop_schema_public_cascade`, which is a
+perfectly ordinary identifier and not a statement.
 - Identifiers are additionally quoted per dialect (`"…"` for PostgreSQL, backticks for
   MariaDB) and path components are rejected outright for SQLite (no separators, no
   `.`, no `..`).
@@ -1486,15 +1521,56 @@ is supported, and the operator is the one who knows whether their brewers are st
 even PostgreSQL with per-tenant roles is not enough, the pinned single-tenant mode behind a front
 end is the next step up, as §5 describes.
 
+#### Configuration, and a server that has not been configured yet
+
+Until now the server has been configured entirely by environment variables, which suits a
+container and suits nothing else. A brewer putting this on a machine at home should not have to
+learn what an environment variable is to say "use SQLite, here is my name, here is my password".
+
+**Precedence is environment, then file, then default.** A variable that is set always wins, so a
+container stays exactly as declarative as it is now and nothing the wizard writes can quietly
+override a deployment. The file is `$BT_STATE_DIR/brewtarget.toml`, written only for values the
+environment did not supply.
+
+```toml
+[database]
+url = "postgres://brewtarget@db/brewtarget"     # BT_DB_URL
+auth_url = "sqlite:///data/auth.sqlite"         # BT_AUTH_DB_URL
+provision_url = "postgres://ddl@db/brewtarget"  # BT_PROVISION_DB_URL
+
+[server]
+bind = "127.0.0.1"                              # BT_BIND
+port = 8080                                     # BT_PORT
+```
+
+**A server with no configuration serves one page.** With neither `BT_DB_URL` nor a config file,
+there is nothing to open and nothing to serve, so rather than refusing to start it starts
+*unconfigured*: every route answers 503 except the setup one, which asks which backend to use,
+takes the connection details, **tests them before writing anything**, and then creates the
+superuser and its brewery. The configuration is written, the stores are opened, and the server
+begins serving — without a restart, because telling somebody to restart a thing they have just
+configured through its own web page is an admission that the page did not work.
+
+That no-restart requirement is the only part of this with real weight: the store handles have to
+be replaceable while the process is running. `AppState` holds them behind one swappable cell and
+the routes keep asking it for a store exactly as they do now, which is the same seam §3.3's
+second constraint has been protecting all along.
+
+Nothing here weakens the first-run rules in Appendix A. There is still no default password, the
+setup route is still gone the moment an account exists, and a configured server with no accounts
+still serves only the page that makes the first one.
+
 #### Provisioning lifecycle
 
 Tenant state lives in the auth store (`tenant` table: key, account id, backend,
 status, schema version, created/last-opened timestamps). Status is one of
 `provisioning`, `ready`, `failed`, `deleting`.
 
-1. **Create** (on account creation): allocate key → create namespace → apply v23 DDL →
-   seed `data/DefaultContent*` → mark `ready`. Runs as a background job; a user who
-   logs in before it finishes sees a "preparing your library" screen.
+1. **Create** (on brewery creation, by a superuser): slug the name and allocate a key → create
+   the namespace → create a database role that may reach only that namespace → apply the DDL →
+   seed `data/DefaultContent*` → mark `ready`. Runs as a background job; somebody who signs in
+   before it finishes sees a "preparing your library" screen. The brewery's first admin is made
+   in the same step, because a brewery nobody can administer is not a finished brewery.
 2. **Open**: look up tenant → check its schema version → migrate if behind, under a
    per-tenant lock (`pg_advisory_lock` / `GET_LOCK` / SQLite file lock) so two
    concurrent requests cannot migrate the same tenant twice.
@@ -1517,11 +1593,43 @@ supported range, and document sharding as the answer beyond that.
 
 Implements Appendix B. New crate `bt-tenant`, between `bt-store` and `bt-api`.
 
+In the order it has to be built, because each step is what makes the next one testable:
+
+1. **Configuration.** `bt-config`: the TOML file, the precedence (environment, then file, then
+   default), and writing back only what the environment did not supply. No behaviour change yet
+   — the server reads its settings through it and everything carries on as before.
+2. **An unconfigured server.** `AppState` holds its stores behind a swappable cell; a server
+   with no database configured starts anyway and answers 503 everywhere but the setup route.
+   Still no breweries: the wizard writes the configuration, opens the stores, and hands over to
+   the first-run page that already exists.
+3. **The brewery.** The `brewery` table in the auth store, `account.brewery_id`, the `superuser`
+   role, and the slug-and-key naming with its choke point. Every existing account becomes a
+   member of one brewery, made by the migration, so a server that already has accounts keeps
+   working without anybody doing anything.
+4. **Namespaces.** `Namespace` per backend (SQLite file, PostgreSQL schema, MariaDB database)
+   behind one trait, and the per-brewery database role that goes with it. Creating, opening,
+   migrating, exporting, dropping.
+5. **Resolution.** `TenantPool`, and `AppState::store()` answering with the store belonging to
+   the brewery of whoever is asking. This is the step every handler has been written for and
+   none of them change.
+6. **The screens.** Breweries for a superuser, and the account screens learning that an admin
+   administers one brewery rather than the server.
+
+The rest of this list is what those steps consist of.
+
+- `bt-config`: TOML at `$BT_STATE_DIR/brewtarget.toml`, environment-wins precedence, and a
+  write that records only what the environment did not supply.
+- An unconfigured mode: no database, no refusal to start, 503 everywhere but the setup route,
+  and a wizard that tests a connection before it writes anything.
+- `AppState` holds its stores behind a swappable cell so the wizard needs no restart.
+- The `brewery` table, `account.brewery_id`, the `superuser` role, and a migration that puts
+  every existing account into a brewery of its own so an upgrade changes nothing for anyone.
 - `Namespace` abstraction with the three backend implementations (SQLite file,
   PostgreSQL schema, MariaDB database), behind one trait: `create`, `open`, `migrate`,
   `export`, `drop`.
-- The identifier choke-point: key generation, `^bt_u_[0-9a-f]{32}$` validation, and
-  per-dialect quoting, all in one module with no other call path to DDL.
+- The identifier choke-point: slugging a brewery's name, key generation,
+  `^bt_b_[a-z0-9_]{1,24}_[0-9a-f]{8}$` validation, and per-dialect quoting, all in one module
+  with no other call path to DDL.
 - `TenantPool` LRU cache, bounded pools, strict keying, PostgreSQL `search_path`
   pinned in the DSN.
 - Separate provisioning role (`BT_PROVISION_DB_URL`) and runtime role (`BT_DB_URL`).
@@ -1554,7 +1662,17 @@ Implements Appendix B. New crate `bt-tenant`, between `bt-store` and `bt-api`.
 
 **Tests, on all three backends:**
 
-- Two accounts writing concurrently never observe each other's rows.
+- Two breweries writing concurrently never observe each other's rows.
+- A brewery's admin may manage its accounts and is refused every route that touches another
+  brewery; only a superuser may make or destroy one.
+- A name of `"; DROP SCHEMA public CASCADE; --` slugs to an ordinary identifier, and a name in a
+  script with no ASCII in it slugs to `brewery` rather than to nothing.
+- Two breweries given the same name get two namespaces, and neither has to retry.
+- A server started with no configuration serves the wizard and nothing else, and a wizard given
+  a connection that does not work says so without having written a configuration file.
+- An environment variable beats the file; the file beats the default; and the wizard does not
+  write what the environment already said.
+- A server whose accounts predate breweries comes up with each of them in a brewery of its own.
 - A request bound to tenant A can never be served a pool belonging to tenant B, under
   concurrent load with an undersized pool cache that forces eviction and rebuild.
 - On PostgreSQL, a recycled connection always reports the expected `search_path`.
