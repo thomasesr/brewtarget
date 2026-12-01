@@ -27,6 +27,25 @@ jobs:
       - run: cargo test --workspace
       - run: cargo build --workspace --release
 
+      # The standalone build: no accounts, no sessions, no Argon2 in the binary.  It is built and
+      # tested here because a configuration nobody compiles is a configuration that stops
+      # compiling, and this one is a security boundary rather than a convenience.
+      - run: cargo clippy -p bt-server -p bt-api --no-default-features --all-targets -- -D warnings
+      - run: cargo test -p bt-api --no-default-features
+      - run: cargo build -p bt-server --no-default-features --release
+
+      # `#[cfg(feature = "auth")]` belongs in one file.  The way conditionally-compiled
+      # authentication goes wrong is that the gate spreads into the handlers and one build
+      # quietly loses a check the other build's tests still cover.
+      - name: the auth feature is gated in one place
+        run: |
+          stray=$(grep -rln 'feature *= *"auth"' crates/*/src crates/*/tests \
+                  | grep -v '^crates/bt-api/src/principal.rs$' \
+                  | grep -v '^crates/bt-api/tests/api.rs$' || true)
+          if [ -n "$stray" ]; then
+            echo "cfg(feature = \"auth\") outside the seam:"; echo "$stray"; exit 1
+          fi
+
   # The interface is built separately because it is a different target: `bt-ui` has to
   # keep compiling for wasm32, and the easiest way to be sure of that is to compile it.
   web:

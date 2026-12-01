@@ -34,6 +34,21 @@ async fn healthz() -> Json<Health> {
     Json(Health { status: "ok" })
 }
 
+/// What `/api/auth/status` says.
+///
+/// The one thing an unauthenticated caller is told, because it has to be: the interface cannot
+/// know whether to offer a login page until it knows whether this build has accounts.  It names
+/// no account and no setting beyond that.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct AuthStatus {
+    /// Whether this build was compiled with the `auth` feature.
+    pub authentication: bool,
+}
+
+async fn auth_status() -> Json<AuthStatus> {
+    Json(AuthStatus { authentication: crate::principal::AUTHENTICATION })
+}
+
 /// The routes that read and write brewing data.
 ///
 /// In Stage 2 this whole group goes behind a session layer in one place.
@@ -60,6 +75,9 @@ pub fn data_routes() -> Router<AppState> {
 pub fn api(state: AppState) -> Router {
     Router::new()
         .route("/healthz", get(healthz))
+        // Outside the group a session layer wraps, and it has to stay outside it: asking whether
+        // this server wants a login is the question you ask *before* you have logged in.
+        .route("/api/auth/status", get(auth_status))
         .nest("/api", data_routes())
         // The version guard snapshots a brewed recipe before its first change; the lock guard
         // refuses changes to a locked recipe.  Both wrap only the API, not the static assets

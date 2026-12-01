@@ -257,6 +257,38 @@ read/write control of the database and can export or wipe it. Therefore:
   allowlist invented ad hoc. If auth is needed, that is Stage 2 — say so rather than
   improvising one.
 
+### The `auth` feature
+
+Authentication is a Cargo feature on `bt-server` and `bt-api`, **on by default**. The
+unsafe choice is the one that has to be asked for, the same way the server binds to
+loopback unless told otherwise.
+
+```
+cargo build -p bt-server --release                        # with accounts
+cargo build -p bt-server --release --no-default-features  # standalone, no auth compiled in
+```
+
+The standalone build has no accounts, no sessions and no Argon2 in the binary. It is
+the right build for one brewer on one machine and for the eventual desktop
+application, which must not show a login page. It is the wrong build for anything
+reachable by someone else. The server says which one it is at startup, every time.
+
+**`#[cfg(feature = "auth")]` lives in `bt-api/src/principal.rs` and nowhere else.** CI
+fails the build if it appears anywhere else under `crates/*/src`. The way
+conditionally-compiled authentication goes wrong is that the gate spreads into the
+handlers, and one build quietly loses a check that the other build's tests still
+cover. A handler never asks whether authentication is compiled in — it asks a
+`Principal` what the caller may do (`may_write()`, `is_admin()`, `account_id()`), and
+both builds answer truthfully. Add a capability to `Principal` rather than a `cfg` to
+a handler.
+
+CI builds, clippies and tests both configurations. A configuration nobody compiles is
+a configuration that stops compiling, and this one is a security boundary.
+
+The same switch eventually gates tenancy: with no account there is nothing to resolve
+a tenant from, so a build without `auth` is the pinned single-store mode of `PLAN.md`
+§5.
+
 ### Stage 2 rules
 
 **The authentication rules are in force** — `bt-auth` exists and implements them. The

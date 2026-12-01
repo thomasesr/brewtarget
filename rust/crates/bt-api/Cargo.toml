@@ -8,12 +8,23 @@ license.workspace      = true
 repository.workspace   = true
 authors.workspace      = true
 
+[features]
+# Authentication is on unless it is deliberately turned off, the same way the server binds to
+# loopback unless it is deliberately told not to.  The unsafe choice is the one that has to be
+# asked for: `--no-default-features`.
+default = ["auth"]
+auth = ["dep:bt-auth"]
+
 [dependencies]
 bt-measure.workspace = true
 bt-model.workspace = true
 bt-calc.workspace = true
 bt-schema.workspace = true
 bt-store.workspace = true
+# Optional, and the `auth` feature is what makes it present.  A build without it has no accounts,
+# no sessions and no Argon2 in the binary at all -- see `principal.rs` for the one seam that
+# changes shape, and PLAN.md §5 for why the mode exists.
+bt-auth = { workspace = true, optional = true }
 # Only to ask what day it is, for the brew log a brew starts.
 chrono.workspace = true
 bt-format.workspace = true

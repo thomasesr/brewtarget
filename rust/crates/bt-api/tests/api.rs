@@ -115,3 +115,34 @@ async fn the_api_describes_itself() {
     assert_eq!(schemas["HopRow"]["properties"]["alpha_pct"]["type"], serde_json::json!(["number", "null"]));
     assert_eq!(schemas["HopRow"]["properties"]["id"]["type"], "integer");
 }
+
+#[tokio::test]
+async fn the_server_says_whether_it_wants_a_login() {
+    let app = app("auth-status").await;
+    let (status, reported) = request(&app, "GET", "/api/auth/status", None).await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Asserted against the build rather than against a constant, because both builds run this
+    // test and each has to tell the truth about itself.
+    assert_eq!(reported, json!({"authentication": bt_api::AUTHENTICATION}));
+    assert_eq!(
+        reported.as_object().expect("an object").len(),
+        1,
+        "and says nothing else: this is answered before anyone has logged in"
+    );
+}
+
+/// The standalone build's principal, which is the shape with no session behind it.
+///
+/// The authenticated shape needs a real session and is covered in `bt-auth`; what is worth
+/// pinning here is that the build with no accounts still answers every question a handler asks,
+/// rather than a handler having to know which build it is in.
+#[cfg(not(feature = "auth"))]
+#[test]
+fn the_local_brewer_may_do_everything() {
+    let brewer = bt_api::Principal::local();
+    assert!(brewer.may_write(), "with no accounts there is no role to refuse with");
+    assert!(brewer.is_admin());
+    assert_eq!(brewer.account_id(), None, "and nothing for Phase 11 to resolve a tenant from");
+    assert_eq!(brewer.session_ref(), None);
+}

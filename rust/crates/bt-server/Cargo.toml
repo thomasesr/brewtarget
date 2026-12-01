@@ -8,8 +8,16 @@ license.workspace      = true
 repository.workspace   = true
 authors.workspace      = true
 
+[features]
+default = ["auth"]
+# Forwards to `bt-api`, which holds the seam.  Building with `--no-default-features` produces the
+# standalone binary: one brewer, one database, no login page, and no auth code compiled in.
+auth = ["bt-api/auth"]
+
 [dependencies]
-bt-api.workspace = true
+# By path rather than inherited from the workspace: this is the one edge that has to be able to
+# turn `bt-api`'s default features off, and Cargo will not let an inherited dependency do that.
+bt-api = { path = "../bt-api", default-features = false }
 bt-schema.workspace = true
 bt-store.workspace = true
 axum.workspace = true

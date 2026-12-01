@@ -285,6 +285,7 @@ name = "bt-api"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "bt-auth",
  "bt-calc",
  "bt-format",
  "bt-measure",

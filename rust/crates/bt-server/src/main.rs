@@ -34,6 +34,7 @@ async fn main() -> anyhow::Result<()> {
         .init();
 
     let config = Config::from_environment();
+    report_build();
     warn_if_exposed(&config);
 
     let store = Store::connect(&config.database_url).await?;
@@ -81,12 +82,39 @@ fn sounds(config: &Config) -> Router {
     Router::new().nest_service("/sounds", ServeDir::new(config.data_directory.join("sounds")))
 }
 
+/// Say which build this is, every time, before anything else is logged.
+///
+/// A server that does not know what an account is looks exactly like one that does until someone
+/// tries the door, so it says so itself rather than leaving it to whoever deployed it.
+fn report_build() {
+    if bt_api::AUTHENTICATION {
+        tracing::info!("authentication is compiled in");
+    } else {
+        tracing::warn!(
+            "this binary was built WITHOUT AUTHENTICATION (--no-default-features): it has no \
+             accounts, no login and no sessions, and whoever can reach the port owns the data. \
+             That is the right build for one brewer on one machine and the wrong one for anything \
+             else."
+        );
+    }
+}
+
 /// Say loudly when the server is reachable from beyond this machine.
 ///
-/// Stage 1 has no authentication: whoever can reach the port can read, change or delete
-/// everything.  Binding to anything but loopback is a deliberate act and is worth saying so.
+/// Two different sentences, because they are two different mistakes.  A build with accounts
+/// bound to the world is waiting on Stage 2's TLS and tenancy; a build without them bound to the
+/// world is an open database.
 fn warn_if_exposed(config: &Config) {
-    if config.is_exposed() {
+    if !config.is_exposed() {
+        return;
+    }
+    if bt_api::AUTHENTICATION {
+        tracing::warn!(
+            bind = %config.bind,
+            "reachable beyond this machine. Put it behind a TLS-terminating proxy: a session \
+             cookie sent over plain HTTP is a session anyone on the path can take."
+        );
+    } else {
         tracing::warn!(
             bind = %config.bind,
             "this build has NO AUTHENTICATION: anyone who can reach this address has full control \

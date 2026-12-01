@@ -950,7 +950,12 @@ after every idle reap, and a test suite that can no longer run in one process.
 What keeps that reversible rather than final is that the binary also keeps the mode it has today:
 given one store and no accounts, it serves that store and asks nobody who they are. The desktop
 build needs exactly that — a local application does not show a login page — so the mode has to
-exist whether or not tenancy does. A deployment that genuinely needs process-level isolation
+exist whether or not tenancy does. It is a **Cargo feature**, `auth`, on by default: the
+standalone binary is `--no-default-features`, and it carries no accounts, no sessions and no
+Argon2 at all rather than carrying them switched off. One file holds the gate
+(`bt-api/src/principal.rs`), a handler asks a `Principal` what the caller may do instead of
+asking whether authentication exists, and CI fails if a `cfg` on the feature appears anywhere
+else — because the way this goes wrong is never the flag, it is the flag spreading. A deployment that genuinely needs process-level isolation
 therefore runs this same image once per tenant behind a front end of its own, as a deployment
 topology rather than a second architecture. What defends the in-process case is Appendix B,
 *Defence in depth*.
