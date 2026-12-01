@@ -352,6 +352,10 @@ pub struct RequestOrigin {
 #[path = "auth_api.rs"]
 pub mod auth_api;
 
+#[cfg(feature = "auth")]
+#[path = "accounts_api.rs"]
+pub mod accounts_api;
+
 /// The routes that sign in and out.
 ///
 /// Empty in the standalone build: there is nothing to sign in to, and offering a login page that
@@ -363,6 +367,20 @@ pub fn routes() -> axum::Router<crate::AppState> {
 
 #[cfg(not(feature = "auth"))]
 pub fn routes() -> axum::Router<crate::AppState> {
+    axum::Router::new()
+}
+
+/// The routes that manage accounts.
+///
+/// Merged into the group [`guard`] wraps, because every one of them is something you do while
+/// signed in. Empty in the standalone build, which has no accounts to manage.
+#[cfg(feature = "auth")]
+pub fn account_routes() -> axum::Router<crate::AppState> {
+    self::accounts_api::routes()
+}
+
+#[cfg(not(feature = "auth"))]
+pub fn account_routes() -> axum::Router<crate::AppState> {
     axum::Router::new()
 }
 

@@ -318,3 +318,74 @@ pub async fn verify_password(auth: &AuthStore, id: i64, given: &Secret) -> Resul
         }
     }
 }
+
+/// How many admins can still log in.
+///
+/// Asked before anything that could reduce it. A server whose last admin has been demoted,
+/// disabled or deleted cannot make another one: first-run setup is gone the moment an account
+/// exists, so the way back in would be editing the database by hand.
+pub async fn active_admins(auth: &AuthStore) -> Result<i64, AuthError> {
+    let store = auth.store();
+    let sql = store.placeholders("SELECT COUNT(*) FROM account WHERE role = ? AND status = ?");
+    let (count,): (i64,) = dispatch!(store, |pool| {
+        sqlx::query_as(&sql).bind(Role::Admin.as_str()).bind(Status::Active.as_str()).fetch_one(pool).await
+    })?;
+    Ok(count)
+}
+
+/// Change the name an account is shown under, and the address it records.
+///
+/// `None` leaves a field alone; `Some("")` for the email clears it. The username itself is not
+/// changeable here: it is what the audit log's older rows name, and renaming it would quietly
+/// rewrite who did what.
+pub async fn set_details(
+    auth: &AuthStore,
+    id: i64,
+    display_name: Option<&str>,
+    email: Option<&str>,
+) -> Result<(), AuthError> {
+    let mut assignments: Vec<&str> = Vec::new();
+    let display_name = match display_name {
+        Some(name) if name.trim().is_empty() => {
+            return Err(AuthError::Invalid("a display name cannot be blank".to_owned()));
+        }
+        Some(name) => {
+            assignments.push("display_name = ?");
+            Some(identity::display_form(name))
+        }
+        None => None,
+    };
+    let email_pair = match email {
+        Some(address) => {
+            let key = identity::email_key(address)?;
+            assignments.push("email = ?, email_key = ?");
+            Some((key.as_ref().map(|_| identity::display_form(address)), key))
+        }
+        None => None,
+    };
+    if assignments.is_empty() {
+        return Ok(());
+    }
+
+    let store = auth.store();
+    let sql =
+        store.placeholders(&format!("UPDATE account SET {}, updated_at = ? WHERE id = ?", assignments.join(", ")));
+    // Built inside the dispatch rather than outside it: a `sqlx::query` is typed to one backend
+    // the moment it exists, and the point of the macro is that each arm gets its own.
+    let changed = dispatch!(store, |pool| {
+        let mut query = sqlx::query(&sql);
+        if let Some(name) = &display_name {
+            query = query.bind(name);
+        }
+        if let Some((shown, key)) = &email_pair {
+            query = query.bind(shown).bind(key);
+        }
+        query.bind(now_ms()).bind(id).execute(pool).await.map(|done| done.rows_affected())
+    });
+    match changed {
+        Ok(0) => Err(AuthError::NoSuchAccount),
+        Ok(_) => Ok(()),
+        Err(error) if is_unique_violation(&error) => Err(AuthError::Taken("that email address".to_owned())),
+        Err(error) => Err(error.into()),
+    }
+}

@@ -1,0 +1,218 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// bt-api/src/accounts_api.rs is part of Brewtarget, and is copyright the following authors 2026:
+//   • The Brewtarget contributors
+//
+// Brewtarget is free software: you can redistribute it and/or modify it under the terms of the GNU General Public
+// License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later
+// version.  See <http://www.gnu.org/licenses/>.
+
+//! Managing accounts, which only an admin may do.
+//!
+//! These sit **inside** the session guard, unlike `auth_api.rs`: there is nothing here you do
+//! before you have a session. The guard has already settled that the caller is signed in, may
+//! write, and came from this site; what is left is whether they are an admin, and whether what
+//! they are asking for would lock everybody out.
+//!
+//! Only compiled with the `auth` feature; `principal.rs` declares it, so there is no `cfg` here.
+
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use bt_auth::audit::{self, Outcome, action};
+use bt_auth::{NewAccount, Role, Secret, Status, accounts, sessions};
+use serde::Deserialize;
+
+use crate::principal::Authority;
+use crate::principal::auth_api::{Credentials, Me, refusal};
+use crate::{ApiError, ApiResult, AppState, Principal};
+
+pub fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/accounts", get(list).post(create))
+        .route("/accounts/{id}", get(read).patch(amend).delete(remove))
+        .route("/accounts/{id}/password", post(reset_password))
+}
+
+/// The authority, and the caller's right to be here.
+///
+/// Every route in this file begins with this. Authorisation is server-side on every route: the
+/// interface hiding the Accounts screen from a `user` is a courtesy, not a control.
+fn as_admin<'a>(state: &'a AppState, principal: &Principal) -> ApiResult<&'a Authority> {
+    if !principal.is_admin() {
+        return Err(ApiError::Forbidden("only an admin may manage accounts".to_owned()));
+    }
+    state.authority().ok_or_else(|| ApiError::Internal("authentication is not configured".to_owned()))
+}
+
+/// Refuse a change that would leave nobody able to administer this server.
+///
+/// First-run setup is gone the moment an account exists, so a server with no active admin cannot
+/// make one: the way back in would be editing the database by hand. The check is here rather than
+/// in `bt-auth` because it is a policy about this server, not a rule about the table.
+async fn keeping_an_admin(authority: &Authority, target: i64, still_admin: bool) -> ApiResult<()> {
+    let account = accounts::by_id(authority.store(), target)
+        .await
+        .map_err(refusal)?
+        .ok_or_else(|| ApiError::NotFound(format!("no account {target}")))?;
+    let was_admin = account.role == Role::Admin && account.status == Status::Active;
+    if !was_admin || still_admin {
+        return Ok(());
+    }
+    let remaining = accounts::active_admins(authority.store()).await.map_err(refusal)?;
+    if remaining <= 1 {
+        return Err(ApiError::Forbidden(
+            "this is the last admin who can still sign in: make another one first".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+async fn note(authority: &Authority, principal: &Principal, what: &'static str, target: i64) -> ApiResult<()> {
+    let mut event = audit::Event::new(what, Outcome::Ok).about("account", target);
+    if let Some(id) = principal.account_id() {
+        event = event.by(id, principal.label());
+    }
+    event.origin.session_ref = principal.session_ref().map(str::to_owned);
+    audit::record(authority.store(), event).await.map_err(refusal)
+}
+
+async fn list(State(state): State<AppState>, principal: Principal) -> ApiResult<Json<Vec<Me>>> {
+    let authority = as_admin(&state, &principal)?;
+    let accounts = accounts::list(authority.store()).await.map_err(refusal)?;
+    Ok(Json(accounts.into_iter().map(Me::from).collect()))
+}
+
+async fn read(State(state): State<AppState>, principal: Principal, Path(id): Path<i64>) -> ApiResult<Json<Me>> {
+    let authority = as_admin(&state, &principal)?;
+    let account = accounts::by_id(authority.store(), id)
+        .await
+        .map_err(refusal)?
+        .ok_or_else(|| ApiError::NotFound(format!("no account {id}")))?;
+    Ok(Json(Me::from(account)))
+}
+
+/// What an admin sends to make an account.
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+pub struct NewAccountRequest {
+    #[serde(flatten)]
+    pub credentials: Credentials,
+    pub email: Option<String>,
+    pub display_name: Option<String>,
+    /// `admin`, `user` or `viewer`.  Defaults to `user`: the role that can do the least while
+    /// still being able to brew is the right thing to get by not saying.
+    pub role: Option<String>,
+}
+
+async fn create(
+    State(state): State<AppState>,
+    principal: Principal,
+    Json(wanted): Json<NewAccountRequest>,
+) -> ApiResult<Response> {
+    let authority = as_admin(&state, &principal)?;
+    let role = match wanted.role.as_deref() {
+        Some(named) => Role::parse(named).map_err(refusal)?,
+        None => Role::User,
+    };
+    let account = accounts::create(
+        authority.store(),
+        NewAccount {
+            username: wanted.credentials.username,
+            email: wanted.email,
+            display_name: wanted.display_name,
+            password: Secret::new(wanted.credentials.password),
+            role,
+        },
+    )
+    .await
+    .map_err(refusal)?;
+
+    note(authority, &principal, action::ACCOUNT_CREATED, account.id).await?;
+    Ok((StatusCode::CREATED, Json(Me::from(account))).into_response())
+}
+
+/// What may be changed about an account.
+///
+/// Not the username: it is what the audit log's older rows name, and renaming it would quietly
+/// rewrite who did what.
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+pub struct AccountChange {
+    pub role: Option<String>,
+    pub status: Option<String>,
+    pub display_name: Option<String>,
+    /// An empty string clears it.
+    pub email: Option<String>,
+}
+
+async fn amend(
+    State(state): State<AppState>,
+    principal: Principal,
+    Path(id): Path<i64>,
+    Json(change): Json<AccountChange>,
+) -> ApiResult<Json<Me>> {
+    let authority = as_admin(&state, &principal)?;
+
+    let role = change.role.as_deref().map(Role::parse).transpose().map_err(refusal)?;
+    let status = change.status.as_deref().map(Status::parse).transpose().map_err(refusal)?;
+    let still_admin = role.unwrap_or(Role::Admin) == Role::Admin && status.unwrap_or(Status::Active) == Status::Active;
+    keeping_an_admin(authority, id, still_admin).await?;
+
+    if change.display_name.is_some() || change.email.is_some() {
+        accounts::set_details(authority.store(), id, change.display_name.as_deref(), change.email.as_deref())
+            .await
+            .map_err(refusal)?;
+    }
+    if let Some(role) = role {
+        accounts::set_role(authority.store(), id, role).await.map_err(refusal)?;
+        note(authority, &principal, action::ROLE_CHANGED, id).await?;
+    }
+    if let Some(status) = status {
+        accounts::set_status(authority.store(), id, status).await.map_err(refusal)?;
+        if status == Status::Disabled {
+            // Disabled means disabled now, not when their session happens to run out.
+            sessions::revoke_all(authority.store(), id, None).await.map_err(refusal)?;
+            note(authority, &principal, action::ACCOUNT_DISABLED, id).await?;
+        }
+    }
+
+    let account = accounts::by_id(authority.store(), id)
+        .await
+        .map_err(refusal)?
+        .ok_or_else(|| ApiError::NotFound(format!("no account {id}")))?;
+    Ok(Json(Me::from(account)))
+}
+
+/// Set somebody else's password.
+///
+/// Their current one is not asked for, because an admin resetting a password is precisely the
+/// case where nobody knows it. Every session that account had ends: a password reset the owner
+/// did not ask for should not leave a session open that somebody else is using.
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+pub struct PasswordReset {
+    pub new: String,
+}
+
+async fn reset_password(
+    State(state): State<AppState>,
+    principal: Principal,
+    Path(id): Path<i64>,
+    Json(reset): Json<PasswordReset>,
+) -> ApiResult<Response> {
+    let authority = as_admin(&state, &principal)?;
+    accounts::set_password(authority.store(), id, &Secret::new(reset.new)).await.map_err(refusal)?;
+    sessions::revoke_all(authority.store(), id, None).await.map_err(refusal)?;
+    note(authority, &principal, action::PASSWORD_RESET, id).await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+async fn remove(State(state): State<AppState>, principal: Principal, Path(id): Path<i64>) -> ApiResult<Response> {
+    let authority = as_admin(&state, &principal)?;
+    keeping_an_admin(authority, id, false).await?;
+    // Recorded before it happens, because afterwards there is no account to name -- the row keeps
+    // `actor_label`, and this one names the admin who did it rather than the account that went.
+    note(authority, &principal, action::ACCOUNT_DELETED, id).await?;
+    accounts::delete(authority.store(), id).await.map_err(refusal)?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}

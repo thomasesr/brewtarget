@@ -265,3 +265,62 @@ async fn changing_a_password_ends_every_other_session() {
         send(&app, "POST", "/api/auth/login", &[], Some(json!({"username": "tom", "password": CREDENTIALS}))).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
+
+#[tokio::test]
+async fn nothing_secret_reaches_the_log() {
+    use std::sync::{Arc, Mutex};
+
+    /// A writer that keeps what was written so a test can read it back.
+    #[derive(Clone, Default)]
+    struct Captured(Arc<Mutex<Vec<u8>>>);
+
+    impl std::io::Write for Captured {
+        fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().expect("the log").extend_from_slice(buffer);
+            Ok(buffer.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    let captured = Captured::default();
+    let writer = captured.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(move || writer.clone())
+        .with_env_filter("trace")
+        .with_ansi(false)
+        .finish();
+
+    // Wrapped the way `bt-server` wraps it, because the question is not whether this crate logs
+    // a credential -- it does not log at all -- but whether the layer the server puts in front of
+    // it does.  `DefaultMakeSpan` records the method, the path and the version, and deliberately
+    // not the headers; this is what holds that still.
+    let app = locked("logging").await.layer(tower_http::trace::TraceLayer::new_for_http());
+    let (session, password) = {
+        let _guard = tracing::subscriber::set_default(subscriber);
+        let (_, _, cookies) =
+            send(&app, "POST", "/api/auth/setup", &[], Some(json!({"username": "tom", "password": CREDENTIALS}))).await;
+        let session = cookies.first().expect("a cookie").split(';').next().expect("a pair").to_owned();
+
+        // Everything that handles a credential: a good login, a bad one, and an authenticated
+        // request carrying the cookie.
+        send(&app, "POST", "/api/auth/login", &[], Some(json!({"username": "tom", "password": CREDENTIALS}))).await;
+        send(&app, "POST", "/api/auth/login", &[], Some(json!({"username": "tom", "password": "wrong"}))).await;
+        send(&app, "GET", "/api/hop", &[("cookie", session.as_str())], None).await;
+        (session.clone(), CREDENTIALS.to_owned())
+    };
+
+    let logged = String::from_utf8_lossy(&captured.0.lock().expect("the log").clone()).to_string();
+    let token = session.trim_start_matches("bt_session=").to_owned();
+
+    // Without this the rest would pass on an empty string, which is the way a test like this
+    // quietly stops testing anything.
+    assert!(logged.contains("/api/auth/login"), "nothing was captured at all:\n{logged}");
+
+    assert!(!logged.contains(&password), "the password was logged:\n{logged}");
+    assert!(!logged.contains("bt_session"), "the cookie was logged:\n{logged}");
+    assert!(!logged.contains(&token), "the session token was logged:\n{logged}");
+    assert!(!logged.contains("argon2"), "a password hash was logged:\n{logged}");
+    assert!(!logged.to_lowercase().contains("cookie"), "a cookie header was logged:\n{logged}");
+}

@@ -34,7 +34,7 @@ pub fn routes() -> Router<AppState> {
         .route("/api/auth/setup", get(setup_needed).post(setup))
         .route("/api/auth/login", post(login))
         .route("/api/auth/logout", post(logout))
-        .route("/api/auth/me", get(me))
+        .route("/api/auth/me", get(me).patch(amend_me))
         .route("/api/auth/password", post(change_password))
 }
 
@@ -65,7 +65,7 @@ fn whence(parts: &Parts, authority: &Authority) -> audit::Origin {
 ///
 /// A wrong password, an account that does not exist, one that is disabled and one that is locked
 /// out are the same answer.  Anything else is ours rather than the caller's.
-fn refusal(error: AuthError) -> ApiError {
+pub(crate) fn refusal(error: AuthError) -> ApiError {
     match error {
         AuthError::Credentials | AuthError::RateLimited => ApiError::Unauthenticated,
         AuthError::Invalid(why) => ApiError::BadRequest(why),
@@ -202,6 +202,30 @@ async fn me(State(state): State<AppState>, parts: Parts) -> ApiResult<Json<Me>> 
     let authority = authority_of(&state)?;
     let principal = authority.resolve(&parts).await.ok_or(ApiError::Unauthenticated)?;
     let id = principal.account_id().ok_or(ApiError::Unauthenticated)?;
+    let account = accounts::by_id(authority.store(), id).await.map_err(refusal)?.ok_or(ApiError::Unauthenticated)?;
+    Ok(Json(Me::from(account)))
+}
+
+/// What one may change about oneself.
+///
+/// Not the role, not the status, and not the username.  The first two are somebody else's to
+/// grant and the third is what the audit log's older rows name.
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+pub struct OwnDetails {
+    pub display_name: Option<String>,
+    /// An empty string clears it.
+    pub email: Option<String>,
+}
+
+async fn amend_me(State(state): State<AppState>, parts: Parts, Json(details): Json<OwnDetails>) -> ApiResult<Json<Me>> {
+    let authority = authority_of(&state)?;
+    check_origin(&parts)?;
+    let principal = authority.resolve(&parts).await.ok_or(ApiError::Unauthenticated)?;
+    let id = principal.account_id().ok_or(ApiError::Unauthenticated)?;
+
+    accounts::set_details(authority.store(), id, details.display_name.as_deref(), details.email.as_deref())
+        .await
+        .map_err(refusal)?;
     let account = accounts::by_id(authority.store(), id).await.map_err(refusal)?.ok_or(ApiError::Unauthenticated)?;
     Ok(Json(Me::from(account)))
 }

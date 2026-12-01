@@ -64,6 +64,9 @@ pub fn data_routes() -> Router<AppState> {
         // layer will eventually wrap: what you may call is what you may read about.
         .route("/openapi.json", get(describe))
         .merge(crate::transfer::routes())
+        // Managing accounts is done signed in, so it belongs inside the guard rather than beside
+        // the routes that sign you in.
+        .merge(crate::principal::account_routes())
 }
 
 /// The whole API, ready to serve.
