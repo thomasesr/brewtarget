@@ -891,6 +891,24 @@ EXPOSE 8080
 Stage 2 adds a second credential per profile (a DDL-capable provisioning role) — see
 Appendix B. Stage 1 needs only the one.
 
+**Built once, for both stages.** §5 settles that authentication and tenancy run inside this same
+binary, so the image does not change shape when they land — but the layout it commits to now
+does have to leave room for them, or the compose files get written twice. The volume is
+therefore laid out as `/data/brewtarget.sqlite` for the single-store mode, with
+`/data/auth.sqlite` and `/data/users/<key>.sqlite` reserved beside it, and the environment
+surface reserves `BT_AUTH_DB_URL`, `BT_PROVISION_DB_URL`, `BT_TENANT_POOL_MAX` and `BT_TENANT`
+(the pinned single-namespace mode) without Stage 1 reading any of them. There is a practical
+reason to do packaging first rather than after Phase 10: Phase 11's test list has to be green on
+all three backends, and nothing brings up `postgres:17` and `mariadb:11` for that as cheaply as
+the compose file this phase writes.
+
+The default profile stays SQLite, because the common case is one brewer on one machine and that
+case should need no database server. Once Stage 2 lands, a deployment serving brewers who do not
+know each other wants the `postgres` profile instead: multi-tenant SQLite is supported and
+tested, but it is the one backend that cannot make a handle bug fail loudly. The compose file
+says so in a comment, and the server says so at startup — see Appendix B, *SQLite as a
+multi-tenant store*.
+
 Healthcheck on `GET /healthz` (liveness only — no version or schema detail). The app
 waits for the DB and runs migrations before serving. Image target: < 50 MB. The
 container runs as a non-root user; `/data` is the only writable path. The published
@@ -919,6 +937,23 @@ Designed, not scheduled. Starts once Stage 1's Phase 9 is green. The full design
 preserved in **Appendix A** (authentication) and **Appendix B** (per-user isolation);
 they are unchanged by the deferral, and §3.3 lists what Stage 1 must respect for them
 to drop in cleanly.
+
+**The shape it takes.** Authentication and tenancy live **in the server process**, not behind a
+gateway that starts a container per tenant. One binary, one image: a session resolves to an
+account, the account to a namespace, and the namespace to a pooled handle, all inside
+`bt-server`. The alternative — a routing front end that runs a `bt-server` per tenant, each
+pinned to one namespace — buys isolation at the process boundary, but it buys it by giving that
+front end the right to start containers on the host, which is a larger thing to get wrong than
+the pool bookkeeping it replaces. It also costs a resident process per live tenant, a cold start
+after every idle reap, and a test suite that can no longer run in one process.
+
+What keeps that reversible rather than final is that the binary also keeps the mode it has today:
+given one store and no accounts, it serves that store and asks nobody who they are. The desktop
+build needs exactly that — a local application does not show a login page — so the mode has to
+exist whether or not tenancy does. A deployment that genuinely needs process-level isolation
+therefore runs this same image once per tenant behind a front end of its own, as a deployment
+topology rather than a second architecture. What defends the in-process case is Appendix B,
+*Defence in depth*.
 
 - **Phase 10 — Authentication.** New crate `bt-auth`: accounts, Argon2id, server-side
   sessions, login rate limiting, first-run admin setup, login page. See Appendix A.
@@ -980,6 +1015,24 @@ they only need confirming when Stage 2 starts: auth store location, registration
 model, whether an admin can read another user's library, whether an admin gets a
 library of their own, and whether each tenant seeds its own copy of the default
 content.
+
+4. ~~**Where authentication and tenancy run**~~ — decided: **in the server process**, one
+   binary and one image, with the binary keeping the single-store no-accounts mode the desktop
+   build needs anyway. A gateway starting a container per tenant stays available as a deployment
+   topology over the same image. See §5 and Appendix B, *Defence in depth*.
+5. **One database role per tenant, or one for all of them?** The defences that cost nothing are
+   being built regardless. A role per tenant is the one that makes a mis-keyed pool fail loudly
+   instead of quietly, and it is also the one that adds credential generation and storage to
+   provisioning. Worth it for tenants who have no reason to trust each other; arguably not for a
+   household. Decidable at the start of Phase 11, not before — and it does not apply to SQLite
+   at all, where the file path is the credential, which is why multi-tenant SQLite ships with a
+   startup warning and a recommendation rather than with a third answer. *Gates nothing until
+   Phase 11.*
+6. **How much the audit log records.** Appendix A logs session, account and coarse library
+   events in the auth store, and deliberately not each edit a brewer makes — that would put
+   brewing data in the one store shared across tenants, and Phase 8m's in-place table editing
+   would make it a row per keystroke. If per-recipe history is wanted it belongs in the
+   tenant's own store, as a separate piece of work. *Confirm before Phase 10 builds the table.*
 
 ## 8. Immediate next steps
 
@@ -1046,13 +1099,128 @@ request, never taken from the client.
 | Role | May |
 | --- | --- |
 | `user` | full control of their own library; no visibility of any other library |
+| `viewer` | read their own library; refused by every write route. For a shared or demonstration account, and the reason a role is a column rather than an admin flag |
 | `admin` | manage accounts (create, disable, delete, reset password) and server settings. **Not** implicit read access to other users' libraries — an admin wanting one must trigger an audited export or a password reset |
+
+Three roles, not two: §A.1's test list has always required a `viewer` blocked from every write
+route while this table listed only two, and `viewer` is the half that was missing.
 
 **Storage.** Auth data lives in its own store with its own migration chain, so the
 brewing database stays a pristine Brewtarget file that the C++ desktop app can still
 open. Default location is `$BT_DATA_DIR/auth.sqlite`, independent of which backend
-holds the brewing data; `BT_AUTH_DB_URL` can point it at Postgres or MariaDB instead.
-Tables: `account`, `session`, `login_attempt`.
+holds the brewing data; `BT_AUTH_DB_URL` can point it at PostgreSQL or MariaDB instead, where
+it is its own schema or database (`bt_auth`) standing beside the `bt_u_*` tenant namespaces and
+never inside one.
+
+It gets its own pool, never one from `TenantPool`, and both directions are closed: no
+`TenantStore` can reach `bt_auth`, and `bt-auth` holds no tenant handle. A brewing handler that
+needs to know who is asking is told by the session layer, not handed a connection to look it up
+with. Six tables — `tenant` is Appendix B's, the other five are here.
+
+**The account row.**
+
+```
+account
+  id                 surrogate key
+  username           as the brewer typed it, for display
+  username_key       NFKC + case-folded, UNIQUE — what a login actually matches
+  email              as typed; optional
+  email_key          NFKC + case-folded, UNIQUE where not null
+  display_name       the human name, free text, never an identifier
+  password_hash      Argon2id PHC string: algorithm, parameters and salt all inside it
+  role               'admin' | 'user' | 'viewer', CHECK-constrained
+  status             'active' | 'disabled'
+  created_at  updated_at  password_changed_at  last_login_at     UTC
+```
+
+Normalised keys beside the typed forms, because `Tom` and `tom` must not become two accounts and
+a login should match what was meant rather than what was keyed. The fold and the uniqueness both
+live on the `*_key` columns; the typed columns are only ever displayed.
+
+Email is **optional**. There is no self-service registration and no self-service reset in this
+design — an admin creates accounts and resets passwords — so requiring an address would only
+produce invented ones on a household server. Unique when present.
+
+`role`, not `profile`: this codebase already has mash profiles, water profiles, fermentation
+profiles and equipment profiles, and a permission column named `profile` would read as one more
+of them in every query that touches it. The screen can still say Profile. Say the word and the
+column follows.
+
+`password_changed_at` is what "revokes all other sessions" is enforced against, so a stolen
+session cannot outlive the password it was issued under.
+
+**The avatar, and why it is its own table.** `account` is read on every authenticated request,
+so it has to stay narrow; an image in that row is dragged through every session lookup.
+
+```
+account_avatar
+  account_id    PK, FK → account ON DELETE CASCADE
+  bytes         the re-encoded image
+  content_type  what we produced, not what was uploaded
+  sha256        strong ETag, so a picture is then cached by hash
+  width  height  byte_len
+  updated_at
+```
+
+Uploads are **re-encoded, never stored as received**: decode, downscale to fit 256×256, write
+out PNG or WebP. That is the only reliable way to know the bytes are an image rather than a
+polyglot carrying something else, and it drops the EXIF a phone camera attaches — which
+routinely includes the coordinates the photograph was taken at. PNG, JPEG and WebP in, 256 kB
+cap, served from its own authenticated endpoint with the hash as the ETag and
+`X-Content-Type-Options: nosniff`. The uploaded bytes are never written to disk and never served.
+
+In the database rather than in a file under the state directory, so the auth store stays
+self-contained: on the PostgreSQL and MariaDB deployments the database is the thing that gets
+backed up, and the container filesystem is not.
+
+**The audit log.** `audit_event` is append-only, and answers what was done, by whom, and when.
+
+```
+audit_event
+  id
+  at             UTC, indexed — SQLite has no timestamp type, so epoch milliseconds
+  actor_id       FK → account, NULLABLE: a failed login names no account
+  actor_label    the username as typed, so a failure against an unknown name is still legible
+  action         see below
+  outcome        'ok' | 'denied' | 'error'
+  ip             source address
+  user_agent     truncated
+  session_ref    which session did it — a copy, not a foreign key
+  target_type  target_id    what was acted on
+  detail         bounded JSON; never content
+```
+
+`session_ref` is a copy rather than a foreign key because a session is deleted at logout and the
+record of what it did has to outlive it.
+
+Actions in three groups:
+
+- **Session** — `login`, `login_failed`, `logout`, `session_expired`, `lockout`.
+- **Account** — `account_created`, `account_disabled`, `account_deleted`, `password_changed`,
+  `password_reset`, `role_changed`, `avatar_changed`.
+- **Library** — `tenant_provisioned`, `tenant_exported`, `tenant_deleted`, `library_imported`,
+  `recipe_created`, `recipe_deleted`, `recipe_locked`.
+
+Deliberately absent from that list: every edit a brewer makes. The recipe tables edit in place
+now (Phase 8m), so a brewer dragging a hop amount would write a row here per keystroke — and
+those rows would carry brewing data into the one store shared across every tenant, crossing the
+isolation boundary the rest of this design is built to hold. Coarse lifecycle events say what an
+account did. **Field-level history, if it is ever wanted, belongs in the tenant's own store**,
+where it exports with the library it describes and stays behind the same namespace. This is the
+one choice in this section worth confirming before it is built.
+
+**Retention, and who may read it.** `BT_AUDIT_RETAIN_DAYS`, default 365, with a pruning job.
+`login_attempt` stays a separate table rather than being merged into this one: it is hot, tiny
+and pruned in minutes for rate limiting, where an audit row is kept for a year. Deleting an
+account nulls `actor_id` and keeps the row — the record of an administrative action should not
+vanish with its subject, and `actor_label` keeps it readable. Reading the log is admin-only and
+paginated. IP addresses are personal data in most places this will run, which is the real reason
+the retention default is a year rather than forever.
+
+The runtime role gets `INSERT` and `SELECT` on `audit_event` and neither `UPDATE` nor `DELETE`;
+the pruner runs as the provisioning role. Append-only is then the database's rule rather than
+the application's good intentions. What never reaches the table is the list under *What is never
+logged* below, plus avatar bytes and any brewing data past an id.
 
 **Mechanism.**
 
@@ -1092,8 +1260,15 @@ the server logs a loud warning at startup when `BT_DEV_INSECURE=1` is set.
 
 New crate `bt-auth`, sitting between `bt-store` and `bt-api`. Implements §3.3.
 
-- `bt-auth`: `account` / `session` / `login_attempt` schema and migrations, Argon2id
-  hashing, session issue/verify/revoke, rate limiting and lockout.
+- `bt-auth`: `account` / `account_avatar` / `session` / `login_attempt` / `audit_event`
+  schema and migrations, Argon2id hashing, session issue/verify/revoke, rate limiting and
+  lockout. Its own pool and its own namespace (`bt_auth`), unreachable from a `TenantStore`.
+- Identifier normalisation in one place: NFKC + case fold producing `username_key` and
+  `email_key`, with the uniqueness on those and never on the typed columns.
+- Avatar handling: decode, downscale to 256×256, re-encode PNG or WebP, 256 kB cap on the
+  upload, `sha256` as the ETag. The received bytes are never persisted and never served.
+- `audit_event` writer: one call site per action, `INSERT`-only by grant, with the pruning job
+  (`BT_AUDIT_RETAIN_DAYS`, default 365) running as the provisioning role.
 - `bt-api` middleware: session extraction from the cookie, role guard per route,
   `Origin` / `Sec-Fetch-Site` CSRF check on mutating methods, redaction of
   credentials in the logging layer.
@@ -1107,11 +1282,23 @@ New crate `bt-auth`, sitting between `bt-store` and `bt-api`. Implements §3.3.
     tenant provisioning (Phase 11).
   - `GET  /api/library/status` — `provisioning` / `ready` / `failed`, for the
     "preparing your library" screen.
+  - `GET/PUT/DELETE /api/auth/avatar` — own picture; `GET /api/accounts/{id}/avatar` for
+    another's, ETag from the hash, admin or self only.
+  - `PATCH /api/auth/me` — own display name and email.
+  - `GET  /api/audit` — admin only, paginated, filterable by account, action and date.
 - Tests: wrong password rejected; locked account reports a generic failure; session
   revoked on password change; `viewer` blocked from every write route; cross-origin
   POST rejected; cookie carries `HttpOnly` + `SameSite=Lax` + `Secure`; no secret
   appears in captured log output; timing of a login against a non-existent account is
   indistinguishable from one against a real account with a wrong password.
+- Further tests: `Tom` and `tom` cannot both be created, and either logs in as the one account;
+  an account with no email is valid and two of them do not collide; a JPEG with a payload
+  appended survives re-encoding as a plain image and the appended bytes are gone; an upload that
+  is not an image is refused before anything is stored; EXIF location in an upload is absent
+  from what is served; `login`, `login_failed`, `logout` and `password_changed` each write
+  exactly one `audit_event`; the runtime role cannot `UPDATE` or `DELETE` one; deleting an
+  account leaves its audit rows with a null `actor_id` and a readable `actor_label`; a brewing
+  edit writes no audit row at all.
 
 **Done when:** an unauthenticated request to any data route returns 401, the setup
 flow creates exactly one admin, and the test list above is green.
@@ -1180,6 +1367,110 @@ drop every tenant.
 - `BT_PROVISION_DB_URL` — the DDL role, used only by the provisioning/deprovisioning
   path and by migrations. Optional; falls back to `BT_DB_URL` with a startup warning.
 
+#### Defence in depth: what stops a request reaching the wrong tenant
+
+The one risk the in-process design carries that a process-per-tenant one does not is a request
+authenticated as one account executing its SQL inside another account's namespace. Six things
+could cause that, and they do not share an answer, so they are defended separately.
+
+**Make it unrepresentable.** Three of the six stop being runtime problems once the handle cannot
+be obtained in the first place.
+
+- *No store on the shared state.* `AppState` holds a `Store` today (`bt-api/src/state.rs`), which
+  is right for a single-user server and fatal for a multi-tenant one: every handler would keep an
+  ambient path to *a* store, and only review would stand between that and the wrong one. The
+  field goes. A handler receives a `TenantStore` from a `FromRequestParts` extractor that mints
+  one from the session and from nothing else — never from a header, a query parameter, a path
+  segment or a cookie field.
+- *Private constructors.* `TenantKey` and `TenantStore` keep their fields and their constructors
+  private to `bt-tenant`, so `Store::connect` is not reachable from `bt-api` at all. The rule is
+  then held by the type system rather than by a convention somebody has to remember.
+- *A compile-fail test.* `trybuild` asserts that unreachability, so the day the constructor is
+  re-exported for a good reason the build says so rather than the reviewer.
+
+**Let the database enforce it.** The two roles above bound what the application may do; they do
+not stop a correctly-privileged runtime role from reading the wrong namespace. Issuing **one
+database role per tenant**, granted only on that tenant's own namespace, does: a mis-keyed pool
+then fails with `permission denied for schema bt_u_…` instead of quietly serving somebody else's
+recipes. That is the single change that converts a silent leak into a loud error, and it is the
+one with real design weight, since the credentials have to be generated at provisioning time and
+kept in the auth store. Connection counts do not change — each tenant already has its own pool,
+so a role per tenant costs no extra pooling. Catalogue pressure rises with the role count, which
+keeps the ceiling where *Costs* below already puts it.
+
+**Assert what cannot be prevented.** The pool cache is bookkeeping, and bookkeeping can be wrong.
+
+- *The pool carries its key.* `TenantStore` checks `self.key == self.pool.key` before it issues a
+  query. Near-free, and it catches an eviction-and-rebuild race in the LRU. A mismatch is an
+  internal invariant violation: it fails the request loudly and is never allowed to fall through.
+- *The connection is asked what namespace it is in.* On checkout (`sqlx`'s `before_acquire`):
+  `SELECT current_schema()` on PostgreSQL, `SELECT DATABASE()` on MariaDB,
+  `PRAGMA database_list` on SQLite. Always on in debug and test builds, sampled in release. This
+  is the check that catches a recycled PostgreSQL connection carrying another tenant's
+  `search_path` — the hazard the "pin it in the DSN, never `SET` at runtime" rule exists for.
+- *A canary that is not a table.* `COMMENT ON SCHEMA bt_u_<key> IS '<key>'` on PostgreSQL is free
+  and invisible to the desktop application; SQLite has the filename, which serves the same
+  purpose. A namespace that cannot name itself is not opened.
+
+**Two leak paths that are not about handles.** Both are easy to miss because neither involves a
+pool.
+
+- *In-process caches.* Row ids are per-namespace integers, so recipe 5 exists in every tenant. A
+  memo keyed by a bare id serves the wrong one. The rule is that no cache key omits the tenant
+  key. The live example is `AppState::Preferences`, which is server-global today and has to
+  become per-account — see the work breakdown.
+- *Background work.* Provisioning, migration and the snapshot job run without a session, so there
+  is no extractor to mint their handle. They take a `TenantKey` as an explicit argument and never
+  capture one from a struct that may have moved on.
+
+**Considered and rejected**, so they are not proposed again:
+
+- *PostgreSQL row-level security.* It needs ownership columns on the ported tables, which §3.3
+  constraint 1 forbids and which would end the "opens unchanged in the C++ desktop app"
+  guarantee. RLS is the alternative to this whole design, not an addition to it.
+- *A marker table inside each namespace.* Same objection: 39 tables is the guarantee, 40 is not.
+  Hence the schema comment above, which is metadata rather than a table.
+- *A phantom-typed `Store<T: Tenant>`.* The tenant is a runtime value, so the parameter would
+  carry no information the key does not. It buys nothing over private constructors.
+
+**Where the risk actually remains.** On SQLite the file path *is* the credential, so there is no
+database-level enforcement to add: a wrong path silently opens a different file, and the private
+constructors, the key check and the checkout assertion are the whole defence. PostgreSQL and
+MariaDB get the per-tenant role on top, which is what makes a bug fail loudly rather than
+quietly.
+
+#### SQLite as a multi-tenant store — supported, and warned about
+
+A tenant per SQLite file is **supported on every path tenancy takes**: provisioning, opening,
+migrating, exporting and dropping all work, and the tests in B.1 run against it like the other
+two backends. There is a good reason to want it. Isolation is physical rather than logical, so a
+tenant's library is a file: backing one up is a copy, exporting one is a copy, deleting one is an
+unlink, and that file opens in the C++ desktop application unchanged. Write contention is
+per-tenant rather than per-server, which is a property the shared-server backends do not have at
+all. For a household, a club, or a few dozen brewers who already trust each other, it is the
+right choice and needs no server to administer.
+
+What it cannot do is fail loudly. Everything in *Defence in depth* above applies except the one
+entry under "let the database enforce it": there is no role to grant, so a handle that is wrong
+despite the private constructors, the key check and the checkout assertion opens the wrong
+library and says nothing. On PostgreSQL the same bug is a permission error in the log. That is
+the whole of the difference, and it is a difference in the **second** line of defence, not the
+first — but a second line is exactly what is worth having when the first one is application code.
+
+Two operational limits come with it, neither fatal and both worth stating. Every live tenant
+holds an open file descriptor, so `BT_TENANT_POOL_MAX` is also a file-handle budget and the
+process needs an `RLIMIT_NOFILE` to match. And `users/` becomes a directory with one file per
+account, which large filesystems handle well and some network ones do not.
+
+So the recommendation, stated once and meant: **run PostgreSQL for a deployment whose tenants
+have no particular reason to trust each other.** The server says so itself rather than leaving it
+to a document — starting multi-tenant on SQLite logs a warning at startup naming the missing
+enforcement and the recommended backend, in the same way §3.3 warns on a non-loopback `BT_BIND`
+and Appendix A warns on `BT_DEV_INSECURE`. It is a warning and not a refusal: the configuration
+is supported, and the operator is the one who knows whether their brewers are strangers. Where
+even PostgreSQL with per-tenant roles is not enough, the pinned single-tenant mode behind a front
+end is the next step up, as §5 describes.
+
 #### Provisioning lifecycle
 
 Tenant state lives in the auth store (`tenant` table: key, account id, backend,
@@ -1225,6 +1516,26 @@ Implements Appendix B. New crate `bt-tenant`, between `bt-store` and `bt-api`.
 - Per-tenant export, and two-step deletion with a grace period and a pre-drop export.
 - `bt-api` resolves the tenant from the authenticated account on **every** request.
   The tenant is never read from a header, query parameter, or cookie field.
+- The `Store` field is removed from `AppState`, and `TenantStore` reaches a handler only
+  through a `FromRequestParts` extractor. `TenantKey` and `TenantStore` keep private fields
+  and private constructors, so `Store::connect` is unreachable from `bt-api`.
+- The key check on every query, and the `before_acquire` namespace check (`current_schema()` /
+  `DATABASE()` / `PRAGMA database_list`), on in debug and test builds and sampled in release.
+- One database role per tenant on PostgreSQL and MariaDB, generated at provisioning time and
+  held in the auth store, granted only on that tenant's own namespace.
+- `COMMENT ON SCHEMA` carrying the key, checked when a namespace is opened.
+- Multi-tenant SQLite is implemented on every path — provision, open, migrate, export, drop —
+  and warned about: a startup warning naming the enforcement it cannot provide and recommending
+  PostgreSQL, worded like the `BT_BIND` and `BT_DEV_INSECURE` warnings and, like them, not a
+  refusal. `BT_TENANT_POOL_MAX` is documented as a file-handle budget, and the server checks
+  `RLIMIT_NOFILE` against it at startup rather than discovering the ceiling under load.
+- **Preferences become per-account.** `AppState::Preferences` is server-global today and lives
+  in one rewritten file under the state directory; under tenancy it belongs to the account
+  making the request. The same goes for any other per-brewer state the state directory holds.
+- Background jobs — provisioning, migration, snapshotting — take a `TenantKey` as an argument
+  and never capture a handle.
+- Ordering: the session layer runs **before** the version and lock guards, which take the
+  resolved tenant rather than the shared state they take today (`bt-api/src/router.rs`).
 
 **Tests, on all three backends:**
 
@@ -1239,6 +1550,15 @@ Implements Appendix B. New crate `bt-tenant`, between `bt-store` and `bt-api`.
 - A tenant at schema v19 is migrated to v23 on first open, exactly once, under
   concurrent first requests.
 - The runtime role cannot create or drop a namespace.
+- A tenant's own role is refused by another tenant's namespace: the failure is a permission
+  error from the database, not a row from the wrong library.
+- `trybuild` confirms a `bt-api` source file calling `Store::connect` does not compile.
+- A pool whose key does not match the request's key fails the request rather than serving it,
+  and a PostgreSQL connection recycled across tenants is caught by the checkout check.
+- Starting multi-tenant on SQLite emits the warning; starting on PostgreSQL or MariaDB, or
+  single-tenant on SQLite, does not. The warning names no credential, path or key.
+- A pool cache larger than the process file-handle limit is refused at startup, not at the
+  request that would have exhausted it.
 
 **Done when:** the test list above is green on SQLite, PostgreSQL and MariaDB, and an
 exported tenant store opens unchanged in the C++ desktop app.
