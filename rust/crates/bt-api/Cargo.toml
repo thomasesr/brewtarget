@@ -13,7 +13,7 @@ authors.workspace      = true
 # loopback unless it is deliberately told not to.  The unsafe choice is the one that has to be
 # asked for: `--no-default-features`.
 default = ["auth"]
-auth = ["dep:bt-auth"]
+auth = ["dep:bt-auth", "dep:image", "dep:sha2"]
 
 [dependencies]
 bt-measure.workspace = true
@@ -25,6 +25,11 @@ bt-store.workspace = true
 # no sessions and no Argon2 in the binary at all -- see `principal.rs` for the one seam that
 # changes shape, and PLAN.md §5 for why the mode exists.
 bt-auth = { workspace = true, optional = true }
+# An uploaded picture is decoded and written out again rather than stored as it arrived, which is
+# the only reliable way to know the bytes are an image.  Only the three formats a browser will
+# hand us, so the rest of the decoders are not compiled in and cannot be reached.
+image = { version = "0.25", optional = true, default-features = false, features = ["png", "jpeg", "webp"] }
+sha2 = { version = "0.10", optional = true }
 # Only to ask what day it is, for the brew log a brew starts.
 chrono.workspace = true
 bt-format.workspace = true
@@ -41,6 +46,10 @@ utoipa.workspace = true
 
 [dev-dependencies]
 bt-schema.workspace = true
+# The avatar tests draw their own fixtures, so what is being fed in is written down rather than
+# kept as an opaque file.  GIF is here and not in the library on purpose: it is what the refusal
+# of an unaccepted format is tested with.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 # `set-header` for the test client, which carries its session cookie on every request.
 tower-http = { workspace = true, features = ["set-header", "trace"] }
 tokio.workspace = true

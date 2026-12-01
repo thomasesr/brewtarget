@@ -389,3 +389,77 @@ pub async fn set_details(
         Err(error) => Err(error.into()),
     }
 }
+
+/// A picture, already decoded, checked and re-encoded by whoever is storing it.
+///
+/// This module does not look at the bytes.  Deciding that they are an image, and making them one
+/// we produced rather than one we were handed, happens at the edge that accepts the upload --
+/// see `bt_api::avatar`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Avatar {
+    pub bytes: Vec<u8>,
+    pub content_type: String,
+    /// The strong `ETag` the picture is served under, so a browser fetches it once per change.
+    pub sha256: String,
+    pub width: i32,
+    pub height: i32,
+}
+
+/// Store an account's picture, replacing whatever was there.
+pub async fn set_avatar(auth: &AuthStore, id: i64, avatar: &Avatar) -> Result<(), AuthError> {
+    // Replaced rather than updated, because there is at most one and an account that has never
+    // had one has no row to update.  Two statements rather than a dialect-specific upsert.
+    let store = auth.store();
+    let remove = store.placeholders("DELETE FROM account_avatar WHERE account_id = ?");
+    let insert = store.placeholders(
+        "INSERT INTO account_avatar
+            (account_id, bytes, content_type, sha256, width, height, byte_len, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    );
+    let byte_len = i32::try_from(avatar.bytes.len()).unwrap_or(i32::MAX);
+    dispatch!(store, |pool| {
+        sqlx::query(&remove).bind(id).execute(pool).await?;
+        sqlx::query(&insert)
+            .bind(id)
+            .bind(&avatar.bytes)
+            .bind(&avatar.content_type)
+            .bind(&avatar.sha256)
+            .bind(avatar.width)
+            .bind(avatar.height)
+            .bind(byte_len)
+            .bind(now_ms())
+            .execute(pool)
+            .await
+            .map(|_| ())
+    })?;
+    Ok(())
+}
+
+/// An account's picture, if it has one.
+pub async fn avatar(auth: &AuthStore, id: i64) -> Result<Option<Avatar>, AuthError> {
+    let store = auth.store();
+    let sql = store
+        .placeholders("SELECT bytes, content_type, sha256, width, height FROM account_avatar WHERE account_id = ?");
+    let found: Option<(Vec<u8>, String, String, i32, i32)> =
+        dispatch!(store, |pool| { sqlx::query_as(&sql).bind(id).fetch_optional(pool).await })?;
+    Ok(found.map(|(bytes, content_type, sha256, width, height)| Avatar { bytes, content_type, sha256, width, height }))
+}
+
+/// Whether an account has a picture, without reading it.
+///
+/// What a listing asks: a page showing twenty accounts should not carry twenty images it is not
+/// going to draw.
+pub async fn has_avatar(auth: &AuthStore, id: i64) -> Result<bool, AuthError> {
+    let store = auth.store();
+    let sql = store.placeholders("SELECT COUNT(*) FROM account_avatar WHERE account_id = ?");
+    let (count,): (i64,) = dispatch!(store, |pool| { sqlx::query_as(&sql).bind(id).fetch_one(pool).await })?;
+    Ok(count > 0)
+}
+
+/// Take an account's picture away.
+pub async fn clear_avatar(auth: &AuthStore, id: i64) -> Result<(), AuthError> {
+    let store = auth.store();
+    let sql = store.placeholders("DELETE FROM account_avatar WHERE account_id = ?");
+    dispatch!(store, |pool| { sqlx::query(&sql).bind(id).execute(pool).await.map(|_| ()) })?;
+    Ok(())
+}

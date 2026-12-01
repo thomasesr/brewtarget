@@ -407,6 +407,21 @@ fn ModernShell() -> Element {
                 }
             }
             div { class: "bt-header-actions",
+                if let Some(me) = whoever.clone() {
+                    Link { to: Route::Account {}, class: "bt-header-me", title: "{me.display_name}",
+                        if me.has_avatar {
+                            img {
+                                class: "bt-avatar",
+                                src: "{use_context::<crate::client::Client>().avatar_url(me.id)}",
+                                alt: "{me.display_name}",
+                            }
+                        } else {
+                            span { class: "bt-avatar bt-avatar-initial", aria_hidden: "true",
+                                {account::initial(&me.display_name)}
+                            }
+                        }
+                    }
+                }
                 crate::theme::ModeToggle {}
             }
         }

@@ -83,7 +83,11 @@ async fn note(authority: &Authority, principal: &Principal, what: &'static str, 
 async fn list(State(state): State<AppState>, principal: Principal) -> ApiResult<Json<Vec<Me>>> {
     let authority = as_admin(&state, &principal)?;
     let accounts = accounts::list(authority.store()).await.map_err(refusal)?;
-    Ok(Json(accounts.into_iter().map(Me::from).collect()))
+    let mut everyone = Vec::with_capacity(accounts.len());
+    for account in accounts {
+        everyone.push(Me::from(account).with_avatar(authority).await);
+    }
+    Ok(Json(everyone))
 }
 
 async fn read(State(state): State<AppState>, principal: Principal, Path(id): Path<i64>) -> ApiResult<Json<Me>> {

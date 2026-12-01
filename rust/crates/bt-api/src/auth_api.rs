@@ -89,6 +89,18 @@ pub struct Me {
     /// server enforces it regardless, which is what makes greying them out an affordance rather
     /// than a control.
     pub may_write: bool,
+    /// Whether there is a picture to fetch.  Said here so a page does not have to find out by
+    /// asking for one and being told there is not.
+    pub has_avatar: bool,
+}
+
+impl Me {
+    /// Fill in whether this account has a picture, which `From` cannot do because it asks the
+    /// database.
+    pub(crate) async fn with_avatar(mut self, authority: &Authority) -> Self {
+        self.has_avatar = bt_auth::accounts::has_avatar(authority.store(), self.id).await.unwrap_or(false);
+        self
+    }
 }
 
 impl From<bt_auth::Account> for Me {
@@ -100,6 +112,7 @@ impl From<bt_auth::Account> for Me {
             email: account.email,
             role: account.role.as_str().to_owned(),
             may_write: account.role.may_write(),
+            has_avatar: false,
         }
     }
 }
@@ -183,7 +196,8 @@ async fn sign_in(authority: &Authority, credentials: &Credentials, origin: &audi
             .map_err(refusal)?;
 
     let cookie = principal::session_cookie(token.expose(), authority.secure_cookie());
-    Ok((StatusCode::OK, [(SET_COOKIE, cookie)], Json(Me::from(session.account))).into_response())
+    let me = Me::from(session.account).with_avatar(authority).await;
+    Ok((StatusCode::OK, [(SET_COOKIE, cookie)], Json(me)).into_response())
 }
 
 /// End this session.
@@ -206,7 +220,7 @@ async fn me(State(state): State<AppState>, parts: Parts) -> ApiResult<Json<Me>> 
     let principal = authority.resolve(&parts).await.ok_or(ApiError::Unauthenticated)?;
     let id = principal.account_id().ok_or(ApiError::Unauthenticated)?;
     let account = accounts::by_id(authority.store(), id).await.map_err(refusal)?.ok_or(ApiError::Unauthenticated)?;
-    Ok(Json(Me::from(account)))
+    Ok(Json(Me::from(account).with_avatar(authority).await))
 }
 
 /// What one may change about oneself.
@@ -230,7 +244,7 @@ async fn amend_me(State(state): State<AppState>, parts: Parts, Json(details): Js
         .await
         .map_err(refusal)?;
     let account = accounts::by_id(authority.store(), id).await.map_err(refusal)?.ok_or(ApiError::Unauthenticated)?;
-    Ok(Json(Me::from(account)))
+    Ok(Json(Me::from(account).with_avatar(authority).await))
 }
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]

@@ -47,6 +47,7 @@ pub fn Account() -> Element {
             }
             p { class: "bt-account-note", {t!("account-username-fixed")} }
 
+            Picture { me: me.clone() }
             Details { me: me.clone() }
             Password {}
 
@@ -216,4 +217,124 @@ pub fn Said(said: Option<Result<String, String>>) -> Element {
             None => rsx! {},
         }
     }
+}
+
+/// The picture, and the two things that can be done to it.
+///
+/// What is shown is fetched by the browser from its own address rather than carried in the
+/// account's JSON: it is a picture, and a browser is better at fetching those than we are. The
+/// counter on the end of the address is what makes a new one appear at once -- the server says
+/// `no-cache`, so the browser does ask, but asking the same address twice in a second is a
+/// revalidation the counter saves.
+#[component]
+fn Picture(me: crate::client::Me) -> Element {
+    let client = use_context::<Client>();
+    let session = Session(use_context::<Signal<SessionState>>());
+    let mut version = use_signal(|| 0u32);
+    let mut said = use_signal(|| Option::<Result<String, String>>::None);
+    let mut busy = use_signal(|| false);
+
+    let has = session.get().me.map(|me| me.has_avatar).unwrap_or(me.has_avatar);
+    let source = format!("{}?v={}", client.avatar_url(me.id), version());
+
+    let chosen = {
+        let client = client.clone();
+        move |event: Event<FormData>| {
+            let client = client.clone();
+            let Some(file) = event.files().first().cloned() else { return };
+            busy.set(true);
+            said.set(None);
+            spawn(async move {
+                // The browser's idea of the type is passed on as a hint; the server reads the
+                // bytes themselves to find out what they are, so being wrong here costs nothing
+                // but a clearer refusal.
+                let kind = file.content_type().unwrap_or_else(|| kind_of(&file.name()).to_owned());
+                let outcome = match file.read_bytes().await {
+                    Ok(bytes) => client.set_avatar(bytes.to_vec(), &kind).await.map(|_| ()),
+                    Err(_) => Err(crate::ApiError::Unreadable(t!("account-picture-unreadable"))),
+                };
+                busy.set(false);
+                match outcome {
+                    Ok(()) => {
+                        said.set(Some(Ok(t!("account-picture-changed"))));
+                        version += 1;
+                        // So the header and every other screen see it too.
+                        if let Ok(me) = client.me().await {
+                            session.arrived(me);
+                        }
+                    }
+                    Err(error) => said.set(Some(Err(error.to_string()))),
+                }
+            });
+        }
+    };
+
+    rsx! {
+        div { class: "bt-account-picture",
+            if has {
+                img { class: "bt-avatar bt-avatar-large", src: "{source}", alt: t!("account-picture") }
+            } else {
+                span { class: "bt-avatar bt-avatar-large bt-avatar-initial", aria_hidden: "true",
+                    {initial(&me.display_name)}
+                }
+            }
+            div { class: "bt-account-picture-doing",
+                h3 { {t!("account-picture")} }
+                p { class: "bt-account-note", {t!("account-picture-note")} }
+                input {
+                    r#type: "file",
+                    accept: "image/png,image/jpeg,image/webp",
+                    disabled: busy(),
+                    onchange: chosen,
+                }
+                if has {
+                    button {
+                        r#type: "button",
+                        class: "bt-secondary",
+                        disabled: busy(),
+                        onclick: {
+                            let client = client.clone();
+                            move |_| {
+                                let client = client.clone();
+                                spawn(async move {
+                                    match client.clear_avatar().await {
+                                        Ok(()) => {
+                                            said.set(Some(Ok(t!("account-picture-removed"))));
+                                            version += 1;
+                                            if let Ok(me) = client.me().await {
+                                                session.arrived(me);
+                                            }
+                                        }
+                                        Err(error) => said.set(Some(Err(error.to_string()))),
+                                    }
+                                });
+                            }
+                        },
+                        {t!("account-picture-remove")}
+                    }
+                }
+                Said { said: said() }
+            }
+        }
+    }
+}
+
+/// A guess at the kind of file from its name, as a hint for the server.
+///
+/// The server reads the bytes to find out what they really are, so being wrong here costs
+/// nothing but a clearer refusal.
+fn kind_of(name: &str) -> &'static str {
+    let lower = name.to_lowercase();
+    if lower.ends_with(".png") {
+        "image/png"
+    } else if lower.ends_with(".webp") {
+        "image/webp"
+    } else {
+        "image/jpeg"
+    }
+}
+
+/// The letter to show when there is no picture.
+pub fn initial(name: &str) -> String {
+    name.chars().next().map(|first| first.to_uppercase().to_string()).unwrap_or_else(|| "?".to_owned())
 }

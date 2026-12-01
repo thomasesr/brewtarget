@@ -12,6 +12,7 @@
 //! This is the presentation edge: values are held canonically in the database and converted here
 //! and nowhere else, exactly as `src/measurement/` does it.
 
+use crate::t;
 use bt_measure::Unit;
 use bt_model::enums::UnknownValue;
 
@@ -150,10 +151,21 @@ pub fn color_srm(lovibond: Option<f64>) -> String {
 /// in the same form -- so rather than being right in one build and wrong in the other, it says
 /// which zone it means.
 pub fn moment(at_ms: i64) -> String {
-    match chrono::DateTime::from_timestamp_millis(at_ms) {
-        Some(moment) => moment.format("%Y-%m-%d %H:%M UTC").to_string(),
-        None => String::new(),
-    }
+    use chrono::{Datelike, Timelike};
+    let Some(at) = chrono::DateTime::from_timestamp_millis(at_ms) else {
+        return String::new();
+    };
+    // Written out from the parts rather than through a `strftime` pattern.  A pattern would have
+    // to be either untranslatable, which is wrong for a date, or translatable, which would let a
+    // mistyped one in a catalogue panic the screen it is drawn on.
+    t!(
+        "format-moment",
+        year = format!("{:04}", at.year()),
+        month = format!("{:02}", at.month()),
+        day = format!("{:02}", at.day()),
+        hour = format!("{:02}", at.hour()),
+        minute = format!("{:02}", at.minute()),
+    )
 }
 
 #[cfg(test)]

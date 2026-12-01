@@ -356,6 +356,10 @@ pub mod auth_api;
 #[path = "accounts_api.rs"]
 pub mod accounts_api;
 
+#[cfg(feature = "auth")]
+#[path = "avatar.rs"]
+pub mod avatar;
+
 /// The routes that sign in and out.
 ///
 /// Empty in the standalone build: there is nothing to sign in to, and offering a login page that
@@ -376,7 +380,7 @@ pub fn routes() -> axum::Router<crate::AppState> {
 /// signed in. Empty in the standalone build, which has no accounts to manage.
 #[cfg(feature = "auth")]
 pub fn account_routes() -> axum::Router<crate::AppState> {
-    self::accounts_api::routes()
+    self::accounts_api::routes().merge(self::avatar::routes())
 }
 
 #[cfg(not(feature = "auth"))]

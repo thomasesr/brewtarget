@@ -496,6 +496,10 @@ pub struct Me {
     /// Whether this account may change anything.  What the interface greys out; the server
     /// refuses regardless, which is what makes greying it out an affordance rather than a control.
     pub may_write: bool,
+    /// Whether there is a picture to fetch, so a page need not find out by asking for one and
+    /// being told there is not.
+    #[serde(default)]
+    pub has_avatar: bool,
 }
 
 impl Me {
@@ -683,5 +687,44 @@ impl Client {
             None => format!("/audit?limit={limit}"),
         };
         self.get(&path).await
+    }
+}
+
+/// What an uploaded picture came to.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct StoredAvatar {
+    pub width: i32,
+    pub height: i32,
+    pub sha256: String,
+}
+
+impl Client {
+    /// Where an account's picture is fetched from.
+    ///
+    /// An address rather than the bytes, because this is what goes in an `img` tag and the
+    /// browser is better at fetching pictures than we are.
+    pub fn avatar_url(&self, id: i64) -> String {
+        format!("{}/api/accounts/{id}/avatar", self.base)
+    }
+
+    /// Put up a new picture.  The bytes are the body: there is one field, and an envelope around
+    /// one field is a parser to trust for nothing in return.
+    pub async fn set_avatar(&self, bytes: Vec<u8>, content_type: &str) -> Result<StoredAvatar, ApiError> {
+        self.check_base()?;
+        let url = self.url("/auth/avatar");
+        let response = self
+            .http
+            .put(&url)
+            .header("content-type", content_type.to_owned())
+            .body(bytes)
+            .send()
+            .await
+            .map_err(|error| unreachable(&url, error))?;
+        Self::read(response).await
+    }
+
+    /// Take the picture down.
+    pub async fn clear_avatar(&self) -> Result<(), ApiError> {
+        self.send_empty(reqwest::Method::DELETE, "/auth/avatar", &serde_json::json!({})).await
     }
 }
