@@ -285,6 +285,22 @@ a handler.
 CI builds, clippies and tests both configurations. A configuration nobody compiles is
 a configuration that stops compiling, and this one is a security boundary.
 
+**Routes outside the guard.** `/healthz`, `/api/auth/status` and the `/api/auth/*`
+routes are reachable without a session, because each is something you need before you
+have one. Everything under `/api` goes through `principal::guard`, which checks CSRF,
+first-run setup, the session and the write role in that order. The layers inside it —
+`lock_guard` and `version_guard` — see the path with `/api` already stripped, because
+they are applied inside the nest so the session resolves before they do.
+
+Adding a route outside that group is a decision to make it public. There is no way to
+do it by accident: a handler that asks for a `Principal` and is not behind the guard
+fails its own request rather than running without one.
+
+**Environment:** `BT_AUTH_DB_URL` (its own database, never the brewing one),
+`BT_DEV_INSECURE=1` (drops `Secure` from the cookie — local HTTP only),
+`BT_TRUST_PROXY=1` (believe `X-Forwarded-For`; off by default because the rate
+limiter counts failures by address).
+
 The same switch eventually gates tenancy: with no account there is nothing to resolve
 a tenant from, so a build without `auth` is the pinned single-store mode of `PLAN.md`
 §5.

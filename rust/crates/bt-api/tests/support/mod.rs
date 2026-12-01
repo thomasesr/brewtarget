@@ -45,7 +45,58 @@ pub async fn app(label: &str) -> axum::Router {
     std::fs::File::create(&path).expect("create the database file");
     let store = Store::connect(&format!("sqlite://{}", path.display())).await.expect("connect");
     store.prepare(&Namespace::Default).await.expect("prepare");
-    api(AppState::new(store, repository().join("data")))
+    served(AppState::new(store, repository().join("data")), label).await
+}
+
+/// Put a state behind the router, and sign in if this build has accounts.
+///
+/// There is no `cfg` here on purpose. The standalone build has no `/api/auth/setup` to post to,
+/// so it answers 404 and this returns the router untouched; the build with accounts makes its
+/// first admin and carries the cookie on every later request. A test therefore reads the same in
+/// both builds, and the data routes are exercised through the guard rather than around it.
+pub async fn served(state: AppState, label: &str) -> axum::Router {
+    let auth = std::env::temp_dir().join(format!("bt-api-{label}-auth.sqlite"));
+    let _ = std::fs::remove_file(&auth);
+    std::fs::File::create(&auth).expect("create the auth database file");
+    let settings = bt_api::AuthSettings {
+        database_url: format!("sqlite://{}", auth.display()),
+        // The test client speaks plain HTTP to no socket at all, so a `Secure` cookie would be
+        // set and never sent back.
+        allow_insecure_cookie: true,
+        trust_proxy: false,
+    };
+    let authority = bt_api::principal::authority(&settings).await.expect("an authority");
+    let app = api(state.with_authority(authority));
+    match first_admin(&app).await {
+        Some(cookie) => {
+            app.layer(tower_http::set_header::SetRequestHeaderLayer::if_not_present(axum::http::header::COOKIE, cookie))
+        }
+        None => app,
+    }
+}
+
+/// The username and password every test's admin is given.
+pub const TEST_ADMIN: &str = "brewer";
+pub const TEST_PASSWORD: &str = "a test password";
+
+/// Make the first account and come back with the cookie that is it.
+async fn first_admin(app: &axum::Router) -> Option<axum::http::HeaderValue> {
+    let body = serde_json::json!({"username": TEST_ADMIN, "password": TEST_PASSWORD}).to_string();
+    let request = Request::builder()
+        .method("POST")
+        .uri("/api/auth/setup")
+        .header("content-type", "application/json")
+        .body(Body::from(body))
+        .expect("build");
+    let response = app.clone().oneshot(request).await.expect("call");
+    if response.status() == StatusCode::NOT_FOUND {
+        // No such route: this is the standalone build, and there is nobody to be.
+        return None;
+    }
+    assert_eq!(response.status(), StatusCode::OK, "the first admin could not be made");
+    let cookie = response.headers().get(axum::http::header::SET_COOKIE)?.to_str().ok()?;
+    let pair = cookie.split(';').next()?.to_owned();
+    axum::http::HeaderValue::from_str(&pair).ok()
 }
 
 /// As [`app`], but keeping what the brewer chooses in a directory of its own.
@@ -62,7 +113,8 @@ pub async fn app_with_state(label: &str) -> (axum::Router, std::path::PathBuf) {
     std::fs::File::create(&path).expect("create the database file");
     let store = Store::connect(&format!("sqlite://{}", path.display())).await.expect("connect");
     store.prepare(&Namespace::Default).await.expect("prepare");
-    (api(AppState::with_state_directory(store, repository().join("data"), state.clone())), state)
+    let app = served(AppState::with_state_directory(store, repository().join("data"), state.clone()), label).await;
+    (app, state)
 }
 
 /// A request body that is JSON.

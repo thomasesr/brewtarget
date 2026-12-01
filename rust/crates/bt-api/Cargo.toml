@@ -41,6 +41,8 @@ utoipa.workspace = true
 
 [dev-dependencies]
 bt-schema.workspace = true
+# `set-header` for the test client, which carries its session cookie on every request.
+tower-http = { workspace = true, features = ["set-header"] }
 tokio.workspace = true
 tower.workspace = true
 serde_json.workspace = true

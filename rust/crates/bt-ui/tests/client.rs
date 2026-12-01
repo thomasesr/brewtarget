@@ -23,6 +23,49 @@ use bt_ui::Client;
 
 /// Start a server on a port the operating system picks, and return a client pointed at it.
 ///
+/// Put a state behind the router, and sign in if this build has accounts.
+///
+/// No `cfg`: the standalone build has no `/api/auth/setup` to post to and answers 404, so this
+/// hands back the router untouched. The build with accounts makes its first admin and then
+/// carries that session's cookie on every request the server is handed -- injected on the way in
+/// rather than sent by the client, because the client under test is the generated one and
+/// teaching it about cookies is a separate job from testing what it already does.
+async fn served(state: AppState, label: &str) -> axum::Router {
+    use tower::ServiceExt;
+
+    let auth = std::env::temp_dir().join(format!("bt-ui-auth-{label}.sqlite"));
+    let _ = std::fs::remove_file(&auth);
+    std::fs::File::create(&auth).expect("create the auth database file");
+    let settings = bt_api::AuthSettings {
+        database_url: format!("sqlite://{}", auth.display()),
+        allow_insecure_cookie: true,
+        trust_proxy: false,
+    };
+    let authority = bt_api::principal::authority(&settings).await.expect("an authority");
+    let app = api(state.with_authority(authority));
+
+    let body = r#"{"username":"brewer","password":"a test password"}"#;
+    let request = axum::http::Request::builder()
+        .method("POST")
+        .uri("/api/auth/setup")
+        .header("content-type", "application/json")
+        .body(axum::body::Body::from(body))
+        .expect("build");
+    let response = app.clone().oneshot(request).await.expect("call");
+    if response.status() == axum::http::StatusCode::NOT_FOUND {
+        return app;
+    }
+    assert_eq!(response.status(), axum::http::StatusCode::OK, "the first admin could not be made");
+    let cookie = response
+        .headers()
+        .get(axum::http::header::SET_COOKIE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(';').next())
+        .and_then(|pair| axum::http::HeaderValue::from_str(pair).ok())
+        .expect("a session cookie");
+    app.layer(tower_http::set_header::SetRequestHeaderLayer::if_not_present(axum::http::header::COOKIE, cookie))
+}
+
 /// Port zero means "any free one", which is what lets these run at the same time as each other
 /// and as anything else on the machine.
 async fn serving(label: &str) -> Client {
@@ -38,7 +81,7 @@ async fn serving(label: &str) -> Client {
     let state = std::env::temp_dir().join(format!("bt-ui-state-{label}"));
     let _ = std::fs::remove_dir_all(&state);
     std::fs::create_dir_all(&state).expect("a state directory");
-    let app = api(AppState::with_state_directory(store, data, state));
+    let app = served(AppState::with_state_directory(store, data, state), label).await;
 
     let listener = tokio::net::TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0))).await.expect("bind");
     let address = listener.local_addr().expect("the address it got");
@@ -61,7 +104,7 @@ async fn serving_with_content(label: &str) -> Client {
     let state = std::env::temp_dir().join(format!("bt-ui-state-{label}"));
     let _ = std::fs::remove_dir_all(&state);
     std::fs::create_dir_all(&state).expect("a state directory");
-    let app = api(AppState::with_state_directory(store, data, state));
+    let app = served(AppState::with_state_directory(store, data, state), label).await;
 
     let listener = tokio::net::TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0))).await.expect("bind");
     let address = listener.local_addr().expect("the address it got");

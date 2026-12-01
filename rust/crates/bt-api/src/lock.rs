@@ -53,11 +53,12 @@ pub async fn lock_guard(State(state): State<AppState>, request: Request, next: N
         return next.run(request).await;
     }
 
-    // This wraps the whole API, so the path is `/api/{table}/{id}` (or `/healthz`, which is a GET
-    // and so already returned above).
+    // This wraps the data routes from inside the `/api` nest, so the prefix is already off and
+    // the path is `/{table}/{id}`.  It is nested rather than wrapped around the whole router
+    // because the session guard has to run before this one, and the session guard must not cover
+    // the routes you reach without a session.
     let path = request.uri().path().to_owned();
     let mut segments = path.trim_start_matches('/').split('/');
-    let _api = segments.next();
     let table = segments.next().unwrap_or_default();
     let id = segments.next().and_then(|segment| segment.parse::<i32>().ok());
 

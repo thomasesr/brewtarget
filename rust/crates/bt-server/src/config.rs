@@ -31,6 +31,17 @@ pub struct Config {
     pub port: u16,
     /// Whether to seed an empty database with the content that ships with the application.
     pub load_default_content: bool,
+    /// Where accounts, sessions and the audit log live.
+    ///
+    /// Its own database, never the brewing one: that is what keeps a brewing file a pristine
+    /// Brewtarget file the C++ desktop application still opens.  Ignored by a build without the
+    /// `auth` feature, which has none of those things.
+    pub auth_database_url: String,
+    /// Whether the session cookie may travel over plain HTTP.  Local development only.
+    pub dev_insecure: bool,
+    /// Whether `X-Forwarded-For` is believed.  Only true when a proxy you control is the only
+    /// way in: the rate limiter counts failures by address.
+    pub trust_proxy: bool,
 }
 
 impl Default for Config {
@@ -49,7 +60,24 @@ impl Default for Config {
             bind: IpAddr::V4(Ipv4Addr::LOCALHOST),
             port: 8080,
             load_default_content: true,
+            auth_database_url: "sqlite://auth.sqlite".to_owned(),
+            dev_insecure: false,
+            trust_proxy: false,
         }
+    }
+}
+
+/// A switch that is off unless it is turned on, and only `1`, `true` or `yes` turn it on.
+///
+/// Spelled out rather than "anything but empty", because `BT_DEV_INSECURE=0` meaning *on* is the
+/// kind of surprise that ends with a session cookie sent in the clear.
+fn flag(name: &str) -> bool {
+    match std::env::var(name) {
+        Ok(value) => {
+            let value = value.trim().to_ascii_lowercase();
+            value == "1" || value == "true" || value == "yes"
+        }
+        Err(_) => false,
     }
 }
 
@@ -67,6 +95,9 @@ impl Config {
             load_default_content: std::env::var("BT_LOAD_DEFAULT_CONTENT")
                 .map(|value| value != "0" && !value.eq_ignore_ascii_case("false"))
                 .unwrap_or(default.load_default_content),
+            auth_database_url: std::env::var("BT_AUTH_DB_URL").unwrap_or(default.auth_database_url),
+            dev_insecure: flag("BT_DEV_INSECURE"),
+            trust_proxy: flag("BT_TRUST_PROXY"),
         }
     }
 

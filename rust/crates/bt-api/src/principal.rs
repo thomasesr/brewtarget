@@ -110,3 +110,340 @@ impl Principal {
         true
     }
 }
+
+/// How the auth store is reached, and how its cookie is written.
+///
+/// Always present, even in a build that has no accounts, so that the server's start-up code is
+/// the same in both.  The standalone build reads none of it.
+#[derive(Debug, Clone)]
+pub struct AuthSettings {
+    /// Where accounts, sessions and the audit log live.  Its own database, never the brewing one.
+    pub database_url: String,
+    /// Whether the session cookie may travel over plain HTTP.
+    ///
+    /// Off, except for local development: a cookie without `Secure` is a cookie anyone on the
+    /// path can read and then be.
+    pub allow_insecure_cookie: bool,
+    /// Whether `X-Forwarded-For` is believed.
+    ///
+    /// Off by default.  The rate limiter counts failures by address, so believing a header
+    /// anyone can set would let anyone have a fresh allowance per request.  Turn it on only
+    /// when a proxy you control is the only way in.
+    pub trust_proxy: bool,
+}
+
+/// The name the session cookie goes by.
+pub const COOKIE: &str = "bt_session";
+
+/// What turns a request into a [`Principal`].
+///
+/// Held by the shared state, so a handler is handed who is asking rather than working it out.
+#[derive(Clone)]
+pub struct Authority {
+    #[cfg(feature = "auth")]
+    inner: std::sync::Arc<AuthorityInner>,
+    #[cfg(not(feature = "auth"))]
+    _private: (),
+}
+
+#[cfg(feature = "auth")]
+struct AuthorityInner {
+    store: bt_auth::AuthStore,
+    allow_insecure_cookie: bool,
+    trust_proxy: bool,
+    /// Set once the first account exists.  Without it every request would count the accounts,
+    /// and the answer only ever changes once, in one direction.
+    set_up: std::sync::atomic::AtomicBool,
+}
+
+/// Open the auth store and make the authority that reads it.
+///
+/// One signature for both builds, so the server's start-up path has no idea which one it is in.
+/// The standalone build opens nothing and returns an authority that answers "the local brewer"
+/// to every question.
+#[cfg(feature = "auth")]
+pub async fn authority(settings: &AuthSettings) -> Result<Authority, crate::ApiError> {
+    let store = bt_auth::AuthStore::connect(&settings.database_url)
+        .await
+        .map_err(|error| crate::ApiError::Internal(format!("the auth store would not open: {error}")))?;
+    let version = store
+        .prepare()
+        .await
+        .map_err(|error| crate::ApiError::Internal(format!("the auth store would not migrate: {error}")))?;
+    tracing::info!(version, "auth store ready");
+    Ok(Authority {
+        inner: std::sync::Arc::new(AuthorityInner {
+            store,
+            allow_insecure_cookie: settings.allow_insecure_cookie,
+            trust_proxy: settings.trust_proxy,
+            set_up: std::sync::atomic::AtomicBool::new(false),
+        }),
+    })
+}
+
+#[cfg(not(feature = "auth"))]
+pub async fn authority(_settings: &AuthSettings) -> Result<Authority, crate::ApiError> {
+    Ok(Authority { _private: () })
+}
+
+#[cfg(feature = "auth")]
+impl Authority {
+    /// Who is asking, if anybody.
+    ///
+    /// `None` means the request carried no session, or one that has expired, been revoked, or
+    /// belongs to an account that has since been disabled.  It never means "could not tell".
+    pub async fn resolve(&self, parts: &axum::http::request::Parts) -> Option<Principal> {
+        let token = cookie_value(parts)?;
+        match bt_auth::sessions::authenticate(&self.inner.store, token).await {
+            Ok(session) => session.map(Principal::of),
+            // A store that will not answer is not a reason to let somebody in.
+            Err(error) => {
+                tracing::error!(%error, "could not read a session");
+                None
+            }
+        }
+    }
+
+    /// Whether this server has no accounts yet, and so serves only the page that makes the first.
+    pub async fn needs_setup(&self) -> bool {
+        if self.inner.set_up.load(std::sync::atomic::Ordering::Relaxed) {
+            return false;
+        }
+        match bt_auth::accounts::count(&self.inner.store).await {
+            Ok(count) => {
+                if count > 0 {
+                    self.inner.set_up.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+                count == 0
+            }
+            // Fail closed: if the count cannot be read, do not open the data routes.
+            Err(error) => {
+                tracing::error!(%error, "could not count the accounts");
+                true
+            }
+        }
+    }
+
+    pub fn store(&self) -> &bt_auth::AuthStore {
+        &self.inner.store
+    }
+
+    /// Whether the cookie this server sets carries `Secure`.
+    pub fn secure_cookie(&self) -> bool {
+        !self.inner.allow_insecure_cookie
+    }
+
+    /// Whether `X-Forwarded-For` is believed.
+    pub fn trust_proxy(&self) -> bool {
+        self.inner.trust_proxy
+    }
+}
+
+#[cfg(not(feature = "auth"))]
+impl Authority {
+    /// The one brewer, every time.  There is no cookie to read and nothing to verify.
+    pub async fn resolve(&self, _parts: &axum::http::request::Parts) -> Option<Principal> {
+        Some(Principal::local())
+    }
+
+    /// Never: there are no accounts to make.
+    pub async fn needs_setup(&self) -> bool {
+        false
+    }
+
+    pub fn secure_cookie(&self) -> bool {
+        true
+    }
+
+    pub fn trust_proxy(&self) -> bool {
+        false
+    }
+}
+
+/// The session token a request carried, if it carried one.
+pub fn carried_token(parts: &axum::http::request::Parts) -> Option<String> {
+    cookie_value(parts).map(str::to_owned)
+}
+
+/// The value of our session cookie, if the request carried one.
+///
+/// Hand-parsed rather than pulled in as a dependency: a `Cookie` header is a list of `name=value`
+/// separated by `; `, and that is the whole grammar we need.
+fn cookie_value(parts: &axum::http::request::Parts) -> Option<&str> {
+    parts
+        .headers
+        .get(axum::http::header::COOKIE)?
+        .to_str()
+        .ok()?
+        .split(';')
+        .filter_map(|pair| pair.trim().split_once('='))
+        .find(|(name, _)| *name == COOKIE)
+        .map(|(_, value)| value)
+}
+
+/// The `Set-Cookie` that starts a session.
+///
+/// `HttpOnly` so a script cannot read it, `SameSite=Lax` so another site cannot post with it, and
+/// `Secure` unless this is local development over plain HTTP.
+pub fn session_cookie(token: &str, secure: bool) -> String {
+    let flags = if secure { "; Secure" } else { "" };
+    format!("{COOKIE}={token}; HttpOnly; SameSite=Lax; Path=/{flags}")
+}
+
+/// The `Set-Cookie` that ends one.
+pub fn cleared_cookie(secure: bool) -> String {
+    let flags = if secure { "; Secure" } else { "" };
+    format!("{COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0{flags}")
+}
+
+/// Whether a state-changing request came from somewhere allowed to make it.
+///
+/// Cross-site request forgery is a browser attack, so it is browsers this checks. A request with
+/// neither `Origin` nor `Sec-Fetch-Site` is not a browser -- it is `curl`, or the desktop build's
+/// own client -- and is let through; a browser always sends at least one of them on a request
+/// that could be forged.
+pub fn same_origin(parts: &axum::http::request::Parts) -> bool {
+    let header =
+        |name: axum::http::HeaderName| parts.headers.get(name).and_then(|value| value.to_str().ok()).map(str::to_owned);
+    if let Some(site) = header(axum::http::HeaderName::from_static("sec-fetch-site")) {
+        // `none` is a request the user started themselves, from the address bar or a bookmark.
+        return site == "same-origin" || site == "none";
+    }
+    let Some(origin) = header(axum::http::header::ORIGIN) else {
+        return true;
+    };
+    let Some(host) = header(axum::http::header::HOST) else {
+        return false;
+    };
+    // The origin is a URL and the host is a bare authority, so compare the authority of each.
+    origin.split_once("://").map(|(_, authority)| authority == host).unwrap_or(false)
+}
+
+/// Where a request came from, as the audit log records it.
+pub fn origin_of(parts: &axum::http::request::Parts, trust_proxy: bool) -> RequestOrigin {
+    let header =
+        |name: axum::http::HeaderName| parts.headers.get(name).and_then(|value| value.to_str().ok()).map(str::to_owned);
+    // The peer address, unless a proxy we were told to believe has named someone else. Believing
+    // `X-Forwarded-For` by default would let anyone pick their own address, and the rate limiter
+    // counts by address.
+    let forwarded = trust_proxy
+        .then(|| header(axum::http::HeaderName::from_static("x-forwarded-for")))
+        .flatten()
+        .and_then(|list| list.split(',').next().map(|first| first.trim().to_owned()));
+    let peer =
+        parts.extensions.get::<axum::extract::ConnectInfo<std::net::SocketAddr>>().map(|info| info.0.ip().to_string());
+    RequestOrigin {
+        ip: forwarded.or(peer),
+        user_agent: header(axum::http::header::USER_AGENT).map(|agent| agent.chars().take(255).collect()),
+    }
+}
+
+/// The parts of a request the audit log and the rate limiter care about.
+#[derive(Debug, Clone, Default)]
+pub struct RequestOrigin {
+    pub ip: Option<String>,
+    pub user_agent: Option<String>,
+}
+
+// The endpoints live in their own file but are declared from here, so that the one `cfg` on the
+// feature stays in this module.  `auth_api.rs` itself has none: it is either compiled whole or
+// not at all, which is the only arrangement in which "the gate is in one place" is true.
+#[cfg(feature = "auth")]
+#[path = "auth_api.rs"]
+pub mod auth_api;
+
+/// The routes that sign in and out.
+///
+/// Empty in the standalone build: there is nothing to sign in to, and offering a login page that
+/// accepts nothing would be worse than offering none.
+#[cfg(feature = "auth")]
+pub fn routes() -> axum::Router<crate::AppState> {
+    self::auth_api::routes()
+}
+
+#[cfg(not(feature = "auth"))]
+pub fn routes() -> axum::Router<crate::AppState> {
+    axum::Router::new()
+}
+
+/// An authority for a server that has not been given one.
+///
+/// The two builds disagree about whether that is a problem, which is the whole reason this
+/// function exists rather than a `Default`. A build with accounts that was never told where they
+/// live must refuse every request -- failing closed, because the alternative is a server that
+/// quietly lets everyone in. A build without accounts has nothing to be told, so it is already
+/// ready.
+#[cfg(feature = "auth")]
+pub fn unconfigured() -> Option<Authority> {
+    None
+}
+
+#[cfg(not(feature = "auth"))]
+pub fn unconfigured() -> Option<Authority> {
+    Some(Authority { _private: () })
+}
+
+/// Make a [`Principal`] available to a handler that asks for one.
+impl<S: Send + Sync> axum::extract::FromRequestParts<S> for Principal {
+    type Rejection = crate::ApiError;
+
+    async fn from_request_parts(parts: &mut axum::http::request::Parts, _state: &S) -> Result<Self, Self::Rejection> {
+        // Put there by `guard`, which every data route goes through.  A handler that is reachable
+        // without passing the guard cannot ask for a principal, which is the point: the guard is
+        // not something a route can forget, it is something a route cannot do without.
+        parts
+            .extensions
+            .get::<Principal>()
+            .cloned()
+            .ok_or_else(|| crate::ApiError::Internal("this route is not behind the session guard".to_owned()))
+    }
+}
+
+/// Whether a method changes anything.
+fn mutating(method: &axum::http::Method) -> bool {
+    !matches!(*method, axum::http::Method::GET | axum::http::Method::HEAD | axum::http::Method::OPTIONS)
+}
+
+/// Decide whether a request may proceed, and say who made it.
+///
+/// Wraps every data route in one place, which is what `PLAN.md` §3.3's fourth constraint asked
+/// the routes to be grouped for. The standalone build runs the same code and passes every step,
+/// because its [`Authority`] answers "the local brewer" and its principal may do everything.
+pub async fn guard(
+    axum::extract::State(state): axum::extract::State<crate::AppState>,
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+
+    let (mut parts, body) = request.into_parts();
+
+    let Some(authority) = state.authority() else {
+        // A build with accounts that was never told where they live. Refusing everything is the
+        // only safe reading: the alternative is a server that silently has no door.
+        return crate::ApiError::Internal("authentication is not configured".to_owned()).into_response();
+    };
+
+    // Cross-site request forgery is checked before anything is looked up, so a forged request
+    // cannot even cost a database round trip.
+    if mutating(&parts.method) && !same_origin(&parts) {
+        return crate::ApiError::Forbidden("that request did not come from this site".to_owned()).into_response();
+    }
+
+    if authority.needs_setup().await {
+        return crate::ApiError::Unavailable("this server has no accounts yet".to_owned()).into_response();
+    }
+
+    let Some(principal) = authority.resolve(&parts).await else {
+        return crate::ApiError::Unauthenticated.into_response();
+    };
+
+    // A `viewer` reads. Enforced here rather than per handler, so a new write route is covered
+    // the day it is added rather than the day somebody remembers.
+    if mutating(&parts.method) && !principal.may_write() {
+        return crate::ApiError::Forbidden("this account may not change anything".to_owned()).into_response();
+    }
+
+    parts.extensions.insert(principal);
+    next.run(axum::extract::Request::from_parts(parts, body)).await
+}

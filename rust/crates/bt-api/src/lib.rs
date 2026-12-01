@@ -35,6 +35,6 @@ pub mod transfer;
 pub mod version;
 
 pub use error::{ApiError, ApiResult};
-pub use principal::{AUTHENTICATION, Principal};
+pub use principal::{AUTHENTICATION, AuthSettings, Authority, Principal};
 pub use router::{api, router};
 pub use state::{AppState, Preferences};

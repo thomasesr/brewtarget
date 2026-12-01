@@ -55,13 +55,33 @@ async fn main() -> anyhow::Result<()> {
         }
     }
 
-    let state = AppState::with_state_directory(store, &config.data_directory, &config.state_directory);
+    // One call in both builds: the standalone one opens nothing and hands back an authority that
+    // answers "the local brewer" to every question, so this file never learns which build it is.
+    let authority = bt_api::principal::authority(&bt_api::AuthSettings {
+        database_url: config.auth_database_url.clone(),
+        allow_insecure_cookie: config.dev_insecure,
+        trust_proxy: config.trust_proxy,
+    })
+    .await
+    .map_err(|error| anyhow::anyhow!("{error}"))?;
+    if config.dev_insecure {
+        tracing::warn!(
+            "BT_DEV_INSECURE is set: the session cookie will be sent without `Secure`, so anyone \
+             on the network path can read it and then be whoever it belongs to. Local development \
+             only."
+        );
+    }
+
+    let state = AppState::with_state_directory(store, &config.data_directory, &config.state_directory)
+        .with_authority(authority);
     let app = api(state).merge(sounds(&config)).merge(frontend(&config)).layer(TraceLayer::new_for_http());
 
     let address = SocketAddr::new(config.bind, config.port);
     let listener = tokio::net::TcpListener::bind(address).await?;
     tracing::info!(%address, "listening");
-    axum::serve(listener, app).await?;
+    // With the peer address attached, so the rate limiter and the audit log know where a request
+    // came from.  Without this they would have only `X-Forwarded-For`, which anybody can write.
+    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await?;
     Ok(())
 }
 

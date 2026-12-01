@@ -73,17 +73,25 @@ pub fn data_routes() -> Router<AppState> {
 /// that refuses the request.  The layer wraps only the API, not the static assets `bt-server`
 /// merges on afterwards.
 pub fn api(state: AppState) -> Router {
-    Router::new()
-        .route("/healthz", get(healthz))
-        // Outside the group a session layer wraps, and it has to stay outside it: asking whether
-        // this server wants a login is the question you ask *before* you have logged in.
-        .route("/api/auth/status", get(auth_status))
-        .nest("/api", data_routes())
-        // The version guard snapshots a brewed recipe before its first change; the lock guard
-        // refuses changes to a locked recipe.  Both wrap only the API, not the static assets
-        // `bt-server` merges on afterwards.
+    // Layers run outermost-first, and they are applied innermost-first, so this list reads
+    // backwards: the session guard is applied last and therefore runs first.  That order is the
+    // point.  The version guard snapshots a brewed recipe before its first change and the lock
+    // guard refuses changes to a locked one; both act on the store, and in Phase 11 the store is
+    // whichever one the authenticated account owns.  Neither may run before we know who is
+    // asking.
+    let guarded = data_routes()
         .layer(axum::middleware::from_fn_with_state(state.clone(), crate::version::version_guard))
         .layer(axum::middleware::from_fn_with_state(state.clone(), crate::lock::lock_guard))
+        .layer(axum::middleware::from_fn_with_state(state.clone(), crate::principal::guard));
+
+    Router::new()
+        // The three routes outside the guard, each for the same reason: they are what you reach
+        // for when you have no session.  Liveness, whether this server wants a login at all, and
+        // the routes that give you one.
+        .route("/healthz", get(healthz))
+        .route("/api/auth/status", get(auth_status))
+        .merge(crate::principal::routes())
+        .nest("/api", guarded)
         .with_state(state)
 }
 

@@ -49,3 +49,7 @@ bt-store.workspace = true
 axum.workspace = true
 reqwest.workspace = true
 tokio.workspace = true
+# The test server signs itself in and then carries the cookie on every request it is handed,
+# which is how these tests reach the data routes through the guard rather than around it.
+tower.workspace = true
+tower-http = { workspace = true, features = ["set-header"] }

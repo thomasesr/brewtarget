@@ -44,6 +44,13 @@ pub struct AppState {
 
 struct Inner {
     store: Store,
+    /// What turns a request into a [`crate::Principal`].
+    ///
+    /// `None` is a build with accounts that was never told where they live, and it refuses every
+    /// request rather than guessing.  The standalone build is never `None`: it has nothing to be
+    /// told.  Which of those this is comes from [`crate::principal::unconfigured`], so this file
+    /// does not have to know which build it is in.
+    authority: Option<crate::Authority>,
     /// Where the files that ship with the application live.  Read, never written.
     data_directory: std::path::PathBuf,
     /// Where what the brewer has chosen is kept.  Written, so it must not be the content
@@ -77,11 +84,35 @@ impl AppState {
         Self {
             inner: Arc::new(Inner {
                 store,
+                authority: crate::principal::unconfigured(),
                 data_directory: data_directory.into(),
                 state_directory: state_directory.into(),
                 preferences_lock: tokio::sync::Mutex::default(),
             }),
         }
+    }
+
+    /// Give this server the authority that resolves who is asking.
+    ///
+    /// Chainable rather than an argument, so that the standalone build and every test that does
+    /// not care about accounts are unaffected -- and so that forgetting it fails closed rather
+    /// than open.
+    pub fn with_authority(self, authority: crate::Authority) -> Self {
+        let inner = self.inner;
+        AppState {
+            inner: Arc::new(Inner {
+                store: inner.store.clone(),
+                authority: Some(authority),
+                data_directory: inner.data_directory.clone(),
+                state_directory: inner.state_directory.clone(),
+                preferences_lock: tokio::sync::Mutex::default(),
+            }),
+        }
+    }
+
+    /// What resolves who is asking, if this server was given one.
+    pub fn authority(&self) -> Option<&crate::Authority> {
+        self.inner.authority.as_ref()
     }
 
     /// Take the preferences file for a read-change-write, releasing it when the guard drops.

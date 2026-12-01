@@ -299,3 +299,22 @@ pub async fn delete(auth: &AuthStore, id: i64) -> Result<(), AuthError> {
         dispatch!(store, |pool| { sqlx::query(&sql).bind(id).execute(pool).await.map(|done| done.rows_affected()) })?;
     if changed == 0 { Err(AuthError::NoSuchAccount) } else { Ok(()) }
 }
+
+/// Whether `given` is this account's password.
+///
+/// For the places that re-ask before something irreversible -- changing a password, and later
+/// deleting an account.  An account that does not exist still costs a verification, so this
+/// cannot be used to find out which ids are real.
+pub async fn verify_password(auth: &AuthStore, id: i64, given: &Secret) -> Result<bool, AuthError> {
+    let store = auth.store();
+    let sql = store.placeholders("SELECT password_hash FROM account WHERE id = ?");
+    let found: Option<(String,)> =
+        dispatch!(store, |pool| { sqlx::query_as(&sql).bind(id).fetch_optional(pool).await })?;
+    match found {
+        Some((hash,)) => Ok(password::verify(given, &hash)),
+        None => {
+            password::verify_absent(given);
+            Ok(false)
+        }
+    }
+}

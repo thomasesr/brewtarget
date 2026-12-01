@@ -73,7 +73,6 @@ pub async fn version_guard(state: State<AppState>, request: Request, next: Next)
 
     let path = request.uri().path().to_owned();
     let mut segments = path.trim_start_matches('/').split('/');
-    let _api = segments.next();
     let table = segments.next().unwrap_or_default();
     let id = segments.next().and_then(|segment| segment.parse::<i32>().ok());
 

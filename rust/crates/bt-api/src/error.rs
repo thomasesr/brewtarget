@@ -24,6 +24,18 @@ pub enum ApiError {
     NotFound(String),
     #[error("{0}")]
     BadRequest(String),
+    /// No session, or one that is no longer good.  Never says which.
+    #[error("you are not signed in")]
+    Unauthenticated,
+    /// Signed in, but not allowed to do this.
+    #[error("{0}")]
+    Forbidden(String),
+    /// There was something here and there is not any more, and never will be again.
+    #[error("{0}")]
+    Gone(String),
+    /// The server is not ready to answer yet.
+    #[error("{0}")]
+    Unavailable(String),
     /// The request is refused because the recipe it would change is locked.
     #[error("{0}")]
     Locked(String),
@@ -49,6 +61,12 @@ impl IntoResponse for ApiError {
         let (status, kind, message) = match &self {
             ApiError::NotFound(what) => (StatusCode::NOT_FOUND, "not_found", what.clone()),
             ApiError::BadRequest(why) => (StatusCode::BAD_REQUEST, "bad_request", why.clone()),
+            ApiError::Unauthenticated => {
+                (StatusCode::UNAUTHORIZED, "unauthenticated", "you are not signed in".to_owned())
+            }
+            ApiError::Forbidden(why) => (StatusCode::FORBIDDEN, "forbidden", why.clone()),
+            ApiError::Gone(why) => (StatusCode::GONE, "gone", why.clone()),
+            ApiError::Unavailable(why) => (StatusCode::SERVICE_UNAVAILABLE, "unavailable", why.clone()),
             ApiError::Locked(why) => (StatusCode::CONFLICT, "locked", why.clone()),
             ApiError::Format(error) => (StatusCode::BAD_REQUEST, "bad_request", error.to_string()),
             ApiError::Internal(why) => {
