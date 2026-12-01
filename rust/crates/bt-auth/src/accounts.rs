@@ -97,6 +97,11 @@ pub(crate) struct AccountRow {
     pub status: String,
     pub created_at: i64,
     pub last_login_at: Option<i64>,
+    /// Which brewery this account belongs to.
+    pub brewery_id: Option<i64>,
+    /// An integer because the three backends disagree about booleans, and this column is
+    /// written as one on all of them.
+    pub superuser: i64,
 }
 
 /// An account, as everything outside this crate sees one.
@@ -106,10 +111,19 @@ pub struct Account {
     pub username: String,
     pub email: Option<String>,
     pub display_name: String,
+    /// What this account may do **in its brewery**.
     pub role: Role,
     pub status: Status,
     pub created_at: i64,
     pub last_login_at: Option<i64>,
+    pub brewery_id: Option<i64>,
+    /// Whether this account may administer **the server**: make and destroy breweries, and
+    /// manage every account.
+    ///
+    /// A separate question from `role`, and therefore a separate field.  One column answering
+    /// both would leave whoever runs the server with no role in their own brewery -- or would
+    /// make them stop administering to become a brewer in it.
+    pub superuser: bool,
 }
 
 impl TryFrom<AccountRow> for Account {
@@ -125,6 +139,8 @@ impl TryFrom<AccountRow> for Account {
             status: Status::parse(&row.status)?,
             created_at: row.created_at,
             last_login_at: row.last_login_at,
+            brewery_id: row.brewery_id,
+            superuser: row.superuser != 0,
         })
     }
 }
@@ -139,7 +155,8 @@ pub struct NewAccount {
     pub role: Role,
 }
 
-const COLUMNS: &str = "id, username, email, display_name, password_hash, role, status, created_at, last_login_at";
+const COLUMNS: &str = "id, username, email, display_name, password_hash, role, status, \
+                       created_at, last_login_at, brewery_id, superuser";
 
 /// Create an account.
 ///

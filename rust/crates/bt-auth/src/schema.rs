@@ -74,14 +74,77 @@ fn types(dialect: Dialect) -> Types {
 }
 
 /// The version this crate's tables are at.
-pub const LATEST_VERSION: u32 = 1;
+pub const LATEST_VERSION: u32 = 2;
 
 /// Every statement that brings an empty database up to `version`, in order.
 pub fn migration(dialect: Dialect, version: u32) -> Vec<String> {
     match version {
         1 => version_1(dialect),
+        2 => version_2(dialect),
         _ => Vec::new(),
     }
+}
+
+/// Breweries, and the two things an account gains by belonging to one.
+///
+/// `superuser` is a column of its own rather than a fourth value in `role`, and that is worth
+/// saying why. They are two different questions: `role` is what somebody may do *in their
+/// brewery*, and `superuser` is whether they may administer *the server*. A single column would
+/// have to answer both at once, and then the person who runs the server would have no role in
+/// their own brewery -- or would stop being able to administer it to become a brewer in it.
+/// They are orthogonal, so they are two columns.
+///
+/// It also happens to avoid rebuilding `account` on SQLite to widen a `CHECK`, with three
+/// foreign keys pointing at it. That is a convenience rather than the reason.
+fn version_2(dialect: Dialect) -> Vec<String> {
+    let t = types(dialect);
+    let (id, r, k, at, int) = (t.id, t.id_ref, t.key_text, t.epoch, t.int);
+    vec![
+        format!(
+            "CREATE TABLE brewery (
+   id             {id},
+   name           {k} NOT NULL,
+   slug           {k} NOT NULL,
+   namespace      {k} NOT NULL UNIQUE,
+   backend        {k} NOT NULL CHECK (backend IN ('sqlite', 'postgres', 'mariadb')),
+   status         {k} NOT NULL CHECK (status IN ('provisioning', 'ready', 'failed', 'deleting')),
+   schema_version {int} NOT NULL,
+   created_at     {at} NOT NULL,
+   updated_at     {at} NOT NULL
+)"
+        ),
+        // Nullable, because an account is made before its brewery exists in one case that
+        // matters: the first one, where the brewery is made for it.
+        format!("ALTER TABLE account ADD COLUMN brewery_id {r} REFERENCES brewery (id)"),
+        format!("ALTER TABLE account ADD COLUMN superuser {int} NOT NULL DEFAULT 0"),
+        format!("CREATE INDEX account_brewery ON account (brewery_id)"),
+        // What a brewery is invited into, and what an invitation is.  Here rather than in a
+        // later version because the table it points at is made in this one.
+        format!(
+            "CREATE TABLE invite (
+   id           {id},
+   token_sha256 {k} NOT NULL UNIQUE,
+   brewery_id   {r} NOT NULL REFERENCES brewery (id) ON DELETE CASCADE,
+   role         {k} NOT NULL CHECK (role IN ('admin', 'user', 'viewer')),
+   created_by   {r} REFERENCES account (id) ON DELETE SET NULL,
+   label        {k},
+   created_at   {at} NOT NULL,
+   expires_at   {at} NOT NULL,
+   accepted_at  {at},
+   accepted_by  {r} REFERENCES account (id) ON DELETE SET NULL
+)"
+        ),
+        format!("CREATE INDEX invite_brewery ON invite (brewery_id)"),
+        // What a superuser may change about the server, as opposed to what a deployment
+        // declares.  One row per thing, so adding a second needs no migration.
+        format!(
+            "CREATE TABLE setting (
+   name       {k} NOT NULL PRIMARY KEY,
+   value      {k} NOT NULL,
+   updated_at {at} NOT NULL
+)"
+        ),
+    ]
 }
 
 fn version_1(dialect: Dialect) -> Vec<String> {
@@ -193,6 +256,7 @@ mod tests {
 
     use bt_store::{Store, dispatch};
 
+    use super::LATEST_VERSION;
     use crate::AuthStore;
 
     async fn fresh(label: &str) -> AuthStore {
@@ -200,7 +264,7 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         std::fs::File::create(&path).expect("create database file");
         let auth = AuthStore::connect(&format!("sqlite://{}", path.display())).await.expect("connect");
-        assert_eq!(auth.prepare().await.expect("prepare"), 1);
+        assert_eq!(auth.prepare().await.expect("prepare"), LATEST_VERSION);
         auth
     }
 
@@ -224,7 +288,7 @@ mod tests {
     async fn creates_its_tables_once() {
         let auth = fresh("once").await;
         // Running it again must be a no-op rather than a second attempt at `CREATE TABLE`.
-        assert_eq!(auth.prepare().await.expect("prepare again"), 1);
+        assert_eq!(auth.prepare().await.expect("prepare again"), LATEST_VERSION);
         for table in ["account", "account_avatar", "session", "login_attempt", "audit_event"] {
             try_execute(&auth, &format!("SELECT * FROM {table}"))
                 .await

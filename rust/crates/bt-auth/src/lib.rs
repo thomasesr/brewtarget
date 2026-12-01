@@ -28,7 +28,9 @@
 
 pub mod accounts;
 pub mod audit;
+pub mod brewery;
 pub mod identity;
+pub mod namespace;
 pub mod password;
 pub mod rate_limit;
 pub mod schema;
@@ -36,6 +38,7 @@ pub mod sessions;
 pub mod store;
 
 pub use accounts::{Account, NewAccount, Role, Status};
+pub use brewery::Brewery;
 pub use password::Secret;
 pub use sessions::{Session, SessionToken};
 pub use store::AuthStore;

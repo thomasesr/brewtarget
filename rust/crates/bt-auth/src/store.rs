@@ -57,20 +57,78 @@ impl AuthStore {
     /// design, and the whole point of that is a brewing file the desktop application still opens
     /// -- which it would not if five tables it has never heard of appeared beside the 39.
     pub async fn prepare(&self) -> Result<u32, AuthError> {
+        self.prepare_to(crate::schema::LATEST_VERSION).await
+    }
+
+    /// As [`AuthStore::prepare`], stopping at a version.
+    ///
+    /// For tests that need a store as it was before a migration, which is the only honest way
+    /// to check that the migration leaves everybody where they were.
+    pub async fn prepare_to(&self, wanted: u32) -> Result<u32, AuthError> {
         if self.holds_brewing_data().await {
             return Err(AuthError::Invalid(
                 "that is a brewing database: the auth store needs its own (BT_AUTH_DB_URL)".to_owned(),
             ));
         }
         let from = self.version().await;
-        for version in (from + 1)..=crate::schema::LATEST_VERSION {
+        for version in (from + 1)..=wanted {
             for statement in crate::schema::migration(self.dialect(), version) {
                 self.execute(&statement).await?;
             }
+            // Some versions move data as well as shape, and that is not SQL this crate can
+            // write ahead of time -- a brewery's namespace is generated.
+            self.settle(version).await?;
             self.set_version(version).await?;
             tracing::info!(version, "auth store migrated");
         }
-        Ok(crate::schema::LATEST_VERSION)
+        Ok(wanted)
+    }
+
+    /// The data a migration moves, where the statements alone cannot.
+    async fn settle(&self, version: u32) -> Result<(), AuthError> {
+        match version {
+            2 => self.give_every_account_a_brewery().await,
+            _ => Ok(()),
+        }
+    }
+
+    /// Put every account that predates breweries into one of its own.
+    ///
+    /// An upgrade must change nothing for anybody: a server with accounts on it comes back up
+    /// with each of them brewing exactly what they were brewing, in a brewery named after them.
+    /// They keep the role they had, which in their own brewery now means what it says.
+    ///
+    /// The namespace is recorded and the status is left `provisioning`, because the row is all
+    /// this step can make -- the library itself is one database, the one they have been using,
+    /// and step four is where a brewery's namespace becomes a real place.
+    async fn give_every_account_a_brewery(&self) -> Result<(), AuthError> {
+        let existing: Vec<(i64, String)> = dispatch!(self.0, |pool| {
+            sqlx::query_as("SELECT id, username FROM account WHERE brewery_id IS NULL ORDER BY id")
+                .fetch_all(pool)
+                .await
+        })?;
+        if existing.is_empty() {
+            return Ok(());
+        }
+
+        // Whatever the brewing data is in now is what these breweries are in.
+        let backend = match self.dialect() {
+            Dialect::Sqlite => crate::brewery::Backend::Sqlite,
+            Dialect::Postgresql => crate::brewery::Backend::Postgres,
+            Dialect::Mariadb => crate::brewery::Backend::Mariadb,
+        };
+        for (account_id, username) in &existing {
+            let brewery = crate::brewery::create(self, username, backend).await?;
+            crate::brewery::place_account(self, *account_id, brewery.id).await?;
+        }
+        // The first account made is the one that was administering the server, so it carries on
+        // doing that.  There is no other way to work out which, and leaving a server with
+        // accounts and no superuser would lock everybody out of managing it.
+        if let Some((first, _)) = existing.first() {
+            crate::brewery::set_superuser(self, *first, true).await?;
+        }
+        tracing::info!(accounts = existing.len(), "gave every account a brewery of its own");
+        Ok(())
     }
 
     /// The version the store is at, or 0 if it has never been created.
@@ -119,6 +177,72 @@ fn creating_if_missing(url: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use bt_store::dispatch;
+
+    use crate::AuthStore;
+
+    /// A store as every install that exists today looks like: accounts, and no breweries.
+    ///
+    /// The rows are written as SQL rather than through `accounts::create`, because that reads
+    /// back columns which do not exist at version 1 -- and a fixture that cannot be built with
+    /// the old shape is not the old shape.
+    async fn an_old_store(label: &str) -> (AuthStore, String) {
+        let path = std::env::temp_dir().join(format!("bt-auth-upgrade-{label}.sqlite"));
+        let _ = std::fs::remove_file(&path);
+        std::fs::File::create(&path).expect("create the database file");
+        let url = format!("sqlite://{}", path.display());
+
+        let auth = AuthStore::connect(&url).await.expect("connect");
+        assert_eq!(auth.prepare_to(1).await.expect("an old store"), 1);
+        for (number, name) in ["thomas", "ann", "bruno"].iter().enumerate() {
+            let store = auth.store();
+            let sql = format!(
+                "INSERT INTO account
+                    (username, username_key, display_name, password_hash, role, status,
+                     created_at, updated_at, password_changed_at)
+                 VALUES ('{name}', '{name}', '{name}', 'hash', 'admin', 'active', {number}, 0, 0)"
+            );
+            dispatch!(store, |pool| { sqlx::query(&sql).execute(pool).await.map(|_| ()) }).expect("an account");
+        }
+        (auth, url)
+    }
+
+    #[tokio::test]
+    async fn an_upgrade_leaves_everybody_where_they_were() {
+        let (_old, url) = an_old_store("everybody").await;
+
+        // Opening it with this version of the code is the upgrade.
+        let auth = AuthStore::connect(&url).await.expect("connect");
+        assert_eq!(auth.prepare().await.expect("upgrade"), crate::schema::LATEST_VERSION);
+
+        // Everybody is still here, each in a brewery of their own, named after them.
+        let everyone = crate::accounts::list(&auth).await.expect("list");
+        assert_eq!(everyone.len(), 3);
+        for account in &everyone {
+            let id = account.brewery_id.unwrap_or_else(|| panic!("{} has no brewery", account.username));
+            let theirs = crate::brewery::by_id(&auth, id).await.expect("brewery").expect("found");
+            assert_eq!(theirs.name, account.username);
+            assert!(theirs.namespace.starts_with(&format!("bt_b_{}_", account.username)), "{}", theirs.namespace);
+            assert_eq!(account.role, crate::Role::Admin, "they keep the role they had");
+        }
+        assert_eq!(crate::brewery::count(&auth).await.expect("count"), 3);
+
+        // And somebody can still administer the server: the first account, which is the one
+        // that was doing it.  A server with accounts and no superuser is one nobody can manage.
+        let superusers: Vec<&str> = everyone.iter().filter(|a| a.superuser).map(|a| a.username.as_str()).collect();
+        assert_eq!(superusers, vec!["thomas"]);
+    }
+
+    #[tokio::test]
+    async fn upgrading_twice_does_not_make_a_second_set_of_breweries() {
+        let (_old, url) = an_old_store("twice").await;
+        for _ in 0..3 {
+            let auth = AuthStore::connect(&url).await.expect("connect");
+            auth.prepare().await.expect("upgrade");
+            assert_eq!(crate::brewery::count(&auth).await.expect("count"), 3);
+        }
+    }
+
     #[test]
     fn a_sqlite_file_is_made_if_it_is_missing() {
         assert_eq!(super::creating_if_missing("sqlite://auth.sqlite"), "sqlite://auth.sqlite?mode=rwc");

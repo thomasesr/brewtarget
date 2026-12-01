@@ -22,7 +22,7 @@ async fn fresh(label: &str) -> AuthStore {
     let _ = std::fs::remove_file(&path);
     std::fs::File::create(&path).expect("create database file");
     let auth = AuthStore::connect(&format!("sqlite://{}", path.display())).await.expect("connect");
-    assert_eq!(auth.prepare().await.expect("prepare"), 1);
+    assert_eq!(auth.prepare().await.expect("prepare"), bt_auth::schema::LATEST_VERSION);
     auth
 }
 

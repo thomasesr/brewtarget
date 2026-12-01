@@ -1111,10 +1111,16 @@ request, never taken from the client.
 | `admin` | everything a `user` may do in their own brewery, plus managing that brewery's accounts (create, disable, delete, reset password). **Not** any reach into another brewery |
 | `superuser` | make and destroy breweries, manage every account, and configure the server. The account first-run setup creates. **Not** implicit read access to a brewery's recipes — reaching those means holding an account in that brewery, which is itself recorded |
 
-Four roles. The first three are roles *within* a brewery and say nothing about any other; the
-fourth is the only one that is about the server. Keeping them apart is the point: a brewpub's
-head brewer administers their own brewery and cannot touch anybody else's, and whoever runs the
-server does not have to be a brewer anywhere to do their job.
+Three roles and a flag, which is how the table above is actually built. `role` answers what
+somebody may do *in their brewery*; `superuser` answers whether they may administer *the
+server*. They are two questions, so they are two columns — one column would have to answer both
+at once, and then whoever runs the server would have no role in their own brewery, or would stop
+being able to administer it in order to become a brewer in it. The superuser row above is the
+flag, not a fourth value.
+
+Keeping them apart is the point: a brewpub's head brewer administers their own brewery and
+cannot touch anybody else's, and whoever runs the server does not have to be a brewer anywhere
+to do their job.
 
 The superuser does get a brewery of its own, made by first-run setup alongside the account, so
 an install with one person in it behaves exactly as it did before any of this existed.
@@ -1442,8 +1448,8 @@ earlier rule said no part of an identifier may come from user-supplied text. Wha
 necessary is that the identifier reaches SQL as interpolated text, and what answers it is the
 validation rather than the provenance: the slug can only contain `[a-z0-9_]` both by how it is
 built and by the regex it must pass immediately before use, and the two are independent. A name
-of `"; DROP SCHEMA public CASCADE; --` slugs to `drop_schema_public_cascade`, which is a
-perfectly ordinary identifier and not a statement.
+of `"; DROP SCHEMA public CASCADE; --` slugs to `drop_schema_public_casc` — cut to length like
+any other, and a perfectly ordinary identifier rather than a statement.
 - Identifiers are additionally quoted per dialect (`"…"` for PostgreSQL, backticks for
   MariaDB) and path components are rejected outright for SQLite (no separators, no
   `.`, no `..`).
