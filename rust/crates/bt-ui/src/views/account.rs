@@ -244,6 +244,16 @@ fn Picture(me: crate::client::Me) -> Element {
         move |event: Event<FormData>| {
             let client = client.clone();
             let Some(file) = event.files().first().cloned() else { return };
+
+            // Checked here rather than left to the server, because of how the server's refusal
+            // arrives: it answers on the `Content-Length` and closes, and a browser still
+            // uploading reports that as the connection going away rather than as a refusal.
+            // "could not reach the server" is a poor way to say "that picture is too big".
+            if file.size() > LARGEST_UPLOAD {
+                said.set(Some(Err(t!("account-picture-too-big", most = megabytes(LARGEST_UPLOAD)))));
+                return;
+            }
+
             busy.set(true);
             said.set(None);
             spawn(async move {
@@ -319,6 +329,15 @@ fn Picture(me: crate::client::Me) -> Element {
             }
         }
     }
+}
+
+/// The largest picture the server will take.  Kept in step with `bt_api::avatar::LARGEST_UPLOAD`
+/// by hand, because `bt-ui` builds for a browser and cannot depend on `bt-api` to be told.
+const LARGEST_UPLOAD: u64 = 10 * 1024 * 1024;
+
+/// A size in whole megabytes, for saying how big is too big.
+fn megabytes(bytes: u64) -> String {
+    (bytes / (1024 * 1024)).to_string()
 }
 
 /// A guess at the kind of file from its name, as a hint for the server.

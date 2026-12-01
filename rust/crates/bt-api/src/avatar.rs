@@ -36,7 +36,13 @@ use crate::principal::auth_api::refusal;
 use crate::{ApiError, ApiResult, AppState, Principal};
 
 /// The largest upload accepted, before anything is decoded.
-pub const LARGEST_UPLOAD: usize = 256 * 1024;
+///
+/// Generous, because what arrives is a photograph straight off a phone and those are measured in
+/// megabytes -- and because of how this limit fails. Axum refuses on the `Content-Length` and
+/// closes, which a browser that is still uploading reports as the connection going away rather
+/// than as the refusal it is. So the interface checks the size itself before sending anything,
+/// and this is the backstop for everything that is not that interface.
+pub const LARGEST_UPLOAD: usize = 10 * 1024 * 1024;
 
 /// What a stored picture is scaled to fit inside.
 const SIDE: u32 = 256;
@@ -45,10 +51,17 @@ const SIDE: u32 = 256;
 ///
 /// A few hundred bytes of PNG can say it is 60000 by 60000, which is 14 GB once decoded. The
 /// decoder is told the ceiling rather than being allowed to find out.
-const LARGEST_SIDE: u32 = 8192;
+const LARGEST_SIDE: u32 = 12000;
 
 /// How much the decoder may allocate.
-const LARGEST_ALLOCATION: u64 = 64 * 1024 * 1024;
+///
+/// Enough for the photograph a current phone takes -- a 48 megapixel camera gives 8064 by 6048,
+/// which is 146 MB as RGB -- and not enough for the ones that exist only to be large. A picture
+/// over this is refused with a sentence rather than by the process running out of memory.
+///
+/// This rather than the byte count is the real ceiling: ten megabytes of JPEG can be any number
+/// of pixels, and it is the pixels that have to fit in memory.
+const LARGEST_ALLOCATION: u64 = 256 * 1024 * 1024;
 
 pub fn routes() -> Router<AppState> {
     Router::new()

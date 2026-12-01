@@ -1170,9 +1170,17 @@ account_avatar
 Uploads are **re-encoded, never stored as received**: decode, downscale to fit 256×256, write
 out PNG or WebP. That is the only reliable way to know the bytes are an image rather than a
 polyglot carrying something else, and it drops the EXIF a phone camera attaches — which
-routinely includes the coordinates the photograph was taken at. PNG, JPEG and WebP in, 256 kB
+routinely includes the coordinates the photograph was taken at. PNG, JPEG and WebP in, 10 MB
 cap, served from its own authenticated endpoint with the hash as the ETag and
 `X-Content-Type-Options: nosniff`. The uploaded bytes are never written to disk and never served.
+
+The cap is 10 MB rather than something tidier because of what a phone takes and how the refusal
+arrives. A photograph straight off a camera roll is measured in megabytes, and axum refuses on
+the `Content-Length` and closes — which a browser still uploading reports as the connection
+going away rather than as the refusal it is. So the interface checks the size itself and the
+server's limit is the backstop for everything that is not the interface. The two numbers live in
+two crates, because `bt-ui` builds for a browser and cannot depend on `bt-api`, and a test holds
+them together.
 
 In the database rather than in a file under the state directory, so the auth store stays
 self-contained: on the PostgreSQL and MariaDB deployments the database is the thing that gets
@@ -1270,8 +1278,10 @@ New crate `bt-auth`, sitting between `bt-store` and `bt-api`. Implements §3.3.
   lockout. Its own pool and its own namespace (`bt_auth`), unreachable from a `TenantStore`.
 - Identifier normalisation in one place: NFKC + case fold producing `username_key` and
   `email_key`, with the uniqueness on those and never on the typed columns.
-- Avatar handling: decode, downscale to 256×256, re-encode PNG or WebP, 256 kB cap on the
-  upload, `sha256` as the ETag. The received bytes are never persisted and never served.
+- Avatar handling: decode, downscale to 256×256, re-encode PNG or WebP, 10 MB cap on the
+  upload and a ceiling on what the decoder may allocate, `sha256` as the ETag. The received
+  bytes are never persisted and never served, and the interface checks the size before sending
+  so the cap is never met halfway through an upload.
 - `audit_event` writer: one call site per action, `INSERT`-only by grant, with the pruning job
   (`BT_AUDIT_RETAIN_DAYS`, default 365) running as the provisioning role.
 - `bt-api` middleware: session extraction from the cookie, role guard per route,

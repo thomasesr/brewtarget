@@ -263,6 +263,24 @@ async fn a_picture_is_not_public_and_is_not_anybody_elses() {
     );
 }
 
+/// The limit the interface checks against has to be the limit the server keeps.
+///
+/// They are two numbers in two crates -- `bt-ui` builds for a browser and cannot depend on
+/// `bt-api` to be told -- and the cost of them drifting apart is the failure this test exists
+/// because of: an upload the interface allows and the server refuses mid-flight, which a browser
+/// reports as the server being unreachable.
+#[test]
+fn the_interface_and_the_server_agree_on_how_big_is_too_big() {
+    let declared =
+        std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../bt-ui/src/views/account.rs"))
+            .expect("read the account screen");
+    assert!(
+        declared.contains("const LARGEST_UPLOAD: u64 = 10 * 1024 * 1024;"),
+        "bt-ui's upload limit no longer matches bt-api's {LARGEST}",
+        LARGEST = bt_api::principal::avatar::LARGEST_UPLOAD
+    );
+}
+
 #[tokio::test]
 async fn an_upload_that_is_too_big_is_stopped_before_it_is_read() {
     let (app, boss) = with_an_admin("too-big").await;
