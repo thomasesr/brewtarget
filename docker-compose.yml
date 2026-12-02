@@ -1,0 +1,110 @@
+# Brewtarget in a container, with the three backends the server knows.
+#
+#   docker compose up --build                         # SQLite, one brewer
+#   docker compose --profile postgres up --build      # PostgreSQL
+#   docker compose --profile mariadb up --build       # MariaDB
+#
+# Every published port is bound to 127.0.0.1.  This is a local deployment: the container still
+# has no TLS terminator in front of it, and `BT_DEV_INSECURE` is set so the session cookie works
+# over plain HTTP.  Do not put these ports on a public interface.
+
+name: brewtarget
+
+services:
+  # ---------------------------------------------------------------------------------------------
+  # SQLite: the default, and the only profile that needs no database server.
+  # ---------------------------------------------------------------------------------------------
+  brewtarget:
+    build: .
+    image: brewtarget:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      BT_BIND: 0.0.0.0
+      BT_PORT: "8080"
+      BT_DEV_INSECURE: "1"
+    volumes:
+      - brewtarget-data:/data
+
+  # ---------------------------------------------------------------------------------------------
+  # PostgreSQL.
+  # ---------------------------------------------------------------------------------------------
+  postgres:
+    image: postgres:17
+    profiles: ["postgres"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: brewtarget
+      POSTGRES_USER: brewtarget
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-brewtarget}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U brewtarget -d brewtarget"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  brewtarget-postgres:
+    build: .
+    image: brewtarget:latest
+    profiles: ["postgres"]
+    restart: unless-stopped
+    ports:
+      - "0.0.0.0:8081:8080"
+    environment:
+      BT_BIND: 0.0.0.0
+      BT_PORT: "8080"
+      BT_DEV_INSECURE: "1"
+      BT_DB_URL: postgres://brewtarget:${POSTGRES_PASSWORD:-brewtarget}@postgres:5432/brewtarget
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - brewtarget-postgres-data:/data
+
+  # ---------------------------------------------------------------------------------------------
+  # MariaDB.
+  # ---------------------------------------------------------------------------------------------
+  mariadb:
+    image: mariadb:11
+    profiles: ["mariadb"]
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: brewtarget
+      MARIADB_USER: brewtarget
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD:-brewtarget}
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:-brewtarget-root}
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - mariadb-data:/var/lib/mysql
+
+  brewtarget-mariadb:
+    build: .
+    image: brewtarget:latest
+    profiles: ["mariadb"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8082:8080"
+    environment:
+      BT_BIND: 0.0.0.0
+      BT_PORT: "8080"
+      BT_DEV_INSECURE: "1"
+      BT_DB_URL: mysql://brewtarget:${MARIADB_PASSWORD:-brewtarget}@mariadb:3306/brewtarget
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    volumes:
+      - brewtarget-mariadb-data:/data
+
+volumes:
+  brewtarget-data:
+  postgres-data:
+  brewtarget-postgres-data:
+  mariadb-data:
+  brewtarget-mariadb-data:

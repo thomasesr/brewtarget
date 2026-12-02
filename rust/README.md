@@ -180,8 +180,29 @@ preferences.json          written by the server
 Build both halves *before* stopping the running server, so that a failed build leaves the
 working one untouched.
 
-A container image is the intended end state and is not in the tree yet; `PLAN.md` describes
-it. Until it is, the list above is the whole deployment.
+The repository root has a multi-stage `Dockerfile` that builds both halves and a
+`docker-compose.yml` with the three database profiles.  To build the image without starting a
+container:
+
+```sh
+scripts/build-docker-image.sh                    # brewtarget:latest
+scripts/build-docker-image.sh --tag brewtarget:dev --no-cache
+```
+
+Then deploy with one of:
+
+```sh
+docker compose up --build                        # SQLite, http://127.0.0.1:8080
+docker compose --profile postgres up --build     # PostgreSQL, http://127.0.0.1:8081
+docker compose --profile mariadb up --build      # MariaDB, http://127.0.0.1:8082
+```
+
+The published ports are bound to `127.0.0.1`, and the compose file sets `BT_DEV_INSECURE` so a
+session cookie works over plain local HTTP. The image itself keeps the server's loopback default;
+put a TLS-terminating proxy in front of it before publishing it anywhere else.
+
+The image layout is the same as the hand-deployed one: `/bt-server`, `/assets`, the shipped
+content read-only at `/app/data`, and the writable state directory at `/data`.
 
 ## Testing
 

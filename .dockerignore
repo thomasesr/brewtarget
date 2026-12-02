@@ -1,0 +1,19 @@
+# Build context is the repository root.  The build copies `rust/`, `schema/` and `data/`;
+# everything else here is either huge or belongs to the legacy Qt tree.
+.git
+rust/target
+screenshots
+testData
+src
+ui
+translations
+packaging
+images
+fonts
+css
+doc
+dev-doc
+win
+mac
+linux
+third-party
