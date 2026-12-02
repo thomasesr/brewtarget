@@ -254,3 +254,16 @@ pub async fn set_superuser(auth: &AuthStore, account_id: i64, superuser: bool) -
     })?;
     Ok(())
 }
+
+/// Remove a brewery row.
+///
+/// The namespace is dropped first by the tenancy layer; this only forgets the record.  Accounts
+/// that pointed at it are unplaced and disabled by [`crate::accounts::detach_from_brewery`], so
+/// a deleted brewery cannot leave anybody able to sign in to nothing.
+pub async fn remove(auth: &AuthStore, id: i64) -> Result<(), AuthError> {
+    let store = auth.store();
+    let sql = store.placeholders("DELETE FROM brewery WHERE id = ?");
+    let changed =
+        dispatch!(store, |pool| { sqlx::query(&sql).bind(id).execute(pool).await.map(|done| done.rows_affected()) })?;
+    if changed == 0 { Err(AuthError::Invalid(format!("no brewery {id}"))) } else { Ok(()) }
+}

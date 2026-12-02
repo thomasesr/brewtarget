@@ -102,6 +102,45 @@ pub mod boil {
             Ok(())
         })
     }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<BoilRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, BoilRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &BoilRow) -> Result<(), StoreError> {
+        let sql = store.placeholders("INSERT INTO boil (id, locked, description, notes, pre_boil_size_l, name, deleted, contained_in_folder_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.locked)
+                .bind(&row.description)
+                .bind(&row.notes)
+                .bind(&row.pre_boil_size_l)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.contained_in_folder_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM boil");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
+            Ok(())
+        })
+    }
 }
 
 /// Rows of `boil_step`.
@@ -191,6 +230,52 @@ pub mod boil_step {
         let sql = store.placeholders("UPDATE boil_step SET deleted = ? WHERE id = ?");
         dispatch!(store, |pool| {
             sqlx::query(&sql).bind(deleted).bind(id).execute(pool).await?;
+            Ok(())
+        })
+    }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<BoilStepRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, BoilStepRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &BoilStepRow) -> Result<(), StoreError> {
+        let sql = store.placeholders("INSERT INTO boil_step (id, step_time_mins, start_temp_c, end_temp_c, ramp_time_mins, step_number, description, start_acidity_ph, end_acidity_ph, start_gravity_sg, end_gravity_sg, chilling_type, name, deleted, boil_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.step_time_mins)
+                .bind(&row.start_temp_c)
+                .bind(&row.end_temp_c)
+                .bind(&row.ramp_time_mins)
+                .bind(&row.step_number)
+                .bind(&row.description)
+                .bind(&row.start_acidity_ph)
+                .bind(&row.end_acidity_ph)
+                .bind(&row.start_gravity_sg)
+                .bind(&row.end_gravity_sg)
+                .bind(&row.chilling_type)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.boil_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM boil_step");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
             Ok(())
         })
     }
@@ -321,6 +406,71 @@ pub mod brew_log {
         let sql = store.placeholders("UPDATE brew_log SET deleted = ? WHERE id = ?");
         dispatch!(store, |pool| {
             sqlx::query(&sql).bind(deleted).bind(id).execute(pool).await?;
+            Ok(())
+        })
+    }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<BrewLogRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, BrewLogRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &BrewLogRow) -> Result<(), StoreError> {
+        let sql = store.placeholders("INSERT INTO brew_log (id, brew_date, ferment_date, notes, expected_pre_boil_gravity_sg, measured_pre_boil_gravity_sg, expected_pre_boil_volume_l, measured_pre_boil_volume_l, expected_strike_temp_c, measured_strike_temp_c, expected_mash_final_temp_c, measured_mash_final_temp_c, expected_original_gravity_sg, forecast_original_gravity_sg, measured_original_gravity_sg, measured_post_boil_volume_l, expected_volume_into_fv_l, measured_volume_into_fv_l, measured_pitch_temp_c, expected_final_gravity_sg, measured_final_gravity_sg, measured_final_volume, expected_alcohol_by_volume_pct, computed_alcohol_by_volume_pct, expected_attenuation_pct, measured_wort_clarity, computed_attenuation_pct, expected_efficiency_pct, computed_efficiency_pct, computed_pre_boil_efficiency_pct, expected_boil_off_l, name, deleted, recipe_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.brew_date)
+                .bind(&row.ferment_date)
+                .bind(&row.notes)
+                .bind(&row.expected_pre_boil_gravity_sg)
+                .bind(&row.measured_pre_boil_gravity_sg)
+                .bind(&row.expected_pre_boil_volume_l)
+                .bind(&row.measured_pre_boil_volume_l)
+                .bind(&row.expected_strike_temp_c)
+                .bind(&row.measured_strike_temp_c)
+                .bind(&row.expected_mash_final_temp_c)
+                .bind(&row.measured_mash_final_temp_c)
+                .bind(&row.expected_original_gravity_sg)
+                .bind(&row.forecast_original_gravity_sg)
+                .bind(&row.measured_original_gravity_sg)
+                .bind(&row.measured_post_boil_volume_l)
+                .bind(&row.expected_volume_into_fv_l)
+                .bind(&row.measured_volume_into_fv_l)
+                .bind(&row.measured_pitch_temp_c)
+                .bind(&row.expected_final_gravity_sg)
+                .bind(&row.measured_final_gravity_sg)
+                .bind(&row.measured_final_volume)
+                .bind(&row.expected_alcohol_by_volume_pct)
+                .bind(&row.computed_alcohol_by_volume_pct)
+                .bind(&row.expected_attenuation_pct)
+                .bind(&row.measured_wort_clarity)
+                .bind(&row.computed_attenuation_pct)
+                .bind(&row.expected_efficiency_pct)
+                .bind(&row.computed_efficiency_pct)
+                .bind(&row.computed_pre_boil_efficiency_pct)
+                .bind(&row.expected_boil_off_l)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.recipe_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM brew_log");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
             Ok(())
         })
     }
@@ -496,6 +646,92 @@ pub mod equipment {
             Ok(())
         })
     }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<EquipmentRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, EquipmentRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &EquipmentRow) -> Result<(), StoreError> {
+        let sql = store.placeholders("INSERT INTO equipment (id, fv_batch_size_l, boiling_point, kettle_boil_size_l, kettle_evaporation_per_hour_l, evap_rate, grain_absorption_lkg, hop_absorption_pellet_lkg, hop_absorption_leaf_lkg, hop_utilization, lauter_tun_deadspace_loss_l, kettle_notes, top_up_kettle, top_up_water, kettle_trub_chiller_loss_l, mash_tun_specific_heat_calgc, mash_tun_volume_l, mash_tun_weight_kg, kettleInternalDiameter_cm, kettleOpeningDiameter_cm, hlt_type, mash_tun_type, lauter_tun_type, kettle_type, fv_type, agingvessel_type, packaging_vessel_type, hlt_volume_l, kettle_volume_l, lauter_tun_volume_l, fv_volume_l, aging_vessel_volume_l, packaging_vessel_volume_l, hlt_loss_l, mash_tun_loss_l, foundation_volume_l, fv_loss_l, aging_vessel_loss_l, packaging_vessel_loss_l, kettle_outflow_per_minute_l, hlt_weight_kg, lauter_tun_weight_kg, kettle_weight_kg, hlt_specific_heat_calgc, lauter_tun_specific_heat_calgc, kettle_specific_heat_calgc, hlt_notes, mash_tun_notes, lauter_tun_notes, fv_notes, aging_vessel_notes, packaging_vessel_notes, name, deleted, contained_in_folder_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.fv_batch_size_l)
+                .bind(&row.boiling_point)
+                .bind(&row.kettle_boil_size_l)
+                .bind(&row.kettle_evaporation_per_hour_l)
+                .bind(&row.evap_rate)
+                .bind(&row.grain_absorption_lkg)
+                .bind(&row.hop_absorption_pellet_lkg)
+                .bind(&row.hop_absorption_leaf_lkg)
+                .bind(&row.hop_utilization)
+                .bind(&row.lauter_tun_deadspace_loss_l)
+                .bind(&row.kettle_notes)
+                .bind(&row.top_up_kettle)
+                .bind(&row.top_up_water)
+                .bind(&row.kettle_trub_chiller_loss_l)
+                .bind(&row.mash_tun_specific_heat_calgc)
+                .bind(&row.mash_tun_volume_l)
+                .bind(&row.mash_tun_weight_kg)
+                .bind(&row.kettle_internal_diameter_cm)
+                .bind(&row.kettle_opening_diameter_cm)
+                .bind(&row.hlt_type)
+                .bind(&row.mash_tun_type)
+                .bind(&row.lauter_tun_type)
+                .bind(&row.kettle_type)
+                .bind(&row.fv_type)
+                .bind(&row.agingvessel_type)
+                .bind(&row.packaging_vessel_type)
+                .bind(&row.hlt_volume_l)
+                .bind(&row.kettle_volume_l)
+                .bind(&row.lauter_tun_volume_l)
+                .bind(&row.fv_volume_l)
+                .bind(&row.aging_vessel_volume_l)
+                .bind(&row.packaging_vessel_volume_l)
+                .bind(&row.hlt_loss_l)
+                .bind(&row.mash_tun_loss_l)
+                .bind(&row.foundation_volume_l)
+                .bind(&row.fv_loss_l)
+                .bind(&row.aging_vessel_loss_l)
+                .bind(&row.packaging_vessel_loss_l)
+                .bind(&row.kettle_outflow_per_minute_l)
+                .bind(&row.hlt_weight_kg)
+                .bind(&row.lauter_tun_weight_kg)
+                .bind(&row.kettle_weight_kg)
+                .bind(&row.hlt_specific_heat_calgc)
+                .bind(&row.lauter_tun_specific_heat_calgc)
+                .bind(&row.kettle_specific_heat_calgc)
+                .bind(&row.hlt_notes)
+                .bind(&row.mash_tun_notes)
+                .bind(&row.lauter_tun_notes)
+                .bind(&row.fv_notes)
+                .bind(&row.aging_vessel_notes)
+                .bind(&row.packaging_vessel_notes)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.contained_in_folder_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM equipment");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
+            Ok(())
+        })
+    }
 }
 
 /// Rows of `fermentable`.
@@ -634,6 +870,75 @@ pub mod fermentable {
             Ok(())
         })
     }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<FermentableRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, FermentableRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &FermentableRow) -> Result<(), StoreError> {
+        let sql = store.placeholders("INSERT INTO fermentable (id, coarse_fine_diff, color_lovibond, diastatic_power, ftype, ibu_gal_per_lb, max_in_batch, moisture, notes, origin, supplier, protein, recommend_mash, grain_group, producer, product_id, fine_grind_yield_pct, coarse_grind_yield_pct, potential_yield_sg, alpha_amylase_dext_units, kolbach_index_pct, hardness_prp_glassy_pct, hardness_prp_half_pct, hardness_prp_mealy_pct, kernel_size_prp_plump_pct, kernel_size_prp_thin_pct, friability_pct, di_ph, viscosity_cp, dmsp_ppm, fan_ppm, fermentability_pct, beta_glucan_ppm, lactic_acid_by_weight_pct, fermentable_fraction_pct, name, deleted, contained_in_folder_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.coarse_fine_diff)
+                .bind(&row.color_lovibond)
+                .bind(&row.diastatic_power)
+                .bind(&row.ftype)
+                .bind(&row.ibu_gal_per_lb)
+                .bind(&row.max_in_batch)
+                .bind(&row.moisture)
+                .bind(&row.notes)
+                .bind(&row.origin)
+                .bind(&row.supplier)
+                .bind(&row.protein)
+                .bind(&row.recommend_mash)
+                .bind(&row.grain_group)
+                .bind(&row.producer)
+                .bind(&row.product_id)
+                .bind(&row.fine_grind_yield_pct)
+                .bind(&row.coarse_grind_yield_pct)
+                .bind(&row.potential_yield_sg)
+                .bind(&row.alpha_amylase_dext_units)
+                .bind(&row.kolbach_index_pct)
+                .bind(&row.hardness_prp_glassy_pct)
+                .bind(&row.hardness_prp_half_pct)
+                .bind(&row.hardness_prp_mealy_pct)
+                .bind(&row.kernel_size_prp_plump_pct)
+                .bind(&row.kernel_size_prp_thin_pct)
+                .bind(&row.friability_pct)
+                .bind(&row.di_ph)
+                .bind(&row.viscosity_cp)
+                .bind(&row.dmsp_ppm)
+                .bind(&row.fan_ppm)
+                .bind(&row.fermentability_pct)
+                .bind(&row.beta_glucan_ppm)
+                .bind(&row.lactic_acid_by_weight_pct)
+                .bind(&row.fermentable_fraction_pct)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.contained_in_folder_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM fermentable");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
+            Ok(())
+        })
+    }
 }
 
 /// Rows of `fermentable_in_recipe`.
@@ -721,6 +1026,50 @@ pub mod fermentable_in_recipe {
         let sql = store.placeholders("UPDATE fermentable_in_recipe SET deleted = ? WHERE id = ?");
         dispatch!(store, |pool| {
             sqlx::query(&sql).bind(deleted).bind(id).execute(pool).await?;
+            Ok(())
+        })
+    }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<FermentableInRecipeRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, FermentableInRecipeRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &FermentableInRecipeRow) -> Result<(), StoreError> {
+        let sql = store.placeholders("INSERT INTO fermentable_in_recipe (id, name, deleted, quantity, unit, stage, step, add_at_time_mins, add_at_gravity_sg, add_at_acidity_ph, duration_mins, recipe_id, fermentable_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.quantity)
+                .bind(&row.unit)
+                .bind(&row.stage)
+                .bind(&row.step)
+                .bind(&row.add_at_time_mins)
+                .bind(&row.add_at_gravity_sg)
+                .bind(&row.add_at_acidity_ph)
+                .bind(&row.duration_mins)
+                .bind(&row.recipe_id)
+                .bind(&row.fermentable_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM fermentable_in_recipe");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
             Ok(())
         })
     }
@@ -826,6 +1175,56 @@ pub mod fermentable_stock_purchase {
             Ok(())
         })
     }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<FermentableStockPurchaseRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, FermentableStockPurchaseRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &FermentableStockPurchaseRow) -> Result<(), StoreError> {
+        let sql = store.placeholders("INSERT INTO fermentable_stock_purchase (id, color_lovibond, name, deleted, quantity, unit, quantity_ordered, date_received, date_ordered, date_best_before, supplier, note, purchase_price_currency, purchase_price, purchase_tax_currency, purchase_tax, shipping_cost_currency, shipping_cost, fermentable_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.color_lovibond)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.quantity)
+                .bind(&row.unit)
+                .bind(&row.quantity_ordered)
+                .bind(&row.date_received)
+                .bind(&row.date_ordered)
+                .bind(&row.date_best_before)
+                .bind(&row.supplier)
+                .bind(&row.note)
+                .bind(&row.purchase_price_currency)
+                .bind(&row.purchase_price)
+                .bind(&row.purchase_tax_currency)
+                .bind(&row.purchase_tax)
+                .bind(&row.shipping_cost_currency)
+                .bind(&row.shipping_cost)
+                .bind(&row.fermentable_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM fermentable_stock_purchase");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
+            Ok(())
+        })
+    }
 }
 
 /// Rows of `fermentable_stock_use`.
@@ -910,6 +1309,47 @@ pub mod fermentable_stock_use {
             Ok(())
         })
     }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<FermentableStockUseRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, FermentableStockUseRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &FermentableStockUseRow) -> Result<(), StoreError> {
+        let sql = store.placeholders("INSERT INTO fermentable_stock_use (id, name, deleted, sequence_number, date, reason, comment, quantity_used, fermentable_purchase_id, brew_log_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.sequence_number)
+                .bind(&row.date)
+                .bind(&row.reason)
+                .bind(&row.comment)
+                .bind(&row.quantity_used)
+                .bind(&row.fermentable_purchase_id)
+                .bind(&row.brew_log_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM fermentable_stock_use");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
+            Ok(())
+        })
+    }
 }
 
 /// Rows of `fermentation`.
@@ -985,6 +1425,45 @@ pub mod fermentation {
         let sql = store.placeholders("UPDATE fermentation SET deleted = ? WHERE id = ?");
         dispatch!(store, |pool| {
             sqlx::query(&sql).bind(deleted).bind(id).execute(pool).await?;
+            Ok(())
+        })
+    }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<FermentationRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, FermentationRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &FermentationRow) -> Result<(), StoreError> {
+        let sql = store.placeholders("INSERT INTO fermentation (id, locked, description, notes, krausen_handling, name, deleted, contained_in_folder_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.locked)
+                .bind(&row.description)
+                .bind(&row.notes)
+                .bind(&row.krausen_handling)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.contained_in_folder_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM fermentation");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
             Ok(())
         })
     }
@@ -1082,6 +1561,52 @@ pub mod fermentation_step {
             Ok(())
         })
     }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<FermentationStepRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, FermentationStepRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &FermentationStepRow) -> Result<(), StoreError> {
+        let sql = store.placeholders("INSERT INTO fermentation_step (id, step_time_mins, start_temp_c, end_temp_c, step_number, description, start_acidity_ph, end_acidity_ph, start_gravity_sg, end_gravity_sg, free_rise, vessel, name, deleted, fermentation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.step_time_mins)
+                .bind(&row.start_temp_c)
+                .bind(&row.end_temp_c)
+                .bind(&row.step_number)
+                .bind(&row.description)
+                .bind(&row.start_acidity_ph)
+                .bind(&row.end_acidity_ph)
+                .bind(&row.start_gravity_sg)
+                .bind(&row.end_gravity_sg)
+                .bind(&row.free_rise)
+                .bind(&row.vessel)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.fermentation_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM fermentation_step");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
+            Ok(())
+        })
+    }
 }
 
 /// Rows of `folder_for_boil`.
@@ -1152,6 +1677,43 @@ pub mod folder_for_boil {
         let sql = store.placeholders("UPDATE folder_for_boil SET deleted = ? WHERE id = ?");
         dispatch!(store, |pool| {
             sqlx::query(&sql).bind(deleted).bind(id).execute(pool).await?;
+            Ok(())
+        })
+    }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<FolderForBoilRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, FolderForBoilRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &FolderForBoilRow) -> Result<(), StoreError> {
+        let sql = store.placeholders(
+            "INSERT INTO folder_for_boil (id, name, deleted, contained_in_folder_id) VALUES (?, ?, ?, ?)",
+        );
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.contained_in_folder_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM folder_for_boil");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
             Ok(())
         })
     }
@@ -1229,6 +1791,43 @@ pub mod folder_for_equipment {
             Ok(())
         })
     }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<FolderForEquipmentRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, FolderForEquipmentRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &FolderForEquipmentRow) -> Result<(), StoreError> {
+        let sql = store.placeholders(
+            "INSERT INTO folder_for_equipment (id, name, deleted, contained_in_folder_id) VALUES (?, ?, ?, ?)",
+        );
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.contained_in_folder_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM folder_for_equipment");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
+            Ok(())
+        })
+    }
 }
 
 /// Rows of `folder_for_fermentable`.
@@ -1300,6 +1899,43 @@ pub mod folder_for_fermentable {
         let sql = store.placeholders("UPDATE folder_for_fermentable SET deleted = ? WHERE id = ?");
         dispatch!(store, |pool| {
             sqlx::query(&sql).bind(deleted).bind(id).execute(pool).await?;
+            Ok(())
+        })
+    }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<FolderForFermentableRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, FolderForFermentableRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &FolderForFermentableRow) -> Result<(), StoreError> {
+        let sql = store.placeholders(
+            "INSERT INTO folder_for_fermentable (id, name, deleted, contained_in_folder_id) VALUES (?, ?, ?, ?)",
+        );
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.contained_in_folder_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM folder_for_fermentable");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
             Ok(())
         })
     }
@@ -1377,6 +2013,43 @@ pub mod folder_for_fermentation {
             Ok(())
         })
     }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<FolderForFermentationRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, FolderForFermentationRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &FolderForFermentationRow) -> Result<(), StoreError> {
+        let sql = store.placeholders(
+            "INSERT INTO folder_for_fermentation (id, name, deleted, contained_in_folder_id) VALUES (?, ?, ?, ?)",
+        );
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.contained_in_folder_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM folder_for_fermentation");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
+            Ok(())
+        })
+    }
 }
 
 /// Rows of `folder_for_hop`.
@@ -1445,6 +2118,42 @@ pub mod folder_for_hop {
         let sql = store.placeholders("UPDATE folder_for_hop SET deleted = ? WHERE id = ?");
         dispatch!(store, |pool| {
             sqlx::query(&sql).bind(deleted).bind(id).execute(pool).await?;
+            Ok(())
+        })
+    }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<FolderForHopRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, FolderForHopRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &FolderForHopRow) -> Result<(), StoreError> {
+        let sql = store
+            .placeholders("INSERT INTO folder_for_hop (id, name, deleted, contained_in_folder_id) VALUES (?, ?, ?, ?)");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.contained_in_folder_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM folder_for_hop");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
             Ok(())
         })
     }
@@ -1521,6 +2230,43 @@ pub mod folder_for_mash {
             Ok(())
         })
     }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<FolderForMashRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, FolderForMashRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &FolderForMashRow) -> Result<(), StoreError> {
+        let sql = store.placeholders(
+            "INSERT INTO folder_for_mash (id, name, deleted, contained_in_folder_id) VALUES (?, ?, ?, ?)",
+        );
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.contained_in_folder_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM folder_for_mash");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
+            Ok(())
+        })
+    }
 }
 
 /// Rows of `folder_for_misc`.
@@ -1591,6 +2337,43 @@ pub mod folder_for_misc {
         let sql = store.placeholders("UPDATE folder_for_misc SET deleted = ? WHERE id = ?");
         dispatch!(store, |pool| {
             sqlx::query(&sql).bind(deleted).bind(id).execute(pool).await?;
+            Ok(())
+        })
+    }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<FolderForMiscRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, FolderForMiscRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &FolderForMiscRow) -> Result<(), StoreError> {
+        let sql = store.placeholders(
+            "INSERT INTO folder_for_misc (id, name, deleted, contained_in_folder_id) VALUES (?, ?, ?, ?)",
+        );
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.contained_in_folder_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM folder_for_misc");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
             Ok(())
         })
     }
@@ -1667,6 +2450,43 @@ pub mod folder_for_recipe {
             Ok(())
         })
     }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<FolderForRecipeRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, FolderForRecipeRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &FolderForRecipeRow) -> Result<(), StoreError> {
+        let sql = store.placeholders(
+            "INSERT INTO folder_for_recipe (id, name, deleted, contained_in_folder_id) VALUES (?, ?, ?, ?)",
+        );
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.contained_in_folder_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM folder_for_recipe");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
+            Ok(())
+        })
+    }
 }
 
 /// Rows of `folder_for_style`.
@@ -1737,6 +2557,43 @@ pub mod folder_for_style {
         let sql = store.placeholders("UPDATE folder_for_style SET deleted = ? WHERE id = ?");
         dispatch!(store, |pool| {
             sqlx::query(&sql).bind(deleted).bind(id).execute(pool).await?;
+            Ok(())
+        })
+    }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<FolderForStyleRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, FolderForStyleRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &FolderForStyleRow) -> Result<(), StoreError> {
+        let sql = store.placeholders(
+            "INSERT INTO folder_for_style (id, name, deleted, contained_in_folder_id) VALUES (?, ?, ?, ?)",
+        );
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.contained_in_folder_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM folder_for_style");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
             Ok(())
         })
     }
@@ -1813,6 +2670,43 @@ pub mod folder_for_water {
             Ok(())
         })
     }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<FolderForWaterRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, FolderForWaterRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &FolderForWaterRow) -> Result<(), StoreError> {
+        let sql = store.placeholders(
+            "INSERT INTO folder_for_water (id, name, deleted, contained_in_folder_id) VALUES (?, ?, ?, ?)",
+        );
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.contained_in_folder_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM folder_for_water");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
+            Ok(())
+        })
+    }
 }
 
 /// Rows of `folder_for_yeast`.
@@ -1883,6 +2777,43 @@ pub mod folder_for_yeast {
         let sql = store.placeholders("UPDATE folder_for_yeast SET deleted = ? WHERE id = ?");
         dispatch!(store, |pool| {
             sqlx::query(&sql).bind(deleted).bind(id).execute(pool).await?;
+            Ok(())
+        })
+    }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<FolderForYeastRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, FolderForYeastRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &FolderForYeastRow) -> Result<(), StoreError> {
+        let sql = store.placeholders(
+            "INSERT INTO folder_for_yeast (id, name, deleted, contained_in_folder_id) VALUES (?, ?, ?, ?)",
+        );
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.contained_in_folder_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM folder_for_yeast");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
             Ok(())
         })
     }
@@ -2014,6 +2945,70 @@ pub mod hop {
             Ok(())
         })
     }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<HopRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, HopRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &HopRow) -> Result<(), StoreError> {
+        let sql = store.placeholders("INSERT INTO hop (id, alpha_pct, alpha_min_pct, alpha_max_pct, beta_pct, beta_min_pct, beta_max_pct, caryophyllene_pct, cohumulone_pct, form, sixMonthAlphaLoss_pct, humulene_pct, myrcene_pct, notes, origin, substitutes, htype, producer, product_id, year, total_oil_ml_per_100g, farnesene_pct, geraniol_pct, b_pinene_pct, linalool_pct, limonene_pct, nerol_pct, pinene_pct, polyphenols_pct, xanthohumol_pct, name, deleted, contained_in_folder_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.alpha_pct)
+                .bind(&row.alpha_min_pct)
+                .bind(&row.alpha_max_pct)
+                .bind(&row.beta_pct)
+                .bind(&row.beta_min_pct)
+                .bind(&row.beta_max_pct)
+                .bind(&row.caryophyllene_pct)
+                .bind(&row.cohumulone_pct)
+                .bind(&row.form)
+                .bind(&row.six_month_alpha_loss_pct)
+                .bind(&row.humulene_pct)
+                .bind(&row.myrcene_pct)
+                .bind(&row.notes)
+                .bind(&row.origin)
+                .bind(&row.substitutes)
+                .bind(&row.htype)
+                .bind(&row.producer)
+                .bind(&row.product_id)
+                .bind(&row.year)
+                .bind(&row.total_oil_ml_per_100g)
+                .bind(&row.farnesene_pct)
+                .bind(&row.geraniol_pct)
+                .bind(&row.b_pinene_pct)
+                .bind(&row.linalool_pct)
+                .bind(&row.limonene_pct)
+                .bind(&row.nerol_pct)
+                .bind(&row.pinene_pct)
+                .bind(&row.polyphenols_pct)
+                .bind(&row.xanthohumol_pct)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.contained_in_folder_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM hop");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
+            Ok(())
+        })
+    }
 }
 
 /// Rows of `hop_in_recipe`.
@@ -2099,6 +3094,50 @@ pub mod hop_in_recipe {
         let sql = store.placeholders("UPDATE hop_in_recipe SET deleted = ? WHERE id = ?");
         dispatch!(store, |pool| {
             sqlx::query(&sql).bind(deleted).bind(id).execute(pool).await?;
+            Ok(())
+        })
+    }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<HopInRecipeRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, HopInRecipeRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &HopInRecipeRow) -> Result<(), StoreError> {
+        let sql = store.placeholders("INSERT INTO hop_in_recipe (id, name, deleted, quantity, unit, stage, step, add_at_time_mins, add_at_gravity_sg, add_at_acidity_ph, duration_mins, recipe_id, hop_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.quantity)
+                .bind(&row.unit)
+                .bind(&row.stage)
+                .bind(&row.step)
+                .bind(&row.add_at_time_mins)
+                .bind(&row.add_at_gravity_sg)
+                .bind(&row.add_at_acidity_ph)
+                .bind(&row.duration_mins)
+                .bind(&row.recipe_id)
+                .bind(&row.hop_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM hop_in_recipe");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
             Ok(())
         })
     }
@@ -2208,6 +3247,58 @@ pub mod hop_stock_purchase {
             Ok(())
         })
     }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<HopStockPurchaseRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, HopStockPurchaseRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &HopStockPurchaseRow) -> Result<(), StoreError> {
+        let sql = store.placeholders("INSERT INTO hop_stock_purchase (id, alpha_pct, form, year, name, deleted, quantity, unit, quantity_ordered, date_received, date_ordered, date_best_before, supplier, note, purchase_price_currency, purchase_price, purchase_tax_currency, purchase_tax, shipping_cost_currency, shipping_cost, hop_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.alpha_pct)
+                .bind(&row.form)
+                .bind(&row.year)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.quantity)
+                .bind(&row.unit)
+                .bind(&row.quantity_ordered)
+                .bind(&row.date_received)
+                .bind(&row.date_ordered)
+                .bind(&row.date_best_before)
+                .bind(&row.supplier)
+                .bind(&row.note)
+                .bind(&row.purchase_price_currency)
+                .bind(&row.purchase_price)
+                .bind(&row.purchase_tax_currency)
+                .bind(&row.purchase_tax)
+                .bind(&row.shipping_cost_currency)
+                .bind(&row.shipping_cost)
+                .bind(&row.hop_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM hop_stock_purchase");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
+            Ok(())
+        })
+    }
 }
 
 /// Rows of `hop_stock_use`.
@@ -2290,6 +3381,47 @@ pub mod hop_stock_use {
             Ok(())
         })
     }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<HopStockUseRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, HopStockUseRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &HopStockUseRow) -> Result<(), StoreError> {
+        let sql = store.placeholders("INSERT INTO hop_stock_use (id, name, deleted, sequence_number, date, reason, comment, quantity_used, hop_purchase_id, brew_log_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.sequence_number)
+                .bind(&row.date)
+                .bind(&row.reason)
+                .bind(&row.comment)
+                .bind(&row.quantity_used)
+                .bind(&row.hop_purchase_id)
+                .bind(&row.brew_log_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM hop_stock_use");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
+            Ok(())
+        })
+    }
 }
 
 /// Rows of `instruction`.
@@ -2369,6 +3501,47 @@ pub mod instruction {
         let sql = store.placeholders("UPDATE instruction SET deleted = ? WHERE id = ?");
         dispatch!(store, |pool| {
             sqlx::query(&sql).bind(deleted).bind(id).execute(pool).await?;
+            Ok(())
+        })
+    }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<InstructionRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, InstructionRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &InstructionRow) -> Result<(), StoreError> {
+        let sql = store.placeholders("INSERT INTO instruction (id, step_number, directions, has_timer, timer_value, completed, interval_mins, name, deleted, recipe_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.step_number)
+                .bind(&row.directions)
+                .bind(&row.has_timer)
+                .bind(&row.timer_value)
+                .bind(&row.completed)
+                .bind(&row.interval_mins)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.recipe_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM instruction");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
             Ok(())
         })
     }
@@ -2459,6 +3632,51 @@ pub mod mash {
         let sql = store.placeholders("UPDATE mash SET deleted = ? WHERE id = ?");
         dispatch!(store, |pool| {
             sqlx::query(&sql).bind(deleted).bind(id).execute(pool).await?;
+            Ok(())
+        })
+    }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<MashRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, MashRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &MashRow) -> Result<(), StoreError> {
+        let sql = store.placeholders("INSERT INTO mash (id, locked, auto_adjust, equip_adjust, grain_temp, notes, ph, sparge_temp, tun_specific_heat_calgc, initial_tun_temp_c, tun_weight_kg, name, deleted, contained_in_folder_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.locked)
+                .bind(&row.auto_adjust)
+                .bind(&row.equip_adjust)
+                .bind(&row.grain_temp)
+                .bind(&row.notes)
+                .bind(&row.ph)
+                .bind(&row.sparge_temp)
+                .bind(&row.tun_specific_heat_calgc)
+                .bind(&row.initial_tun_temp_c)
+                .bind(&row.tun_weight_kg)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.contained_in_folder_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM mash");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
             Ok(())
         })
     }
@@ -2560,6 +3778,55 @@ pub mod mash_step {
             Ok(())
         })
     }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<MashStepRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, MashStepRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &MashStepRow) -> Result<(), StoreError> {
+        let sql = store.placeholders("INSERT INTO mash_step (id, end_temp_c, infuse_temp_c, mstype, ramp_time_mins, step_number, step_temp_c, step_time_mins, amount_l, description, liquor_to_grist_ratio_lkg, start_acidity_ph, end_acidity_ph, amount_fixed, infuse_temp_fixed, name, deleted, mash_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.end_temp_c)
+                .bind(&row.infuse_temp_c)
+                .bind(&row.mstype)
+                .bind(&row.ramp_time_mins)
+                .bind(&row.step_number)
+                .bind(&row.step_temp_c)
+                .bind(&row.step_time_mins)
+                .bind(&row.amount_l)
+                .bind(&row.description)
+                .bind(&row.liquor_to_grist_ratio_lkg)
+                .bind(&row.start_acidity_ph)
+                .bind(&row.end_acidity_ph)
+                .bind(&row.amount_fixed)
+                .bind(&row.infuse_temp_fixed)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.mash_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM mash_step");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
+            Ok(())
+        })
+    }
 }
 
 /// Rows of `misc`.
@@ -2641,6 +3908,48 @@ pub mod misc {
         let sql = store.placeholders("UPDATE misc SET deleted = ? WHERE id = ?");
         dispatch!(store, |pool| {
             sqlx::query(&sql).bind(deleted).bind(id).execute(pool).await?;
+            Ok(())
+        })
+    }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<MiscRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, MiscRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &MiscRow) -> Result<(), StoreError> {
+        let sql = store.placeholders("INSERT INTO misc (id, mtype, use_for, notes, producer, product_id, water_agent_type, water_agent_percent_acid, name, deleted, contained_in_folder_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.mtype)
+                .bind(&row.use_for)
+                .bind(&row.notes)
+                .bind(&row.producer)
+                .bind(&row.product_id)
+                .bind(&row.water_agent_type)
+                .bind(&row.water_agent_percent_acid)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.contained_in_folder_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM misc");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
             Ok(())
         })
     }
@@ -2729,6 +4038,50 @@ pub mod misc_in_recipe {
         let sql = store.placeholders("UPDATE misc_in_recipe SET deleted = ? WHERE id = ?");
         dispatch!(store, |pool| {
             sqlx::query(&sql).bind(deleted).bind(id).execute(pool).await?;
+            Ok(())
+        })
+    }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<MiscInRecipeRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, MiscInRecipeRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &MiscInRecipeRow) -> Result<(), StoreError> {
+        let sql = store.placeholders("INSERT INTO misc_in_recipe (id, name, deleted, quantity, unit, stage, step, add_at_time_mins, add_at_gravity_sg, add_at_acidity_ph, duration_mins, recipe_id, misc_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.quantity)
+                .bind(&row.unit)
+                .bind(&row.stage)
+                .bind(&row.step)
+                .bind(&row.add_at_time_mins)
+                .bind(&row.add_at_gravity_sg)
+                .bind(&row.add_at_acidity_ph)
+                .bind(&row.duration_mins)
+                .bind(&row.recipe_id)
+                .bind(&row.misc_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM misc_in_recipe");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
             Ok(())
         })
     }
@@ -2832,6 +4185,55 @@ pub mod misc_stock_purchase {
             Ok(())
         })
     }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<MiscStockPurchaseRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, MiscStockPurchaseRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &MiscStockPurchaseRow) -> Result<(), StoreError> {
+        let sql = store.placeholders("INSERT INTO misc_stock_purchase (id, name, deleted, quantity, unit, quantity_ordered, date_received, date_ordered, date_best_before, supplier, note, purchase_price_currency, purchase_price, purchase_tax_currency, purchase_tax, shipping_cost_currency, shipping_cost, misc_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.quantity)
+                .bind(&row.unit)
+                .bind(&row.quantity_ordered)
+                .bind(&row.date_received)
+                .bind(&row.date_ordered)
+                .bind(&row.date_best_before)
+                .bind(&row.supplier)
+                .bind(&row.note)
+                .bind(&row.purchase_price_currency)
+                .bind(&row.purchase_price)
+                .bind(&row.purchase_tax_currency)
+                .bind(&row.purchase_tax)
+                .bind(&row.shipping_cost_currency)
+                .bind(&row.shipping_cost)
+                .bind(&row.misc_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM misc_stock_purchase");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
+            Ok(())
+        })
+    }
 }
 
 /// Rows of `misc_stock_use`.
@@ -2911,6 +4313,47 @@ pub mod misc_stock_use {
         let sql = store.placeholders("UPDATE misc_stock_use SET deleted = ? WHERE id = ?");
         dispatch!(store, |pool| {
             sqlx::query(&sql).bind(deleted).bind(id).execute(pool).await?;
+            Ok(())
+        })
+    }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<MiscStockUseRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, MiscStockUseRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &MiscStockUseRow) -> Result<(), StoreError> {
+        let sql = store.placeholders("INSERT INTO misc_stock_use (id, name, deleted, sequence_number, date, reason, comment, quantity_used, misc_purchase_id, brew_log_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.sequence_number)
+                .bind(&row.date)
+                .bind(&row.reason)
+                .bind(&row.comment)
+                .bind(&row.quantity_used)
+                .bind(&row.misc_purchase_id)
+                .bind(&row.brew_log_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM misc_stock_use");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
             Ok(())
         })
     }
@@ -3056,6 +4499,77 @@ pub mod recipe {
             Ok(())
         })
     }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<RecipeRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, RecipeRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &RecipeRow) -> Result<(), StoreError> {
+        let sql = store.placeholders("INSERT INTO recipe (id, age, age_temp, assistant_brewer, batch_size, brewer, carb_volume, carbonationtemp_c, date, efficiency, fg, forced_carb, keg_priming_factor, notes, og, priming_sugar_equiv, priming_sugar_name, taste_notes, taste_rating, type, locked, beer_acidity_ph, apparent_attenuation_pct, ro_water_mash_pct, ro_water_sparge_pct, target_mash_ph, water_kept_in_sync, fg_calc_uses_mash, wort_clarity, name, deleted, contained_in_folder_id, equipment_id, mash_id, style_id, ancestor_id, boil_id, fermentation_id, water_base, water_target) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.age)
+                .bind(&row.age_temp)
+                .bind(&row.assistant_brewer)
+                .bind(&row.batch_size)
+                .bind(&row.brewer)
+                .bind(&row.carb_volume)
+                .bind(&row.carbonationtemp_c)
+                .bind(&row.date)
+                .bind(&row.efficiency)
+                .bind(&row.fg)
+                .bind(&row.forced_carb)
+                .bind(&row.keg_priming_factor)
+                .bind(&row.notes)
+                .bind(&row.og)
+                .bind(&row.priming_sugar_equiv)
+                .bind(&row.priming_sugar_name)
+                .bind(&row.taste_notes)
+                .bind(&row.taste_rating)
+                .bind(&row.r#type)
+                .bind(&row.locked)
+                .bind(&row.beer_acidity_ph)
+                .bind(&row.apparent_attenuation_pct)
+                .bind(&row.ro_water_mash_pct)
+                .bind(&row.ro_water_sparge_pct)
+                .bind(&row.target_mash_ph)
+                .bind(&row.water_kept_in_sync)
+                .bind(&row.fg_calc_uses_mash)
+                .bind(&row.wort_clarity)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.contained_in_folder_id)
+                .bind(&row.equipment_id)
+                .bind(&row.mash_id)
+                .bind(&row.style_id)
+                .bind(&row.ancestor_id)
+                .bind(&row.boil_id)
+                .bind(&row.fermentation_id)
+                .bind(&row.water_base)
+                .bind(&row.water_target)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM recipe");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
+            Ok(())
+        })
+    }
 }
 
 /// Rows of `style`.
@@ -3176,6 +4690,66 @@ pub mod style {
             Ok(())
         })
     }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<StyleRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, StyleRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &StyleRow) -> Result<(), StoreError> {
+        let sql = store.placeholders("INSERT INTO style (id, abv_max, abv_min, carb_max, carb_min, category, category_number, color_max, color_min, examples, fg_max, fg_min, ibu_max, ibu_min, ingredients, notes, og_max, og_min, style_guide, style_letter, stype, aroma, appearance, flavor, mouthfeel, overall_impression, name, deleted, contained_in_folder_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.abv_max)
+                .bind(&row.abv_min)
+                .bind(&row.carb_max)
+                .bind(&row.carb_min)
+                .bind(&row.category)
+                .bind(&row.category_number)
+                .bind(&row.color_max)
+                .bind(&row.color_min)
+                .bind(&row.examples)
+                .bind(&row.fg_max)
+                .bind(&row.fg_min)
+                .bind(&row.ibu_max)
+                .bind(&row.ibu_min)
+                .bind(&row.ingredients)
+                .bind(&row.notes)
+                .bind(&row.og_max)
+                .bind(&row.og_min)
+                .bind(&row.style_guide)
+                .bind(&row.style_letter)
+                .bind(&row.stype)
+                .bind(&row.aroma)
+                .bind(&row.appearance)
+                .bind(&row.flavor)
+                .bind(&row.mouthfeel)
+                .bind(&row.overall_impression)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.contained_in_folder_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM style");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
+            Ok(())
+        })
+    }
 }
 
 /// Rows of `water`.
@@ -3275,6 +4849,57 @@ pub mod water {
         let sql = store.placeholders("UPDATE water SET deleted = ? WHERE id = ?");
         dispatch!(store, |pool| {
             sqlx::query(&sql).bind(deleted).bind(id).execute(pool).await?;
+            Ok(())
+        })
+    }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<WaterRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, WaterRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &WaterRow) -> Result<(), StoreError> {
+        let sql = store.placeholders("INSERT INTO water (id, notes, calcium, bicarbonate, sulfate, sodium, chloride, magnesium, ph, alkalinity, as_hco3, carbonate_ppm, potassium_ppm, iron_ppm, nitrate_ppm, nitrite_ppm, fluoride_ppm, name, deleted, contained_in_folder_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.notes)
+                .bind(&row.calcium)
+                .bind(&row.bicarbonate)
+                .bind(&row.sulfate)
+                .bind(&row.sodium)
+                .bind(&row.chloride)
+                .bind(&row.magnesium)
+                .bind(&row.ph)
+                .bind(&row.alkalinity)
+                .bind(&row.as_hco3)
+                .bind(&row.carbonate_ppm)
+                .bind(&row.potassium_ppm)
+                .bind(&row.iron_ppm)
+                .bind(&row.nitrate_ppm)
+                .bind(&row.nitrite_ppm)
+                .bind(&row.fluoride_ppm)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.contained_in_folder_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM water");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
             Ok(())
         })
     }
@@ -3388,6 +5013,61 @@ pub mod yeast {
             Ok(())
         })
     }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<YeastRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, YeastRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &YeastRow) -> Result<(), StoreError> {
+        let sql = store.placeholders("INSERT INTO yeast (id, max_temperature, min_temperature, flocculation, form, ytype, max_reuse, best_for, laboratory, notes, product_id, alcohol_tolerance_pct, attenuation_min_pct, attenuation_max_pct, phenolic_off_flavor_positive, glucoamylase_positive, killer_producing_k1_toxin, killer_producing_k2_toxin, killer_producing_k28_toxin, killer_producing_klus_toxin, killer_neutral, name, deleted, contained_in_folder_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.max_temperature)
+                .bind(&row.min_temperature)
+                .bind(&row.flocculation)
+                .bind(&row.form)
+                .bind(&row.ytype)
+                .bind(&row.max_reuse)
+                .bind(&row.best_for)
+                .bind(&row.laboratory)
+                .bind(&row.notes)
+                .bind(&row.product_id)
+                .bind(&row.alcohol_tolerance_pct)
+                .bind(&row.attenuation_min_pct)
+                .bind(&row.attenuation_max_pct)
+                .bind(&row.phenolic_off_flavor_positive)
+                .bind(&row.glucoamylase_positive)
+                .bind(&row.killer_producing_k1_toxin)
+                .bind(&row.killer_producing_k2_toxin)
+                .bind(&row.killer_producing_k28_toxin)
+                .bind(&row.killer_producing_klus_toxin)
+                .bind(&row.killer_neutral)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.contained_in_folder_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM yeast");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
+            Ok(())
+        })
+    }
 }
 
 /// Rows of `yeast_in_recipe`.
@@ -3481,6 +5161,53 @@ pub mod yeast_in_recipe {
         let sql = store.placeholders("UPDATE yeast_in_recipe SET deleted = ? WHERE id = ?");
         dispatch!(store, |pool| {
             sqlx::query(&sql).bind(deleted).bind(id).execute(pool).await?;
+            Ok(())
+        })
+    }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<YeastInRecipeRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, YeastInRecipeRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &YeastInRecipeRow) -> Result<(), StoreError> {
+        let sql = store.placeholders("INSERT INTO yeast_in_recipe (id, attenuation_pct, times_cultured, cell_count_billions, name, deleted, quantity, unit, stage, step, add_at_time_mins, add_at_gravity_sg, add_at_acidity_ph, duration_mins, recipe_id, yeast_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.attenuation_pct)
+                .bind(&row.times_cultured)
+                .bind(&row.cell_count_billions)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.quantity)
+                .bind(&row.unit)
+                .bind(&row.stage)
+                .bind(&row.step)
+                .bind(&row.add_at_time_mins)
+                .bind(&row.add_at_gravity_sg)
+                .bind(&row.add_at_acidity_ph)
+                .bind(&row.duration_mins)
+                .bind(&row.recipe_id)
+                .bind(&row.yeast_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM yeast_in_recipe");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
             Ok(())
         })
     }
@@ -3584,6 +5311,55 @@ pub mod yeast_stock_purchase {
             Ok(())
         })
     }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<YeastStockPurchaseRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, YeastStockPurchaseRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &YeastStockPurchaseRow) -> Result<(), StoreError> {
+        let sql = store.placeholders("INSERT INTO yeast_stock_purchase (id, name, deleted, quantity, unit, quantity_ordered, date_received, date_ordered, date_best_before, supplier, note, purchase_price_currency, purchase_price, purchase_tax_currency, purchase_tax, shipping_cost_currency, shipping_cost, yeast_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.quantity)
+                .bind(&row.unit)
+                .bind(&row.quantity_ordered)
+                .bind(&row.date_received)
+                .bind(&row.date_ordered)
+                .bind(&row.date_best_before)
+                .bind(&row.supplier)
+                .bind(&row.note)
+                .bind(&row.purchase_price_currency)
+                .bind(&row.purchase_price)
+                .bind(&row.purchase_tax_currency)
+                .bind(&row.purchase_tax)
+                .bind(&row.shipping_cost_currency)
+                .bind(&row.shipping_cost)
+                .bind(&row.yeast_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM yeast_stock_purchase");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
+            Ok(())
+        })
+    }
 }
 
 /// Rows of `yeast_stock_use`.
@@ -3665,6 +5441,47 @@ pub mod yeast_stock_use {
         let sql = store.placeholders("UPDATE yeast_stock_use SET deleted = ? WHERE id = ?");
         dispatch!(store, |pool| {
             sqlx::query(&sql).bind(deleted).bind(id).execute(pool).await?;
+            Ok(())
+        })
+    }
+
+    /// Every row, oldest key first.
+    ///
+    /// The order matters for the tables that refer to themselves -- a folder inside a
+    /// folder, a recipe descended from a recipe.  A row can only have been made after
+    /// the one it points at, so its key is higher, and inserting in key order puts
+    /// parents in before children without the foreign keys being switched off.
+    pub async fn in_key_order(store: &Store) -> Result<Vec<YeastStockUseRow>, StoreError> {
+        let sql = store.placeholders(&format!("{SELECT_ALL} ORDER BY id"));
+        dispatch!(store, |pool| { Ok(sqlx::query_as::<_, YeastStockUseRow>(&sql).fetch_all(pool).await?) })
+    }
+
+    /// Put a row back exactly as it was, key and all.
+    pub async fn insert_keeping_key(store: &Store, row: &YeastStockUseRow) -> Result<(), StoreError> {
+        let sql = store.placeholders("INSERT INTO yeast_stock_use (id, name, deleted, sequence_number, date, reason, comment, quantity_used, yeast_purchase_id, brew_log_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql)
+                .bind(&row.id)
+                .bind(&row.name)
+                .bind(&row.deleted)
+                .bind(&row.sequence_number)
+                .bind(&row.date)
+                .bind(&row.reason)
+                .bind(&row.comment)
+                .bind(&row.quantity_used)
+                .bind(&row.yeast_purchase_id)
+                .bind(&row.brew_log_id)
+                .execute(pool)
+                .await?;
+            Ok(())
+        })
+    }
+
+    /// Empty the table.
+    pub async fn clear(store: &Store) -> Result<(), StoreError> {
+        let sql = store.placeholders("DELETE FROM yeast_stock_use");
+        dispatch!(store, |pool| {
+            sqlx::query(&sql).execute(pool).await?;
             Ok(())
         })
     }

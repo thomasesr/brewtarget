@@ -47,6 +47,11 @@ pub struct Config {
     /// Brewtarget file the C++ desktop application still opens.  Ignored by a build without the
     /// `auth` feature, which has none of those things.
     pub auth_database_url: String,
+    /// The role that may create and drop namespaces, used only by provisioning.
+    ///
+    /// Absent means provisioning uses `database_url` and the server warns that the split is not
+    /// in force.
+    pub provision_database_url: Option<String>,
     /// Whether the session cookie may travel over plain HTTP.  Local development only.
     pub dev_insecure: bool,
     /// How long a row of the audit log is kept.
@@ -84,6 +89,7 @@ impl Config {
             port: settings.port,
             load_default_content: settings.load_default_content,
             auth_database_url: settings.auth_database_url.clone(),
+            provision_database_url: settings.provision_database_url.clone(),
             dev_insecure: settings.dev_insecure,
             audit_retain_days: settings.audit_retain_days,
             trust_proxy: settings.trust_proxy,

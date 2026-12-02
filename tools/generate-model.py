@@ -772,7 +772,198 @@ def generate_store(schema: dict) -> str:
                 "        })",
                 "    }",
             ]
+        # Backup and restore work on whole tables and have to keep the keys, since the keys
+        # are what the foreign keys point at.  `insert` deliberately does not take one -- a new
+        # row gets the key the database chooses -- so restoring needs its own statement.
+        keeping = ", ".join([primary_key] + writable)
+        keeping_placeholders = ", ".join("?" for _ in [primary_key] + writable)
+        out += [
+            "",
+            "    /// Every row, oldest key first.",
+            "    ///",
+            "    /// The order matters for the tables that refer to themselves -- a folder inside a",
+            "    /// folder, a recipe descended from a recipe.  A row can only have been made after",
+            "    /// the one it points at, so its key is higher, and inserting in key order puts",
+            "    /// parents in before children without the foreign keys being switched off.",
+            f"    pub async fn in_key_order(store: &Store) -> Result<Vec<{struct}>, StoreError> {{",
+            f"        let sql = store.placeholders(&format!(\"{{SELECT_ALL}} ORDER BY {primary_key}\"));",
+            f"        dispatch!(store, |pool| {{ Ok(sqlx::query_as::<_, {struct}>(&sql).fetch_all(pool).await?) }})",
+            "    }",
+            "",
+            "    /// Put a row back exactly as it was, key and all.",
+            f"    pub async fn insert_keeping_key(store: &Store, row: &{struct}) -> Result<(), StoreError> {{",
+            f"        let sql = store.placeholders(\"INSERT INTO {table['name']} ({keeping}) VALUES ({keeping_placeholders})\");",
+            "        dispatch!(store, |pool| {",
+            "            sqlx::query(&sql)",
+            f"                .bind(&row.{primary_key})",
+        ] + [
+            f"                .bind(&row.{field_name(column)})" for column in writable
+        ] + [
+            "                .execute(pool)",
+            "                .await?;",
+            "            Ok(())",
+            "        })",
+            "    }",
+            "",
+            "    /// Empty the table.",
+            "    pub async fn clear(store: &Store) -> Result<(), StoreError> {",
+            f"        let sql = store.placeholders(\"DELETE FROM {table['name']}\");",
+            "        dispatch!(store, |pool| {",
+            "            sqlx::query(&sql).execute(pool).await?;",
+            "            Ok(())",
+            "        })",
+            "    }",
+        ]
         out += ["}", ""]
+    return "\n".join(out)
+
+
+def dependency_order(schema: dict) -> list[str]:
+    """Tables with the ones they point at before them.
+
+    A restore puts rows back with their keys, so the keys its foreign keys name have to be
+    there already.  Sorting the tables is how that is arranged without switching the foreign
+    keys off -- which is three different statements on three backends, and leaves a window in
+    which the database would accept something it should not.
+
+    Self-references are not a cycle to break: a folder inside a folder, or a recipe descended
+    from a recipe, can only point at a row that already existed, so its key is higher and key
+    order settles it inside the table.
+    """
+    names = {table["name"] for table in schema["tables"]}
+    points_at = {
+        table["name"]: sorted(
+            {
+                key["references_table"]
+                for key in table["foreign_keys"]
+                if key["references_table"] in names and key["references_table"] != table["name"]
+            }
+        )
+        for table in schema["tables"]
+    }
+    order: list[str] = []
+    done: set[str] = set()
+
+    def visit(name: str, seen: tuple[str, ...] = ()) -> None:
+        if name in done:
+            return
+        if name in seen:
+            raise SystemExit(f"the schema's foreign keys form a cycle: {seen + (name,)}")
+        for target in points_at[name]:
+            visit(target, seen + (name,))
+        done.add(name)
+        order.append(name)
+
+    for name in sorted(names):
+        visit(name)
+    return order
+
+
+def generate_backup(schema: dict) -> str:
+    """Every row of every table, out and back in again."""
+    order = dependency_order(schema)
+    out = [
+        HEADER.format(file="backup.rs", sources="schema/v24.json"),
+        "",
+        "//! A brewery's whole library, as data.",
+        "//!",
+        "//! Not a database dump.  `pg_dump` and `mysqldump` are not here, produce three",
+        "//! incompatible things, and -- the part that decides it -- restoring one means",
+        "//! *executing* it.  A backup file is something somebody is invited to upload, which",
+        "//! makes it untrusted input, and a SQL dump is a program.  This is rows: writing them",
+        "//! back is typed inserts into tables whose shape is already known, so nothing in the",
+        "//! file is executed and nothing in it can name a table the schema does not have.",
+        "//!",
+        "//! Generated from the same schema the tables are, so a column added to the port is in",
+        "//! the backup the day it is added rather than the day somebody remembers.",
+        "",
+        "use std::collections::BTreeMap;",
+        "",
+        "use serde_json::Value;",
+        "",
+        "use super::tables;",
+        "use crate::{Store, StoreError};",
+        "",
+        "/// The tables, with the ones they point at before them.",
+        "///",
+        "/// Rows go in in this order and are emptied in the reverse, so the keys a foreign key",
+        "/// names are always there -- without the foreign keys being switched off, which is",
+        "/// three different statements on three backends and leaves a window in which the",
+        "/// database would accept something it should not.",
+        f"pub const ORDER: [&str; {len(order)}] = [",
+    ]
+    out += [f'    "{name}",' for name in order]
+    out += [
+        "];",
+        "",
+        "/// Every row of every table, by table name.",
+        "pub type Tables = BTreeMap<String, Vec<Value>>;",
+        "",
+        "/// Read the whole library out.",
+        "pub async fn dump(store: &Store) -> Result<Tables, StoreError> {",
+        "    let mut tables = Tables::new();",
+    ]
+    for name in order:
+        module = name
+        out += [
+            f'    tables.insert("{name}".to_owned(), as_values(tables::{module}::in_key_order(store).await?)?);',
+        ]
+    out += [
+        "    Ok(tables)",
+        "}",
+        "",
+        "/// Empty every table, newest-pointing first.",
+        "pub async fn clear(store: &Store) -> Result<(), StoreError> {",
+    ]
+    for name in reversed(order):
+        out += [f"    tables::{name}::clear(store).await?;"]
+    out += [
+        "    Ok(())",
+        "}",
+        "",
+        "/// Put a library back, keys and all.",
+        "///",
+        "/// A table the file does not mention is left empty rather than left alone: a restore",
+        "/// replaces a library, and half of the old one surviving would be worse than either.",
+        "pub async fn restore(store: &Store, tables: &Tables) -> Result<usize, StoreError> {",
+        "    let mut rows = 0;",
+    ]
+    for name in order:
+        module = name
+        out += [
+            f'    for row in from_values(tables, "{name}")? {{',
+            f"        tables::{module}::insert_keeping_key(store, &row).await?;",
+            "        rows += 1;",
+            "    }",
+        ]
+    out += [
+        "    Ok(rows)",
+        "}",
+        "",
+        "/// Rows as JSON, which is what a backup file holds.",
+        "fn as_values<T: serde::Serialize>(rows: Vec<T>) -> Result<Vec<Value>, StoreError> {",
+        "    rows.into_iter()",
+        "        .map(|row| serde_json::to_value(row).map_err(|error| StoreError::Invalid(error.to_string())))",
+        "        .collect()",
+        "}",
+        "",
+        "/// Rows of one table, read back out of a backup file.",
+        "///",
+        "/// A row that does not fit the table names the table it was in, because a file that is",
+        "/// wrong in one place should say where rather than just say no.",
+        "fn from_values<T: serde::de::DeserializeOwned>(tables: &Tables, name: &str) -> Result<Vec<T>, StoreError> {",
+        "    let Some(rows) = tables.get(name) else {",
+        "        return Ok(Vec::new());",
+        "    };",
+        "    rows.iter()",
+        "        .map(|row| {",
+        "            serde_json::from_value(row.clone())",
+        "                .map_err(|error| StoreError::Invalid(format!(\"{name}: {error}\")))",
+        "        })",
+        "        .collect()",
+        "}",
+        "",
+    ]
     return "\n".join(out)
 
 
@@ -948,8 +1139,9 @@ def main() -> int:
                 args.store_out,
                 {
                     "tables.rs": generate_store(schema),
+                    "backup.rs": generate_backup(schema),
                     "mod.rs": HEADER.format(file="mod.rs", sources="schema/v24.json")
-                    + "\n//! Generated repositories.  See `tools/generate-model.py`.\n\npub mod tables;\n",
+                    + "\n//! Generated repositories.  See `tools/generate-model.py`.\n\npub mod backup;\npub mod tables;\n",
                 },
             )
         )

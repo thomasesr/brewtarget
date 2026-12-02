@@ -32,6 +32,7 @@ pub mod recipes;
 pub mod router;
 pub mod setup;
 pub mod state;
+pub mod tenant;
 pub mod transfer;
 pub mod version;
 

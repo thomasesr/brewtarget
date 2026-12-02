@@ -15,6 +15,7 @@
 //! able to ask whether the process is alive without being logged in, and it deliberately reports
 //! nothing but that.
 
+use axum::extract::State;
 use axum::routing::get;
 use axum::{Json, Router};
 use serde::Serialize;
@@ -43,10 +44,15 @@ async fn healthz() -> Json<Health> {
 pub struct AuthStatus {
     /// Whether this build was compiled with the `auth` feature.
     pub authentication: bool,
+    /// Whether a superuser has opened registration, so the sign-in page may offer it.
+    pub registration_open: bool,
 }
 
-async fn auth_status() -> Json<AuthStatus> {
-    Json(AuthStatus { authentication: crate::principal::AUTHENTICATION })
+async fn auth_status(State(state): State<AppState>) -> Json<AuthStatus> {
+    Json(AuthStatus {
+        authentication: crate::principal::AUTHENTICATION,
+        registration_open: crate::principal::registration_open(&state).await,
+    })
 }
 
 /// The routes that read and write brewing data.

@@ -25,6 +25,7 @@ pub mod extras;
 pub mod format;
 pub mod icon;
 pub mod inventory;
+pub mod library;
 pub mod live;
 pub mod og_correction;
 pub mod options;
@@ -497,6 +498,13 @@ fn ModernShell() -> Element {
                                 to: Route::Account {},
                                 class: if matches!(route, Route::Account {}) { "bt-nav-item bt-chosen" } else { "bt-nav-item" },
                                 {t!("nav-account")}
+                            }
+                        }
+                        li {
+                            Link {
+                                to: Route::Library {},
+                                class: if matches!(route, Route::Library {}) { "bt-nav-item bt-chosen" } else { "bt-nav-item" },
+                                {t!("nav-library")}
                             }
                         }
                         // Only an admin is offered these, and only an admin is given them: the

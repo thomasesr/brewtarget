@@ -82,16 +82,63 @@ async fn note(authority: &Authority, principal: &Principal, what: &'static str, 
 
 async fn list(State(state): State<AppState>, principal: Principal) -> ApiResult<Json<Vec<Me>>> {
     let authority = as_admin(&state, &principal)?;
+    let scope = scope_of(&state, &principal).await?;
     let accounts = accounts::list(authority.store()).await.map_err(refusal)?;
     let mut everyone = Vec::with_capacity(accounts.len());
     for account in accounts {
+        if !scope.holds(&account) {
+            continue;
+        }
         everyone.push(Me::from(account).with_avatar(authority).await);
     }
     Ok(Json(everyone))
 }
 
+/// Which accounts an admin may see and change.
+///
+/// A superuser sees the server; everybody else sees their own brewery and no other.  The check
+/// is server-side on every route, so hiding a row in the interface is never the control.
+struct Scope {
+    brewery: Option<i64>,
+}
+
+impl Scope {
+    fn holds(&self, account: &bt_auth::Account) -> bool {
+        match self.brewery {
+            None => true,
+            Some(id) => account.brewery_id == Some(id),
+        }
+    }
+}
+
+async fn scope_of(state: &AppState, principal: &Principal) -> ApiResult<Scope> {
+    if principal.is_superuser() {
+        return Ok(Scope { brewery: None });
+    }
+    // A server with no tenancy is the pinned single-store mode: there is one library and every
+    // administrator administers it, exactly as before breweries existed.
+    let Some(tenancy) = crate::principal::tenancy_of(state) else {
+        return Ok(Scope { brewery: None });
+    };
+    let brewery = crate::principal::tenants_api::own(tenancy.as_ref(), principal).await?;
+    Ok(Scope { brewery: Some(brewery.id) })
+}
+
+/// Refuse to touch an account that is not in the caller's brewery.
+async fn within(state: &AppState, principal: &Principal, target: i64, authority: &Authority) -> ApiResult<()> {
+    let Some(account) = accounts::by_id(authority.store(), target).await.map_err(refusal)? else {
+        return Err(ApiError::NotFound(format!("no account {target}")));
+    };
+    if scope_of(state, principal).await?.holds(&account) {
+        Ok(())
+    } else {
+        Err(ApiError::Forbidden("that account is not in your brewery".to_owned()))
+    }
+}
+
 async fn read(State(state): State<AppState>, principal: Principal, Path(id): Path<i64>) -> ApiResult<Json<Me>> {
     let authority = as_admin(&state, &principal)?;
+    within(&state, &principal, id, authority).await?;
     let account = accounts::by_id(authority.store(), id)
         .await
         .map_err(refusal)?
@@ -109,6 +156,9 @@ pub struct NewAccountRequest {
     /// `admin`, `user` or `viewer`.  Defaults to `user`: the role that can do the least while
     /// still being able to brew is the right thing to get by not saying.
     pub role: Option<String>,
+    /// Which brewery a superuser is putting the account in.  An ordinary admin's new account is
+    /// always in their own brewery and this is ignored.
+    pub brewery_id: Option<i64>,
 }
 
 async fn create(
@@ -134,6 +184,16 @@ async fn create(
     .await
     .map_err(refusal)?;
 
+    // An account outside a brewery can sign in to nothing.  A superuser may name the brewery;
+    // everybody else can only add to their own.
+    let target = match scope_of(&state, &principal).await? {
+        Scope { brewery: Some(mine) } => Some(mine),
+        Scope { brewery: None } => wanted.brewery_id,
+    };
+    if let Some(brewery) = target {
+        bt_auth::brewery::place_account(authority.store(), account.id, brewery).await.map_err(refusal)?;
+    }
+
     note(authority, &principal, action::ACCOUNT_CREATED, account.id).await?;
     Ok((StatusCode::CREATED, Json(Me::from(account))).into_response())
 }
@@ -158,6 +218,7 @@ async fn amend(
     Json(change): Json<AccountChange>,
 ) -> ApiResult<Json<Me>> {
     let authority = as_admin(&state, &principal)?;
+    within(&state, &principal, id, authority).await?;
 
     let role = change.role.as_deref().map(Role::parse).transpose().map_err(refusal)?;
     let status = change.status.as_deref().map(Status::parse).transpose().map_err(refusal)?;
@@ -206,6 +267,7 @@ async fn reset_password(
     Json(reset): Json<PasswordReset>,
 ) -> ApiResult<Response> {
     let authority = as_admin(&state, &principal)?;
+    within(&state, &principal, id, authority).await?;
     accounts::set_password(authority.store(), id, &Secret::new(reset.new)).await.map_err(refusal)?;
     sessions::revoke_all(authority.store(), id, None).await.map_err(refusal)?;
     note(authority, &principal, action::PASSWORD_RESET, id).await?;
@@ -214,6 +276,7 @@ async fn reset_password(
 
 async fn remove(State(state): State<AppState>, principal: Principal, Path(id): Path<i64>) -> ApiResult<Response> {
     let authority = as_admin(&state, &principal)?;
+    within(&state, &principal, id, authority).await?;
     keeping_an_admin(authority, id, false).await?;
     // Recorded before it happens, because afterwards there is no account to name -- the row keeps
     // `actor_label`, and this one names the admin who did it rather than the account that went.

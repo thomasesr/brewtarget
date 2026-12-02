@@ -129,7 +129,10 @@ async fn configure(State(state): State<AppState>, Json(wanted): Json<Wanted>) ->
     config.set_database_url(&url);
     config.save().map_err(|error| ApiError::Internal(error.to_string()))?;
 
-    state.install_store(store);
+    state.install_store(store.clone());
+    // Now that there is a database, there is somewhere for breweries to live.  An unconfigured
+    // server becomes a multi-brewery one without being restarted.
+    crate::principal::after_configured(&state, store.url()).await;
     tracing::info!(url = %redacted(&url), "configured, and serving");
     Ok((
         StatusCode::OK,

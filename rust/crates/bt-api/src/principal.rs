@@ -73,6 +73,11 @@ impl Principal {
     pub fn is_admin(&self) -> bool {
         self.session.account.role == bt_auth::Role::Admin
     }
+
+    /// Whether this principal administers the server, rather than only its own brewery.
+    pub fn is_superuser(&self) -> bool {
+        self.session.account.superuser
+    }
 }
 
 #[cfg(not(feature = "auth"))]
@@ -107,6 +112,11 @@ impl Principal {
 
     /// Always, for the same reason.
     pub fn is_admin(&self) -> bool {
+        true
+    }
+
+    /// A build with no breweries is its own single-brewery server.
+    pub fn is_superuser(&self) -> bool {
         true
     }
 }
@@ -357,6 +367,10 @@ pub mod auth_api;
 pub mod accounts_api;
 
 #[cfg(feature = "auth")]
+#[path = "tenants_api.rs"]
+pub mod tenants_api;
+
+#[cfg(feature = "auth")]
 #[path = "avatar.rs"]
 pub mod avatar;
 
@@ -366,7 +380,7 @@ pub mod avatar;
 /// accepts nothing would be worse than offering none.
 #[cfg(feature = "auth")]
 pub fn routes() -> axum::Router<crate::AppState> {
-    self::auth_api::routes()
+    self::auth_api::routes().merge(self::tenants_api::public_routes())
 }
 
 #[cfg(not(feature = "auth"))]
@@ -380,7 +394,7 @@ pub fn routes() -> axum::Router<crate::AppState> {
 /// signed in. Empty in the standalone build, which has no accounts to manage.
 #[cfg(feature = "auth")]
 pub fn account_routes() -> axum::Router<crate::AppState> {
-    self::accounts_api::routes().merge(self::avatar::routes())
+    self::accounts_api::routes().merge(self::avatar::routes()).merge(self::tenants_api::routes())
 }
 
 #[cfg(not(feature = "auth"))]
@@ -405,6 +419,115 @@ pub fn unconfigured() -> Option<Authority> {
     Some(Authority { _private: () })
 }
 
+/// The tenant registry, downcast from the shared state at the one seam that knows the feature.
+#[cfg(feature = "auth")]
+pub fn tenancy_of(state: &crate::AppState) -> Option<std::sync::Arc<bt_tenant::Tenancy>> {
+    state.tenancy_object()?.downcast::<bt_tenant::Tenancy>().ok()
+}
+
+/// Whether a superuser has left the sign-in page's registration door open.
+///
+/// A server without accounts has no door to open, and answers `false` rather than pretending the
+/// setting exists.
+#[cfg(feature = "auth")]
+pub async fn registration_open(state: &crate::AppState) -> bool {
+    match state.authority() {
+        Some(authority) => bt_auth::settings::registration_open(authority.store()).await.unwrap_or(false),
+        None => false,
+    }
+}
+
+#[cfg(not(feature = "auth"))]
+pub async fn registration_open(_state: &crate::AppState) -> bool {
+    false
+}
+
+/// Give a freshly configured server its tenant registry.
+///
+/// Called once the brewing database exists -- from the setup page when there was none, or from
+/// the server's start-up when the environment named one.  A standalone build has no accounts to
+/// resolve a tenant from, so it stays in its pinned single-store mode.
+#[cfg(feature = "auth")]
+pub async fn after_configured(state: &crate::AppState, base_url: &str) {
+    let Some(authority) = state.authority() else { return };
+    if state.tenancy_object().is_some() {
+        return;
+    }
+    let users = bt_tenant::namespace::users_directory(state.state_directory());
+    let tenancy = match bt_tenant::Tenancy::new(
+        authority.store().clone(),
+        base_url,
+        state.provision_database_url(),
+        users,
+        state.data_directory().to_path_buf(),
+    ) {
+        Ok(tenancy) => tenancy,
+        Err(error) => {
+            tracing::error!(%error, "could not make the tenant registry");
+            return;
+        }
+    };
+    if tenancy.backend() == bt_auth::brewery::Backend::Sqlite {
+        tracing::warn!(
+            "multi-tenant SQLite is supported, but a wrong handle opens the wrong file and \
+             says nothing. Run PostgreSQL if the brewers on this server do not trust each other."
+        );
+    }
+    state.install_tenancy(std::sync::Arc::new(tenancy.clone()));
+    adopt_existing(state, &tenancy).await;
+    resume_provisioning(&tenancy);
+}
+
+/// Finish breweries that a previous run left half-made, without holding up the first request.
+///
+/// A migration gives an account its brewery before the namespace exists, and a crash during
+/// provisioning leaves the row saying so.  The library is made here rather than only when that
+/// account next touches brewing data, so its status screen tells the truth from the start.
+#[cfg(feature = "auth")]
+fn resume_provisioning(tenancy: &bt_tenant::Tenancy) {
+    let tenancy = tenancy.clone();
+    tokio::spawn(async move {
+        let Ok(breweries) = bt_auth::brewery::list(tenancy.auth()).await else { return };
+        for brewery in breweries.into_iter().filter(|brewery| brewery.status == bt_auth::brewery::Status::Provisioning)
+        {
+            if let Err(error) = tenancy.provision(&brewery).await {
+                tracing::error!(brewery = brewery.id, %error, "could not finish provisioning a brewery");
+            }
+        }
+    });
+}
+
+/// Give a brewery to any account that is still without one.
+///
+/// This is what makes an upgrade from a server that existed before breweries change nothing for
+/// anybody: the accounts keep brewing what they were brewing, in breweries named after them.
+#[cfg(feature = "auth")]
+async fn adopt_existing(state: &crate::AppState, tenancy: &bt_tenant::Tenancy) {
+    let Some(authority) = state.authority() else { return };
+    let Ok(accounts) = bt_auth::accounts::list(authority.store()).await else { return };
+    let mut any_superuser = accounts.iter().any(|account| account.superuser);
+    for account in accounts.into_iter().filter(|account| account.brewery_id.is_none()) {
+        let brewery = match bt_auth::brewery::create(authority.store(), &account.username, tenancy.backend()).await {
+            Ok(brewery) => brewery,
+            Err(error) => {
+                tracing::error!(account = account.id, %error, "could not give an account a brewery");
+                continue;
+            }
+        };
+        let _ = bt_auth::brewery::place_account(authority.store(), account.id, brewery.id).await;
+        if !any_superuser {
+            let _ = bt_auth::brewery::set_superuser(authority.store(), account.id, true).await;
+            any_superuser = true;
+        }
+        if let Err(error) = tenancy.provision(&brewery).await {
+            tracing::error!(account = account.id, %error, "could not provision an adopted brewery");
+        }
+    }
+}
+
+#[cfg(not(feature = "auth"))]
+pub async fn after_configured(_state: &crate::AppState, _base_url: &str) {}
+
 /// Make a [`Principal`] available to a handler that asks for one.
 impl<S: Send + Sync> axum::extract::FromRequestParts<S> for Principal {
     type Rejection = crate::ApiError;
@@ -424,6 +547,26 @@ impl<S: Send + Sync> axum::extract::FromRequestParts<S> for Principal {
 /// Whether a method changes anything.
 fn mutating(method: &axum::http::Method) -> bool {
     !matches!(*method, axum::http::Method::GET | axum::http::Method::HEAD | axum::http::Method::OPTIONS)
+}
+
+/// The store this request may use, from the authenticated account alone.
+#[cfg(feature = "auth")]
+async fn resolve_bound(state: &crate::AppState, principal: &Principal) -> crate::tenant::Bound {
+    let Some(tenancy) = tenancy_of(state) else {
+        return crate::tenant::Bound::Pinned;
+    };
+    let Some(account) = principal.account_id() else {
+        return crate::tenant::Bound::Pinned;
+    };
+    match tenancy.for_account(account).await {
+        Ok(store) => crate::tenant::Bound::Store(store.store().clone(), store.key().as_str().to_owned()),
+        Err(error) => crate::tenant::Bound::Unavailable(error.to_string()),
+    }
+}
+
+#[cfg(not(feature = "auth"))]
+async fn resolve_bound(_state: &crate::AppState, _principal: &Principal) -> crate::tenant::Bound {
+    crate::tenant::Bound::Pinned
 }
 
 /// Decide whether a request may proceed, and say who made it.
@@ -466,8 +609,13 @@ pub async fn guard(
         return crate::ApiError::Forbidden("this account may not change anything".to_owned()).into_response();
     }
 
+    // Which brewery's library this request may touch.  It is resolved from the authenticated
+    // account and from nothing else -- never a header, a query parameter or a cookie field --
+    // and it is put in scope for the duration of the handler.
+    let bound = resolve_bound(&state, &principal).await;
+
     parts.extensions.insert(principal);
-    next.run(axum::extract::Request::from_parts(parts, body)).await
+    crate::tenant::scope(bound, next.run(axum::extract::Request::from_parts(parts, body))).await
 }
 
 /// Start the work that keeps the auth store from growing for ever.

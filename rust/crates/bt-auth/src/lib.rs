@@ -30,11 +30,13 @@ pub mod accounts;
 pub mod audit;
 pub mod brewery;
 pub mod identity;
+pub mod invites;
 pub mod namespace;
 pub mod password;
 pub mod rate_limit;
 pub mod schema;
 pub mod sessions;
+pub mod settings;
 pub mod store;
 
 pub use accounts::{Account, NewAccount, Role, Status};

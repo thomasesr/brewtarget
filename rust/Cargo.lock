@@ -293,6 +293,7 @@ dependencies = [
  "bt-model",
  "bt-schema",
  "bt-store",
+ "bt-tenant",
  "chrono",
  "image",
  "serde",
@@ -428,6 +429,21 @@ dependencies = [
  "tokio",
  "tracing",
  "utoipa",
+]
+
+[[package]]
+name = "bt-tenant"
+version = "0.1.0"
+dependencies = [
+ "bt-auth",
+ "bt-schema",
+ "bt-store",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

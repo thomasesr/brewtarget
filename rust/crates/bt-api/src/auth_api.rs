@@ -61,6 +61,11 @@ fn whence(parts: &Parts, authority: &Authority) -> audit::Origin {
     audit::Origin { ip: origin.ip, user_agent: origin.user_agent, session_ref: None }
 }
 
+/// The same, for a route in another module that has already checked the origin.
+pub(crate) fn origin_for(parts: &Parts, authority: &Authority) -> audit::Origin {
+    whence(parts, authority)
+}
+
 /// Everything a failed sign-in is allowed to say.
 ///
 /// A wrong password, an account that does not exist, one that is disabled and one that is locked
@@ -92,6 +97,10 @@ pub struct Me {
     /// Whether there is a picture to fetch.  Said here so a page does not have to find out by
     /// asking for one and being told there is not.
     pub has_avatar: bool,
+    /// Which brewery this account brews in, if any.
+    pub brewery_id: Option<i64>,
+    /// Whether this account may manage the server rather than only its own brewery.
+    pub superuser: bool,
 }
 
 impl Me {
@@ -113,6 +122,8 @@ impl From<bt_auth::Account> for Me {
             role: account.role.as_str().to_owned(),
             may_write: account.role.may_write(),
             has_avatar: false,
+            brewery_id: account.brewery_id,
+            superuser: account.superuser,
         }
     }
 }
@@ -162,6 +173,21 @@ async fn setup(
     .await
     .map_err(refusal)?;
 
+    // The first account is the server's superuser, and gets a brewery of its own so a
+    // single-person install is exactly what it was before breweries existed.
+    if let Some(tenancy) = crate::principal::tenancy_of(&state) {
+        let brewery =
+            bt_auth::brewery::create(authority.store(), &account.username, tenancy.backend()).await.map_err(refusal)?;
+        bt_auth::brewery::place_account(authority.store(), account.id, brewery.id).await.map_err(refusal)?;
+        bt_auth::brewery::set_superuser(authority.store(), account.id, true).await.map_err(refusal)?;
+        tenancy.provision(&brewery).await.map_err(|error| {
+            // The account exists and can sign in; the library says what went wrong rather than
+            // the setup page pretending it all worked.
+            tracing::error!(%error, "could not provision the first brewery");
+            ApiError::Internal(format!("the first brewery could not be prepared: {error}"))
+        })?;
+    }
+
     let origin = whence(&parts, authority);
     audit::record(
         authority.store(),
@@ -189,7 +215,11 @@ async fn login(
     sign_in(authority, &credentials, &origin).await
 }
 
-async fn sign_in(authority: &Authority, credentials: &Credentials, origin: &audit::Origin) -> ApiResult<Response> {
+pub(crate) async fn sign_in(
+    authority: &Authority,
+    credentials: &Credentials,
+    origin: &audit::Origin,
+) -> ApiResult<Response> {
     let (session, token) =
         sessions::login(authority.store(), &credentials.username, &Secret::new(credentials.password.clone()), origin)
             .await

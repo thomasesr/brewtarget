@@ -473,6 +473,9 @@ impl Client {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct AuthStatus {
     pub authentication: bool,
+    /// Whether a superuser has opened registration; absent on an older server means no.
+    #[serde(default)]
+    pub registration_open: bool,
 }
 
 /// Whether this server still needs its first account.
@@ -500,6 +503,12 @@ pub struct Me {
     /// being told there is not.
     #[serde(default)]
     pub has_avatar: bool,
+    /// Which brewery this account brews in, if any.
+    #[serde(default)]
+    pub brewery_id: Option<i64>,
+    /// Whether this account may manage the server rather than only its own brewery.
+    #[serde(default)]
+    pub superuser: bool,
 }
 
 impl Me {
@@ -687,6 +696,190 @@ impl Client {
             None => format!("/audit?limit={limit}"),
         };
         self.get(&path).await
+    }
+}
+
+/// How far along this account's library is.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct LibraryStatus {
+    /// `none`, `provisioning`, `ready`, `failed` or `deleting`.
+    pub status: String,
+    pub id: Option<i64>,
+    pub brewery: Option<String>,
+    pub namespace: Option<String>,
+    pub schema_version: Option<i32>,
+    pub superuser: bool,
+}
+
+/// A brewery, as the server keeps it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Brewery {
+    pub id: i64,
+    pub name: String,
+    pub namespace: String,
+    /// `sqlite`, `postgres` or `mariadb`.
+    pub backend: String,
+    pub status: String,
+    pub schema_version: i32,
+    pub created_at: i64,
+}
+
+/// A brewery and how many people brew in it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SeenBrewery {
+    pub id: i64,
+    pub name: String,
+    pub namespace: String,
+    pub backend: String,
+    pub status: String,
+    pub schema_version: i32,
+    pub created_at: i64,
+    pub members: usize,
+}
+
+/// An invitation to brew in a brewery.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Invite {
+    pub id: i64,
+    pub brewery_id: i64,
+    pub role: String,
+    pub label: Option<String>,
+    pub created_at: i64,
+    pub expires_at: i64,
+    pub accepted_at: Option<i64>,
+    pub accepted_by: Option<i64>,
+}
+
+/// A made invitation, with the token that is shown exactly once.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct MadeInvite {
+    #[serde(flatten)]
+    pub invite: Invite,
+    pub token: String,
+}
+
+/// What the server-wide settings say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct LibrarySettings {
+    pub registration_open: bool,
+}
+
+/// How many rows a restore put back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Restored {
+    pub rows: usize,
+}
+
+impl Client {
+    /// How this account's library is doing.
+    pub async fn library_status(&self) -> Result<LibraryStatus, ApiError> {
+        self.get("/library/status").await
+    }
+
+    /// Replace this brewery's library with the one in `document`.
+    pub async fn restore(&self, document: &str) -> Result<Restored, ApiError> {
+        let body = serde_json::from_str::<Value>(document)
+            .map_err(|error| ApiError::Unreachable(format!("that file is not a library: {error}")))?;
+        self.send(reqwest::Method::POST, "/library/backup", &body).await
+    }
+
+    /// Every brewery on the server.  A superuser's screen only.
+    pub async fn breweries(&self) -> Result<Vec<SeenBrewery>, ApiError> {
+        self.get("/breweries").await
+    }
+
+    /// Make a brewery with its first admin.
+    pub async fn create_brewery(
+        &self,
+        name: &str,
+        admin_username: &str,
+        admin_password: &str,
+    ) -> Result<Brewery, ApiError> {
+        self.send(
+            reqwest::Method::POST,
+            "/breweries",
+            &serde_json::json!({
+                "name": name,
+                "admin_username": admin_username,
+                "admin_password": admin_password,
+            }),
+        )
+        .await
+    }
+
+    /// Remove a brewery, its library and its invitations.
+    pub async fn delete_brewery(&self, id: i64) -> Result<(), ApiError> {
+        self.send_empty(reqwest::Method::DELETE, &format!("/breweries/{id}"), &serde_json::json!({})).await
+    }
+
+    /// The invitations to one brewery that have not been revoked.
+    pub async fn invites(&self, id: i64) -> Result<Vec<Invite>, ApiError> {
+        self.get(&format!("/breweries/{id}/invites")).await
+    }
+
+    /// Make an invitation and get its token once.
+    pub async fn make_invite(
+        &self,
+        id: i64,
+        role: &str,
+        label: &str,
+        days: Option<i64>,
+    ) -> Result<MadeInvite, ApiError> {
+        self.send(
+            reqwest::Method::POST,
+            &format!("/breweries/{id}/invites"),
+            &serde_json::json!({
+                "role": role,
+                "label": if label.is_empty() { Value::Null } else { Value::String(label.to_owned()) },
+                "days": days,
+            }),
+        )
+        .await
+    }
+
+    /// Revoke an invitation that has not been used.
+    pub async fn revoke_invite(&self, id: i64, invite: i64) -> Result<(), ApiError> {
+        self.send_empty(reqwest::Method::DELETE, &format!("/breweries/{id}/invites/{invite}"), &serde_json::json!({}))
+            .await
+    }
+
+    /// The server-wide settings a superuser may change.
+    pub async fn library_settings(&self) -> Result<LibrarySettings, ApiError> {
+        self.get("/settings").await
+    }
+
+    /// Open or close registration from the sign-in page.
+    pub async fn set_library_settings(&self, registration_open: bool) -> Result<LibrarySettings, ApiError> {
+        self.send(reqwest::Method::PUT, "/settings", &serde_json::json!({ "registration_open": registration_open }))
+            .await
+    }
+
+    /// Make a brewery from the sign-in page, when a superuser has left registration open.
+    pub async fn register(&self, brewery: &str, username: &str, password: &str) -> Result<Me, ApiError> {
+        self.send(
+            reqwest::Method::POST,
+            "/auth/register",
+            &serde_json::json!({
+                "brewery": brewery,
+                "username": username,
+                "password": password,
+            }),
+        )
+        .await
+    }
+
+    /// Accept an invitation: make an account and sign in as it.
+    pub async fn accept_invite(&self, token: &str, username: &str, password: &str) -> Result<Me, ApiError> {
+        self.send(
+            reqwest::Method::POST,
+            "/auth/invite",
+            &serde_json::json!({
+                "token": token,
+                "username": username,
+                "password": password,
+            }),
+        )
+        .await
     }
 }
 

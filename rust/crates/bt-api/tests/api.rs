@@ -124,10 +124,14 @@ async fn the_server_says_whether_it_wants_a_login() {
 
     // Asserted against the build rather than against a constant, because both builds run this
     // test and each has to tell the truth about itself.
-    assert_eq!(reported, json!({"authentication": bt_api::AUTHENTICATION}));
+    assert_eq!(
+        reported,
+        json!({"authentication": bt_api::AUTHENTICATION, "registration_open": false}),
+        "a test server has no superuser, so its door is closed"
+    );
     assert_eq!(
         reported.as_object().expect("an object").len(),
-        1,
+        2,
         "and says nothing else: this is answered before anyone has logged in"
     );
 }

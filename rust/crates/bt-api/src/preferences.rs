@@ -172,7 +172,7 @@ impl Preferences {
 #[utoipa::path(get, path = "/api/preferences", tag = "preferences",
     responses((status = 200, description = "What the brewer has chosen", body = Preferences)))]
 async fn read(State(state): State<AppState>) -> Json<Preferences> {
-    Json(Preferences::load(state.state_directory()))
+    Json(Preferences::load(&state.preferences_directory()))
 }
 
 #[utoipa::path(put, path = "/api/preferences", tag = "preferences", request_body = Preferences,
@@ -183,7 +183,7 @@ async fn read(State(state): State<AppState>) -> Json<Preferences> {
 async fn write(State(state): State<AppState>, Json(preferences): Json<Preferences>) -> ApiResult<Json<Preferences>> {
     preferences.check().map_err(ApiError::BadRequest)?;
     preferences
-        .save(state.state_directory())
+        .save(&state.preferences_directory())
         .map_err(|error| ApiError::Internal(format!("could not save the preferences: {error}")))?;
     Ok(Json(preferences))
 }
@@ -208,7 +208,7 @@ async fn amend(State(state): State<AppState>, Json(changes): Json<Value>) -> Api
 
     let _guard = state.preferences_guard().await;
 
-    let stored = Preferences::load(state.state_directory());
+    let stored = Preferences::load(&state.preferences_directory());
     let Ok(Value::Object(mut columns)) = serde_json::to_value(&stored) else {
         return Err(ApiError::Internal("the preferences could not be read back".to_owned()));
     };
@@ -223,7 +223,7 @@ async fn amend(State(state): State<AppState>, Json(changes): Json<Value>) -> Api
         .map_err(|error| ApiError::BadRequest(format!("that is not a choice this takes: {error}")))?;
     amended.check().map_err(ApiError::BadRequest)?;
     amended
-        .save(state.state_directory())
+        .save(&state.preferences_directory())
         .map_err(|error| ApiError::Internal(format!("could not save the preferences: {error}")))?;
     Ok(Json(amended))
 }

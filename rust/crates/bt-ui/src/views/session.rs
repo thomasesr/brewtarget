@@ -28,6 +28,8 @@ pub struct SessionState {
     pub me: Option<Me>,
     /// Whether this server has no accounts yet and wants its first.
     pub setup_needed: bool,
+    /// Whether a superuser has opened registration from the sign-in page.
+    pub registration_open: bool,
     /// Whether the questions above have been answered yet.  Until they have, the interface shows
     /// nothing rather than flashing a sign-in at somebody who is already signed in.
     pub settled: bool,
@@ -61,7 +63,9 @@ impl Session {
     /// One request when accounts are off, two when they are on and nobody is signed in.  A 401
     /// from `/auth/me` is an answer, not a failure: it means nobody.
     pub async fn refresh(mut self, client: Client) {
-        let authentication = client.auth_status().await.map(|status| status.authentication).unwrap_or(false);
+        let status = client.auth_status().await.ok();
+        let authentication = status.map(|status| status.authentication).unwrap_or(false);
+        let registration_open = status.map(|status| status.registration_open).unwrap_or(false);
         if !authentication {
             self.0.set(SessionState { authentication: false, settled: true, ..Default::default() });
             return;
@@ -71,17 +75,29 @@ impl Session {
             Some(_) => false,
             None => client.setup_needed().await.map(|state| state.needed).unwrap_or(false),
         };
-        self.0.set(SessionState { authentication: true, me, setup_needed, settled: true });
+        self.0.set(SessionState { authentication: true, me, setup_needed, registration_open, settled: true });
     }
 
     /// Record that we are somebody.
     pub fn arrived(mut self, me: Me) {
-        self.0.set(SessionState { authentication: true, me: Some(me), setup_needed: false, settled: true });
+        self.0.set(SessionState {
+            authentication: true,
+            me: Some(me),
+            setup_needed: false,
+            registration_open: false,
+            settled: true,
+        });
     }
 
     /// Record that we are nobody.
     pub fn left(mut self) {
-        self.0.set(SessionState { authentication: true, me: None, setup_needed: false, settled: true });
+        self.0.set(SessionState {
+            authentication: true,
+            me: None,
+            setup_needed: false,
+            registration_open: false,
+            settled: true,
+        });
     }
 }
 
@@ -126,14 +142,26 @@ pub fn SessionGate(children: Element) -> Element {
 ///
 /// Two forms in one, because they take the same two fields and differ only in what they mean:
 /// on a server with no accounts the pair *makes* the admin, and after that it proves who you are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum Mode {
+    #[default]
+    SignIn,
+    Invite,
+    Register,
+}
+
 #[component]
 pub fn SignIn() -> Element {
     let client = use_context::<Client>();
     let session = Session(use_context::<Signal<SessionState>>());
     let first_run = session.get().setup_needed;
+    let registration_open = session.get().registration_open;
 
     let mut username = use_signal(String::new);
     let mut password = use_signal(String::new);
+    let mut mode = use_signal(Mode::default);
+    let mut token = use_signal(String::new);
+    let mut brewery = use_signal(String::new);
     let mut trouble = use_signal(|| Option::<String>::None);
     let mut working = use_signal(|| false);
 
@@ -151,11 +179,24 @@ pub fn SignIn() -> Element {
             trouble.set(Some(t!("session-both-fields")));
             return;
         }
+        let wanted = mode();
+        if wanted == Mode::Invite && token().trim().is_empty() {
+            trouble.set(Some(t!("session-invitation-needed")));
+            return;
+        }
+        if wanted == Mode::Register && brewery().trim().is_empty() {
+            trouble.set(Some(t!("session-brewery-needed")));
+            return;
+        }
         working.set(true);
         trouble.set(None);
         spawn(async move {
-            let outcome =
-                if first_run { client.setup(&name, &secret).await } else { client.login(&name, &secret).await };
+            let outcome = match wanted {
+                Mode::SignIn if first_run => client.setup(&name, &secret).await,
+                Mode::SignIn => client.login(&name, &secret).await,
+                Mode::Invite => client.accept_invite(&token(), &name, &secret).await,
+                Mode::Register => client.register(&brewery(), &name, &secret).await,
+            };
             working.set(false);
             match outcome {
                 Ok(me) => {
@@ -179,7 +220,34 @@ pub fn SignIn() -> Element {
                 img { class: "bt-signin-logo", src: "{super::icon::logo()}", alt: "" }
                 h1 { {t!("nav-brewtarget")} }
                 p { class: "bt-signin-lead",
-                    if first_run { {t!("session-first-run")} } else { {t!("session-welcome")} }
+                    if first_run {
+                        {t!("session-first-run")}
+                    } else if mode() == Mode::Register {
+                        {t!("session-register-brewery")}
+                    } else if mode() == Mode::Invite {
+                        {t!("session-invitation-lead")}
+                    } else {
+                        {t!("session-welcome")}
+                    }
+                }
+                if mode() == Mode::Register {
+                    label { r#for: "bt-brewery", {t!("session-brewery-name")} }
+                    input {
+                        id: "bt-brewery",
+                        r#type: "text",
+                        value: "{brewery}",
+                        oninput: move |event| brewery.set(event.value()),
+                    }
+                }
+                if mode() == Mode::Invite {
+                    label { r#for: "bt-invitation", {t!("session-invitation-token")} }
+                    input {
+                        id: "bt-invitation",
+                        r#type: "text",
+                        autocomplete: "off",
+                        value: "{token}",
+                        oninput: move |event| token.set(event.value()),
+                    }
                 }
                 label { r#for: "bt-username", {t!("session-username")} }
                 input {
@@ -198,14 +266,43 @@ pub fn SignIn() -> Element {
                     value: "{password}",
                     oninput: move |event| password.set(event.value()),
                 }
-                if first_run {
+                if first_run || mode() != Mode::SignIn {
                     p { class: "bt-signin-note", {t!("session-password-length")} }
                 }
                 if let Some(why) = trouble() {
                     p { class: "bt-signin-trouble", role: "alert", "{why}" }
                 }
                 button { r#type: "submit", class: "bt-primary", disabled: working(),
-                    if first_run { {t!("session-create-admin")} } else { {t!("session-sign-in")} }
+                    if first_run {
+                        {t!("session-create-admin")}
+                    } else if mode() == Mode::Register {
+                        {t!("session-create-brewery")}
+                    } else if mode() == Mode::Invite {
+                        {t!("session-accept-invitation")}
+                    } else {
+                        {t!("session-sign-in")}
+                    }
+                }
+                if !first_run {
+                    div { class: "bt-signin-other",
+                        if mode() != Mode::SignIn {
+                            button { r#type: "button", class: "bt-link",
+                                onclick: move |_| { trouble.set(None); mode.set(Mode::SignIn); },
+                                {t!("session-back-to-sign-in")}
+                            }
+                        } else {
+                            button { r#type: "button", class: "bt-link",
+                                onclick: move |_| { trouble.set(None); mode.set(Mode::Invite); },
+                                {t!("session-have-invitation")}
+                            }
+                            if registration_open {
+                                button { r#type: "button", class: "bt-link",
+                                    onclick: move |_| { trouble.set(None); mode.set(Mode::Register); },
+                                    {t!("session-register-brewery-link")}
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

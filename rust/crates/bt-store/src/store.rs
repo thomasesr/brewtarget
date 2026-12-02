@@ -116,11 +116,38 @@ macro_rules! dispatch {
 impl Store {
     /// Connect to `url`, choosing the backend from its scheme.
     pub async fn connect(url: &str) -> Result<Self, StoreError> {
+        Self::connect_with(url, None).await
+    }
+
+    /// As [`Store::connect`], with an upper bound on connections in the pool.
+    ///
+    /// A tenant's pool is one of many, so the whole server's connection count has to stay bounded
+    /// by the pool cache rather than by what one pool would like.  `None` leaves sqlx's default,
+    /// which is what every single-store caller wants.
+    pub async fn connect_with(url: &str, max_connections: Option<u32>) -> Result<Self, StoreError> {
         let scheme = url.split(':').next().unwrap_or_default();
         let backend = match scheme {
-            "sqlite" => Backend::Sqlite(SqlitePool::connect(url).await?),
-            "postgres" | "postgresql" => Backend::Postgres(PgPool::connect(url).await?),
-            "mysql" | "mariadb" => Backend::MariaDb(MySqlPool::connect(url).await?),
+            "sqlite" => {
+                let mut options = sqlx::sqlite::SqlitePoolOptions::new();
+                if let Some(max) = max_connections {
+                    options = options.max_connections(max);
+                }
+                Backend::Sqlite(options.connect(url).await?)
+            }
+            "postgres" | "postgresql" => {
+                let mut options = sqlx::postgres::PgPoolOptions::new();
+                if let Some(max) = max_connections {
+                    options = options.max_connections(max);
+                }
+                Backend::Postgres(options.connect(url).await?)
+            }
+            "mysql" | "mariadb" => {
+                let mut options = sqlx::mysql::MySqlPoolOptions::new();
+                if let Some(max) = max_connections {
+                    options = options.max_connections(max);
+                }
+                Backend::MariaDb(options.connect(url).await?)
+            }
             _ => return Err(StoreError::UnknownScheme(url.to_owned())),
         };
         Ok(Store { backend, url: url.to_owned() })

@@ -98,6 +98,11 @@ fn menus(signed_in: bool, is_admin: bool) -> Vec<(String, Vec<Item>)> {
             label: t!("nav-account"),
             icon: Some(icon::named("options")),
         });
+        file_menu.push(Item::Link {
+            to: Route::Library {},
+            label: t!("nav-library"),
+            icon: Some(icon::named("options")),
+        });
         if is_admin {
             file_menu.push(Item::Link {
                 to: Route::Accounts {},

@@ -88,11 +88,16 @@ async fn main() -> anyhow::Result<()> {
 
     bt_api::principal::start_housekeeping(&authority, config.audit_retain_days);
 
+    let configured_url = opened.as_ref().map(|store| store.url().to_owned());
     let state = match opened {
         Some(store) => AppState::with_state_directory(store, &config.data_directory, &config.state_directory),
         None => AppState::unconfigured(&config.data_directory, &config.state_directory),
     }
-    .with_authority(authority);
+    .with_authority(authority)
+    .with_provision_url(config.provision_database_url.clone());
+    if let Some(url) = configured_url.as_deref() {
+        bt_api::principal::after_configured(&state, url).await;
+    }
     let app = api(state).merge(sounds(&config)).merge(frontend(&config)).layer(TraceLayer::new_for_http());
 
     let address = SocketAddr::new(config.bind, config.port);

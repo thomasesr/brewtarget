@@ -11,4 +11,5 @@
 
 //! Generated repositories.  See `tools/generate-model.py`.
 
+pub mod backup;
 pub mod tables;

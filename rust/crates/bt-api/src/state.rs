@@ -41,6 +41,14 @@ impl Inner {
     fn opened(&self) -> Option<Store> {
         self.store.read().expect("the store lock").clone()
     }
+
+    fn tenancy(&self) -> Option<std::sync::Arc<dyn std::any::Any + Send + Sync>> {
+        self.tenancy.read().expect("the tenancy lock").clone()
+    }
+
+    fn provision_url(&self) -> Option<String> {
+        self.provision_database_url.read().expect("the provision URL lock").clone()
+    }
 }
 
 /// Everything the routes share.
@@ -60,6 +68,13 @@ struct Inner {
     /// Read by cloning the handle out and letting the guard go, never by holding it across an
     /// await.  `Store` is a pool behind an `Arc`, so cloning one is cheap.
     store: std::sync::RwLock<Option<Store>>,
+    /// The tenant registry, once there is one.
+    ///
+    /// Type-erased because tenancy lives behind the `auth` feature, and this file may not know
+    /// whether that feature is on.  The seam that downcasts it is `principal.rs`.
+    tenancy: std::sync::RwLock<Option<std::sync::Arc<dyn std::any::Any + Send + Sync>>>,
+    /// The DDL role, when the deployment gave one; otherwise provisioning uses the runtime URL.
+    provision_database_url: std::sync::RwLock<Option<String>>,
     /// What turns a request into a [`crate::Principal`].
     ///
     /// `None` is a build with accounts that was never told where they live, and it refuses every
@@ -100,6 +115,8 @@ impl AppState {
         Self {
             inner: Arc::new(Inner {
                 store: std::sync::RwLock::new(Some(store)),
+                tenancy: std::sync::RwLock::new(None),
+                provision_database_url: std::sync::RwLock::new(None),
                 authority: crate::principal::unconfigured(),
                 data_directory: data_directory.into(),
                 state_directory: state_directory.into(),
@@ -118,6 +135,8 @@ impl AppState {
         AppState {
             inner: Arc::new(Inner {
                 store: std::sync::RwLock::new(inner.opened()),
+                tenancy: std::sync::RwLock::new(inner.tenancy()),
+                provision_database_url: std::sync::RwLock::new(inner.provision_url()),
                 authority: Some(authority),
                 data_directory: inner.data_directory.clone(),
                 state_directory: inner.state_directory.clone(),
@@ -137,6 +156,8 @@ impl AppState {
         AppState {
             inner: Arc::new(Inner {
                 store: std::sync::RwLock::new(None),
+                tenancy: std::sync::RwLock::new(None),
+                provision_database_url: std::sync::RwLock::new(None),
                 authority: crate::principal::unconfigured(),
                 data_directory: data_directory.into(),
                 state_directory: state_directory.into(),
@@ -148,6 +169,26 @@ impl AppState {
     /// Hand this server its brewing database, or a different one.
     pub fn install_store(&self, store: Store) {
         *self.inner.store.write().expect("the store lock") = Some(store);
+    }
+
+    /// Give this server a tenant registry.
+    pub fn install_tenancy(&self, tenancy: std::sync::Arc<dyn std::any::Any + Send + Sync>) {
+        *self.inner.tenancy.write().expect("the tenancy lock") = Some(tenancy);
+    }
+
+    /// The tenant registry, if one was installed.  Downcast at the seam, never here.
+    pub fn tenancy_object(&self) -> Option<std::sync::Arc<dyn std::any::Any + Send + Sync>> {
+        self.inner.tenancy()
+    }
+
+    /// Remember which role may create namespaces, if one was given.
+    pub fn with_provision_url(self, url: Option<String>) -> Self {
+        *self.inner.provision_database_url.write().expect("the provision URL lock") = url;
+        self
+    }
+
+    pub fn provision_database_url(&self) -> Option<String> {
+        self.inner.provision_url()
     }
 
     /// Whether this server has a brewing database yet.
@@ -172,6 +213,11 @@ impl AppState {
     /// being prepared. Every handler already asks for its store this way, so when the body of
     /// this becomes a lookup keyed by the asking account, none of them change.
     pub fn store(&self) -> Result<Store, crate::ApiError> {
+        // The guard resolves the account's brewery and puts the store in scope for this request.
+        // Nothing here names a tenant: a handler asks for a store and gets the one it is allowed.
+        if let Some(bound) = crate::tenant::current() {
+            return bound;
+        }
         self.inner.opened().ok_or_else(|| crate::ApiError::Unavailable("this server has no database yet".to_owned()))
     }
 
@@ -180,7 +226,7 @@ impl AppState {
     /// Read each time rather than cached, so that changing a preference takes effect on the
     /// next request without the server being restarted.  It is one small file.
     pub fn preferences(&self) -> Preferences {
-        let chosen = crate::preferences::Preferences::load(self.state_directory());
+        let chosen = crate::preferences::Preferences::load(&self.preferences_directory());
         Preferences {
             color_formula: chosen.color(),
             ibu: chosen.ibu(),
@@ -198,5 +244,17 @@ impl AppState {
     /// Where what the brewer has chosen is kept.
     pub fn state_directory(&self) -> &std::path::Path {
         &self.inner.state_directory
+    }
+
+    /// Where this request's brewer's preferences are kept.
+    ///
+    /// Per brewery under tenancy: preferences include the interface's theme and language, which
+    /// belong to the person looking at the screen rather than to the server.  The pinned
+    /// single-store mode keeps the old location so an existing installation finds its choices.
+    pub fn preferences_directory(&self) -> std::path::PathBuf {
+        match crate::tenant::current_namespace() {
+            Some(namespace) => self.state_directory().join("preferences").join(namespace),
+            None => self.state_directory().to_path_buf(),
+        }
     }
 }

@@ -59,6 +59,8 @@ pub enum Route {
         Options {},
         #[route("/account")]
         Account {},
+        #[route("/library")]
+        Library {},
         #[route("/accounts")]
         Accounts {},
         #[route("/audit")]
@@ -107,6 +109,11 @@ pub fn Recipes() -> Element {
 #[component]
 pub fn Account() -> Element {
     rsx! { views::account::Account {} }
+}
+
+#[component]
+pub fn Library() -> Element {
+    rsx! { views::library::Library {} }
 }
 
 #[component]

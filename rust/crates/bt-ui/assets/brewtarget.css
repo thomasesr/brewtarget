@@ -2375,3 +2375,32 @@ a.bt-context-item { text-decoration: none; }
 }
 
 .bt-account-picture-doing h3 { margin: 0; font-size: 1.05rem; }
+
+/* The brewery's library: the copy that may leave the server and the administration a superuser
+   does.  The parts are stacked because each is a different decision, not a row of one form. */
+.bt-library-part {
+    margin-top: 1.75rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--bt-line, rgba(127, 127, 127, 0.25));
+}
+.bt-library-part h3 { margin-bottom: 0.5rem; }
+.bt-library-part form label { display: block; margin-top: 0.75rem; }
+.bt-library-form input,
+.bt-library-part input[type="text"],
+.bt-library-part input[type="password"],
+.bt-library-part select { margin-top: 0.25rem; }
+.bt-library .bt-warning { color: var(--bt-warning, #a65b00); }
+.bt-button {
+    display: inline-block;
+    padding: 0.45rem 0.9rem;
+    border-radius: 0.35rem;
+    border: 1px solid var(--bt-line, rgba(127, 127, 127, 0.35));
+    text-decoration: none;
+}
+.bt-signin-other {
+    display: flex;
+    gap: 1rem;
+    margin-top: 1rem;
+    justify-content: center;
+    flex-wrap: wrap;
+}

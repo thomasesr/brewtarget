@@ -13,7 +13,7 @@ authors.workspace      = true
 # loopback unless it is deliberately told not to.  The unsafe choice is the one that has to be
 # asked for: `--no-default-features`.
 default = ["auth"]
-auth = ["dep:bt-auth", "dep:image", "dep:sha2"]
+auth = ["dep:bt-auth", "dep:bt-tenant", "dep:image", "dep:sha2"]
 
 [dependencies]
 bt-measure.workspace = true
@@ -26,6 +26,7 @@ bt-store.workspace = true
 # no sessions and no Argon2 in the binary at all -- see `principal.rs` for the one seam that
 # changes shape, and PLAN.md §5 for why the mode exists.
 bt-auth = { workspace = true, optional = true }
+bt-tenant = { workspace = true, optional = true }
 # An uploaded picture is decoded and written out again rather than stored as it arrived, which is
 # the only reliable way to know the bytes are an image.  Only the three formats a browser will
 # hand us, so the rest of the decoders are not compiled in and cannot be reached.

@@ -480,3 +480,20 @@ pub async fn clear_avatar(auth: &AuthStore, id: i64) -> Result<(), AuthError> {
     dispatch!(store, |pool| { sqlx::query(&sql).bind(id).execute(pool).await.map(|_| ()) })?;
     Ok(())
 }
+
+/// Take every account out of a brewery, and disable it.
+///
+/// Used when a brewery is destroyed: the namespace is gone, so an account left in it would sign
+/// in to a library that is not there.
+pub async fn detach_from_brewery(auth: &AuthStore, brewery_id: i64) -> Result<Vec<Account>, AuthError> {
+    let everyone = list(auth).await?;
+    let mut removed = Vec::new();
+    for account in everyone.into_iter().filter(|account| account.brewery_id == Some(brewery_id)) {
+        set_status(auth, account.id, Status::Disabled).await?;
+        let store = auth.store();
+        let sql = store.placeholders("UPDATE account SET brewery_id = NULL, updated_at = ? WHERE id = ?");
+        dispatch!(store, |pool| { sqlx::query(&sql).bind(now_ms()).bind(account.id).execute(pool).await.map(|_| ()) })?;
+        removed.push(account);
+    }
+    Ok(removed)
+}
