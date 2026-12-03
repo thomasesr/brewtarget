@@ -32,7 +32,7 @@ RUN rustup target add wasm32-unknown-unknown \
 WORKDIR /app
 COPY rust/Cargo.toml rust/Cargo.lock rust/rust-toolchain.toml rust/rustfmt.toml rust/clippy.toml ./
 COPY rust/crates ./crates
-COPY schema ./schema
+COPY schema /schema
 RUN dx build --package bt-web --release
 
 # ---------------------------------------------------------------------------------------------
@@ -47,11 +47,13 @@ RUN apt-get update \
       pkg-config \
  && rm -rf /var/lib/apt/lists/*
 
+# Keep the repository's layout: crates read schema files through `../../../schema`.
 WORKDIR /app
-COPY rust/Cargo.toml rust/Cargo.lock rust/rust-toolchain.toml rust/rustfmt.toml rust/clippy.toml ./
-COPY rust/crates ./crates
+COPY rust/Cargo.toml rust/Cargo.lock rust/rust-toolchain.toml rust/rustfmt.toml rust/clippy.toml ./rust/
+COPY rust/crates ./rust/crates
 COPY schema ./schema
-RUN cargo build --release --locked -p bt-server
+WORKDIR /app/rust
+RUN cargo build --release --locked -p bt-server --target-dir /app/target
 
 # A directory with the volume's ownership, so a fresh named volume is writable by the non-root
 # user.  Docker copies ownership from the image path when it first creates the volume.
