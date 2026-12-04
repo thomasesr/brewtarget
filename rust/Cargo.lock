@@ -461,6 +461,7 @@ dependencies = [
  "dioxus",
  "fluent-bundle",
  "futures-timer",
+ "js-sys",
  "reqwest",
  "serde",
  "serde_json",
@@ -469,6 +470,7 @@ dependencies = [
  "tower",
  "tower-http",
  "unic-langid",
+ "wasm-bindgen",
  "web-sys",
 ]
 

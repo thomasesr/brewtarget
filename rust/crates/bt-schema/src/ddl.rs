@@ -138,7 +138,7 @@ pub fn create_namespace(dialect: Dialect, namespace: &Namespace) -> Result<Optio
     Ok(match dialect {
         Dialect::Sqlite => None,
         Dialect::Postgresql => Some(format!("CREATE SCHEMA IF NOT EXISTS {quote}{name}{quote}")),
-        Dialect::Mariadb => Some(format!("CREATE DATABASE IF NOT EXISTS {quote}{name}{quote}")),
+        Dialect::Mariadb => Some(format!("CREATE DATABASE IF NOT EXISTS {quote}{name}{quote} CHARACTER SET utf8mb4")),
     })
 }
 

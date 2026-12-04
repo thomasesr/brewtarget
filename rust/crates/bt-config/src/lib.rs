@@ -191,14 +191,22 @@ impl Config {
         let path = state_directory.join(FILE_NAME);
         let file = read_file(&path)?;
 
+        let database_url = took("BT_DB_URL").or_else(|| file.database.url.clone());
         let settings = Settings {
-            database_url: took("BT_DB_URL").or_else(|| file.database.url.clone()),
+            database_url: database_url.clone(),
             // Beside the state directory rather than wherever the process happened to be
             // started.  A relative default means a server launched from a different directory
             // silently finds a different, empty set of accounts, which reads as "everybody's
             // account vanished" and is a miserable thing to work out.
+            //
+            // An explicit `BT_AUTH_DB_URL` / `database.auth_url` always wins.  Failing that,
+            // when the brewing database is PostgreSQL or MariaDB the auth store is **derived**
+            // onto the same server as `bt_auth` (PLAN.md Appendix A) rather than defaulting to
+            // SQLite: same source, any of env / file / `--config` + file / setup page.  SQLite
+            // brewing keeps its own separate `auth.sqlite`; SQLite is not a default auth backend.
             auth_database_url: took("BT_AUTH_DB_URL")
                 .or_else(|| file.database.auth_url.clone())
+                .or_else(|| database_url.as_deref().and_then(derive_auth_url))
                 .unwrap_or_else(|| default_auth_url(&state_directory)),
             provision_database_url: took("BT_PROVISION_DB_URL").or_else(|| file.database.provision_url.clone()),
             data_directory: took("BT_DATA_DIR").map(PathBuf::from).unwrap_or(defaults.data_directory),
@@ -275,6 +283,15 @@ impl Config {
     pub fn set_database_url(&mut self, url: impl Into<String>) {
         let url = url.into();
         self.settings.database_url = Some(url.clone());
+        // Re-derive `bt_auth` onto a PostgreSQL/MariaDB server, unless auth was explicitly
+        // pinned by the environment or the file.  Only brewing is persisted; `auth_url` is not
+        // invented (it re-derives on next load).
+        if !self.is_from_environment("BT_AUTH_DB_URL")
+            && self.file.database.auth_url.is_none()
+            && let Some(derived) = derive_auth_url(&url)
+        {
+            self.settings.auth_database_url = derived;
+        }
         if !self.is_from_environment("BT_DB_URL") {
             self.file.database.url = Some(url);
         }
@@ -332,4 +349,98 @@ impl Config {
 fn default_auth_url(state_directory: &Path) -> String {
     let path = state_directory.join("auth.sqlite");
     format!("sqlite://{}", path.display())
+}
+
+/// The namespace `bt_auth` lives in, inside the brewing server (PLAN.md Appendix A).
+pub const AUTH_NAMESPACE: &str = "bt_auth";
+
+/// Derive an auth URL on the same server as a PostgreSQL/MariaDB brewing URL, in `bt_auth`.
+///
+/// Returns `None` for SQLite or unknown schemes: SQLite has no schema separation and auth
+/// keeps its own separate file, and SQLite is not a default auth backend.  A brewing URL that
+/// already pins PostgreSQL `options` is left for the operator (it cannot be re-pinned safely).
+pub fn derive_auth_url(brewing: &str) -> Option<String> {
+    let (scheme, rest) = brewing.split_once("://")?;
+    let scheme = scheme.to_ascii_lowercase();
+    let (scheme, rest) = (scheme.as_str(), rest);
+    // split off query
+    let (head, query) = match rest.split_once('?') {
+        Some((h, q)) => (h, Some(q)),
+        None => (rest, None),
+    };
+    match scheme {
+        "postgres" | "postgresql" => {
+            // already sets options -> cannot safely re-pin search_path
+            if query.map(|q| q.split('&').any(|kv| kv.starts_with("options="))).unwrap_or(false) {
+                return None;
+            }
+            let mut url = format!("{scheme}://{head}");
+            let option = format!("options=-c%20search_path%3D{AUTH_NAMESPACE}");
+            match query {
+                Some(q) if !q.is_empty() => {
+                    url.push('?');
+                    url.push_str(q);
+                    url.push('&');
+                    url.push_str(&option);
+                }
+                _ => {
+                    url.push('?');
+                    url.push_str(&option);
+                }
+            }
+            Some(url)
+        }
+        "mysql" | "mariadb" => {
+            // replace database in path with `bt_auth`, keep authority + query
+            let (authority, _) = match head.split_once('/') {
+                Some((a, p)) => (a, p),
+                None => (head, ""),
+            };
+            let mut url = format!("{scheme}://{authority}/{AUTH_NAMESPACE}");
+            if let Some(q) = query {
+                url.push('?');
+                url.push_str(q);
+            }
+            Some(url)
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::derive_auth_url;
+
+    #[test]
+    fn sqlite_and_unknown_do_not_derive() {
+        assert_eq!(derive_auth_url("sqlite:///data/brewtarget.sqlite"), None);
+        assert_eq!(derive_auth_url("sqlite::memory:"), None);
+        assert_eq!(derive_auth_url("nonsense"), None);
+    }
+
+    #[test]
+    fn postgres_derives_bt_auth_schema() {
+        assert_eq!(
+            derive_auth_url("postgres://u:p@db:5432/brewtarget"),
+            Some("postgres://u:p@db:5432/brewtarget?options=-c%20search_path%3Dbt_auth".to_owned())
+        );
+        assert_eq!(
+            derive_auth_url("postgresql://u@db/brewtarget?sslmode=require"),
+            Some("postgresql://u@db/brewtarget?sslmode=require&options=-c%20search_path%3Dbt_auth".to_owned())
+        );
+    }
+
+    #[test]
+    fn postgres_with_options_is_not_repinned() {
+        assert_eq!(derive_auth_url("postgres://u@db/b?options=-c%20search_path%3Dx"), None);
+    }
+
+    #[test]
+    fn mariadb_derives_bt_auth_database() {
+        assert_eq!(derive_auth_url("mysql://u:p@db:3306/brewtarget"), Some("mysql://u:p@db:3306/bt_auth".to_owned()));
+        assert_eq!(
+            derive_auth_url("mariadb://u@db/brewtarget?ssl=true"),
+            Some("mariadb://u@db/bt_auth?ssl=true".to_owned())
+        );
+    }
 }

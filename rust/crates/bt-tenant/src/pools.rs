@@ -141,13 +141,26 @@ impl Tenancy {
     /// The account is the *only* input: a header, a query parameter or a cookie field never picks
     /// a tenant.  A brewery that is not ready is reported as unavailable rather than opened.
     pub async fn for_account(&self, account_id: i64) -> Result<TenantStore, TenantError> {
+        let account = bt_auth::accounts::by_id(&self.auth, account_id)
+            .await?
+            .ok_or_else(|| TenantError::Unavailable("this account no longer exists".to_owned()))?;
         let brewery = self.brewery_of(account_id).await?;
         if brewery.status == Status::Provisioning {
             // An account that predates breweries, or one whose provisioning was interrupted,
             // gets its library made here rather than waiting for a job that may never run.
             self.provision(&brewery).await?;
         }
-        self.open(&brewery).await
+        let key = TenantKey::parse(&brewery.namespace)?;
+        // Per-user database role (PLAN Appendix B): connect AS this role, pinned to own schema,
+        // no password. SQLite has no roles -> shared file. Pool keyed (namespace, db_role).
+        let store = match self.backend {
+            bt_auth::brewery::Backend::Sqlite => self.open(&brewery).await?.store().clone(),
+            _ => {
+                let db_role = self.ensure_user_role(&account, &key).await?;
+                self.pool_as(&key, &db_role).await?
+            }
+        };
+        Ok(TenantStore::new(key, store))
     }
 
     /// Open a brewery whose status says it is ready.
@@ -192,6 +205,86 @@ impl Tenancy {
         store.prepare(&bt_schema::Namespace::Default).await?;
         self.cache.lock().await.insert(key.as_str().to_owned(), store.clone(), self.max_pools);
         Ok(store)
+    }
+
+    /// Per-user pool: **connect as `role`**, pinned to own namespace, keyed `(namespace, role)`.
+    /// No `SET ROLE`; no schema migration here (schema owned by provisioning). Not `SET`.
+    async fn pool_as(&self, key: &TenantKey, role: &str) -> Result<Store, TenantError> {
+        let cache_key = format!("{key}\u{0}{role}");
+        if let Some(store) = self.cache.lock().await.get(&cache_key) {
+            return Ok(store);
+        }
+        let url = namespace::scoped_user_url(&self.base_url, self.backend, key, &self.users, role)?;
+        let store = Store::connect_with(&url, Some(self.max_connections)).await?;
+        namespace::assert_current(&store, key).await?;
+        self.cache.lock().await.insert(cache_key, store.clone(), self.max_pools);
+        Ok(store)
+    }
+
+    /// Re-apply a user's per-user database role + tier grants after an app-role change.
+    pub async fn sync_user_role(&self, account_id: i64) -> Result<(), TenantError> {
+        if matches!(self.backend, bt_auth::brewery::Backend::Sqlite) {
+            return Ok(());
+        }
+        let account = bt_auth::accounts::by_id(&self.auth, account_id)
+            .await?
+            .ok_or_else(|| TenantError::Unavailable("this account no longer exists".to_owned()))?;
+        let Some(brewery_id) = account.brewery_id else { return Ok(()) };
+        let Some(brewery) = brewery::by_id(&self.auth, brewery_id).await? else { return Ok(()) };
+        let key = TenantKey::parse(&brewery.namespace)?;
+        self.ensure_user_role(&account, &key).await?;
+        Ok(())
+    }
+
+    /// Disable a user's database role on app disable.  (PG `NOLOGIN`; no-op on SQLite.)
+    pub async fn revoke_user_db_role(&self, account_id: i64) -> Result<(), TenantError> {
+        if matches!(self.backend, bt_auth::brewery::Backend::Sqlite) {
+            return Ok(());
+        }
+        let Some(account) = bt_auth::accounts::by_id(&self.auth, account_id).await? else { return Ok(()) };
+        let Some(role) = account.db_role else { return Ok(()) };
+        let dialect = match self.backend {
+            bt_auth::brewery::Backend::Sqlite => bt_schema::Dialect::Sqlite,
+            bt_auth::brewery::Backend::Postgres => bt_schema::Dialect::Postgresql,
+            bt_auth::brewery::Backend::Mariadb => bt_schema::Dialect::Mariadb,
+        };
+        let admin = namespace::administrative_url(&self.base_url, self.provision_url.as_deref());
+        let admin_store = Store::connect(admin).await?;
+        for statement in crate::dbrole::disable_user_role(dialect, &role) {
+            let admin_store = &admin_store;
+            bt_store::dispatch!(admin_store, |pool| { sqlx::query(&statement).execute(pool).await.map(|_| ()) })?;
+        }
+        Ok(())
+    }
+
+    /// Ensure this account has a per-user database role granted on its own brewery schema.
+    async fn ensure_user_role(&self, account: &bt_auth::Account, key: &TenantKey) -> Result<String, TenantError> {
+        let dialect = match self.backend {
+            bt_auth::brewery::Backend::Sqlite => bt_schema::Dialect::Sqlite,
+            bt_auth::brewery::Backend::Postgres => bt_schema::Dialect::Postgresql,
+            bt_auth::brewery::Backend::Mariadb => bt_schema::Dialect::Mariadb,
+        };
+        let tier = bt_auth::db_role::Tier::of(account.role);
+        let role = match &account.db_role {
+            Some(existing) => bt_auth::db_role::parse(existing)?.to_owned(),
+            None => {
+                let fresh = bt_auth::db_role::fresh()?;
+                bt_auth::accounts::set_db_role(&self.auth, account.id, Some(&fresh)).await?;
+                fresh
+            }
+        };
+        let ns = key.schema()?;
+        let ns_name = match &ns {
+            bt_schema::Namespace::Named(n) => n.clone(),
+            bt_schema::Namespace::Default => key.as_str().to_owned(),
+        };
+        let admin = namespace::administrative_url(&self.base_url, self.provision_url.as_deref());
+        let admin_store = Store::connect(admin).await?;
+        for statement in crate::dbrole::provision_user_role(dialect, &ns_name, &role, tier) {
+            let admin_store = &admin_store;
+            bt_store::dispatch!(admin_store, |pool| { sqlx::query(&statement).execute(pool).await.map(|_| ()) })?;
+        }
+        Ok(role)
     }
 }
 

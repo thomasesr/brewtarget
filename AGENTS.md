@@ -165,8 +165,9 @@ are the whole deployment; there is no container, no systemd unit and no CI step.
 untouched. It ends by printing the last lines of `server.log`.
 
 Contents of the directory: `bt-server` (the deployed binary), `assets/` (the deployed wasm
-build), `brewtarget.sqlite` (the test database), `preferences.json` (written by the server),
-`server.log`.
+build), `brewtarget.sqlite` (the test database), `auth.sqlite` (accounts and per-user
+preferences), `server.log`. An old `preferences.json` may still be present; it is ignored, since
+options now live per account in `bt_auth` and appearance lives in the browser cookie.
 
 ### Environment it runs under
 
@@ -177,7 +178,7 @@ Set by `run.sh`; `deploy.sh` and `restart.sh` inherit it.
 | `BT_DB_URL` | `sqlite:///home/dev/brewtarget-test/brewtarget.sqlite` | Test database. Not the repo's seed. |
 | `BT_DATA_DIR` | `/home/dev/git/brewtarget/data` | Read straight from the working tree, so shipped content changes need no redeploy. |
 | `BT_ASSETS_DIR` | `/home/dev/brewtarget-test/assets` | The copied `dx` output, not `rust/target/`. |
-| `BT_STATE_DIR` | `/home/dev/brewtarget-test` | Where `preferences.json` is written. |
+| `BT_STATE_DIR` | `/home/dev/brewtarget-test` | Where `brewtarget.toml` and the SQLite auth store are written; no `preferences.json`. |
 | `BT_BIND` | `0.0.0.0` | See the warning below. |
 | `BT_PORT` | `80` | Works as an unprivileged user because the host has `net.ipv4.ip_unprivileged_port_start = 0`. |
 

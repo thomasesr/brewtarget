@@ -36,6 +36,8 @@ async fn locked(label: &str) -> axum::Router {
     store.prepare(&Namespace::Default).await.expect("prepare");
     let authority = bt_api::principal::authority(&bt_api::AuthSettings {
         database_url: format!("sqlite://{}", auth.display()),
+        provision_database_url: None,
+        brewing_database_url: None,
         allow_insecure_cookie: true,
         trust_proxy: false,
     })

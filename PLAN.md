@@ -603,6 +603,11 @@ Options gains an Appearance tab for both.  The classic palette is Qt Fusion (gra
 fields, `#308cc6` selection blue, beveled buttons, sunken inputs, boxed tabs), with a dark
 variant.
 
+These three — `theme`, `mode` and `scale` — are **per-computer**, not per-account: they live in
+the `bt_appearance` cookie the browser applies directly, while the account's other preferences
+(language, decimal separator, units, formulae) live in `bt_auth`.  Appendix A, *Preferences, and
+why appearance is not one*, is the full split.
+
 #### What differs, and what is reused
 
 - **Reused unchanged:** `bt-model`/`bt-calc`, the client, the editor's `Vec<Page>` form data
@@ -900,7 +905,7 @@ Appendix B. Stage 1 needs only the one.
 binary, so the image does not change shape when they land — but the layout it commits to now
 does have to leave room for them, or the compose files get written twice. The volume is
 therefore laid out as `/data/brewtarget.sqlite` for the single-store mode, with
-`/data/auth.sqlite` and `/data/users/<key>.sqlite` reserved beside it, and the environment
+`/data/users/<key>.sqlite` reserved beside it, and the environment
 surface reserves `BT_AUTH_DB_URL`, `BT_PROVISION_DB_URL`, `BT_TENANT_POOL_MAX` and `BT_TENANT`
 (the pinned single-namespace mode) without Stage 1 reading any of them. There is a practical
 reason to do packaging first rather than after Phase 10: Phase 11's test list has to be green on
@@ -1031,12 +1036,24 @@ content.
    build needs anyway. A gateway starting a container per tenant stays available as a deployment
    topology over the same image. See §5 and Appendix B, *Defence in depth*.
 5. ~~**One database role per tenant, or one for all of them?**~~ — decided: **one per
-   brewery**, on PostgreSQL and MariaDB. It is what makes a mis-keyed pool a permission error
-   rather than somebody else's recipes, and provisioning a brewery is already a step that
-   creates things, so the credential is made alongside the namespace and kept in the auth store.
-   It does not apply to SQLite, where the file path is the credential — which is why
-   multi-tenant SQLite ships with a startup warning and a recommendation rather than a third
-   answer.
+   brewery _and_ one per user**, on PostgreSQL and MariaDB. **Per user:** every account gets its
+   own generated database role (`db_role` on `bt_auth`), connecting **as that role** rather than
+   the master `BT_DB_URL`, keyed-pool `(namespace, db_role)`. **Per brewery schema:** a brewery
+   owns one namespace; each user is granted into it. It is what makes a mis-keyed pool a
+   permission error rather than somebody else's recipes, and provisioning a brewery is already a
+   step that creates things. Database permission is expressed in **three database roles** —
+   **`Owner`** (brewery schema owner; exactly **one per brewery**; currently `Role::Admin`, **not
+   renamed**; `ALTER SCHEMA … OWNER TO`), **`Brewer`** (read + write own schema; currently
+   `Role::User`), **`Viewer`** (read-only; currently `Role::Viewer`) — **not** a rename of the
+   app `Role`, which stays `admin|user|viewer`. These database roles are distinct from app
+   authorisation and from **`superuser`**. **Only `superuser` (Admin) uses the master
+   `BT_DB_URL`; provisioning always uses `BT_PROVISION_DB_URL`, never a normal request.** No
+   database password is stored: the per-user role connects **without a password** and the
+   database is configured in `pg_hba.conf` to `trust` the server's own IP (see Appendix B).
+   It does not apply to SQLite, where the file path is the credential and there are no database
+   roles — which is why multi-tenant SQLite ships with a startup warning and a recommendation
+   rather than a third answer, and a single-user SQLite deployment runs the no-auth standalone
+   build.
 6. **How much the audit log records.** Appendix A logs session, account and coarse library
    events in the auth store, and deliberately not each edit a brewer makes — that would put
    brewing data in the one store shared across tenants, and Phase 8m's in-place table editing
@@ -1132,16 +1149,33 @@ an install with one person in it behaves exactly as it did before any of this ex
 
 **Storage.** Auth data lives in its own store with its own migration chain, so the
 brewing database stays a pristine Brewtarget file that the C++ desktop app can still
-open. Default location is `$BT_DATA_DIR/auth.sqlite`, independent of which backend
-holds the brewing data; `BT_AUTH_DB_URL` can point it at PostgreSQL or MariaDB instead, where
-it is its own schema or database (`bt_auth`) standing beside the `bt_u_*` tenant namespaces and
-never inside one.
+open. The auth store is **never a `auth.sql`/`auth.sqlite` dropped beside the code** — it is
+its own named store, `bt_auth`.
+
+**Which backend holds auth follows the brewing backend.** When the brewing database is
+**PostgreSQL**, auth lives in a **schema `bt_auth` inside the same PostgreSQL database**; when it
+is **MariaDB**, auth lives in a **database `bt_auth` on the same server**; `bt_auth` stands beside
+the tenant namespaces and is **never inside one**. This triggers whenever brewing is
+PostgreSQL/MariaDB **and no explicit auth URL is set**, **regardless of source**: environment
+(`BT_DB_URL`), the `database.url` line in `brewtarget.toml`, `--config <dir>` + the file in it,
+or the setup page that writes that file. The auth URL is **derived** from the brewing URL:
+same server, same credentials (see *Per-user database roles*, Appendix B), re-namespaced to
+`bt_auth`, connection-time namespace (`options=-c search_path=bt_auth` / `/bt_auth`), no runtime
+`SET`. **SQLite is not a *derived* default:** SQLite brewing never pulls auth onto a SQLite
+`bt_auth` (SQLite has no schema separation); it keeps a **separate `auth.sqlite` file**. SQLite
+is **not recommended** for auth (it is recommended for single-user only), and a SQLite
+single-user server should run the **no-auth standalone build** (`--no-default-features`, no
+`bt_auth` at all). **`BT_AUTH_DB_URL` always wins** over derivation when set, and may itself name
+PostgreSQL, MariaDB or SQLite. An already-existing legacy `auth.sqlite` is **ignored** when auth moves to
+`bt_auth`; it is not migrated automatically. There is no `auth.sql`; the schema is rendered to
+SQL per dialect by `bt-auth`, versioned by its own `auth_schema_version`. 
 
 It gets its own pool, never one from `TenantPool`, and both directions are closed: no
-`TenantStore` can reach `bt_auth`, and `bt-auth` holds no tenant handle. A brewing handler that
+`TenantStore` can reach `bt_auth`, and `bt-auth` holds no tenant handle; no per-user database
+role is granted any privilege on `bt_auth`. A brewing handler that
 needs to know who is asking is told by the session layer, not handed a connection to look it up
-with. Eight tables — `brewery` is Appendix B's, and `invite` and `setting` are described under
-*Getting in*; the rest are below.
+with. Nine tables — `brewery` is Appendix B's, `invite` and `setting` are described under
+*Getting in*, `preference` under *Preferences*; the rest are below.
 
 **The account row.**
 
@@ -1157,7 +1191,20 @@ account
   role               'admin' | 'user' | 'viewer', CHECK-constrained
   status             'active' | 'disabled'
   created_at  updated_at  password_changed_at  last_login_at     UTC
+  db_role            per-user database role name on PostgreSQL/MariaDB, server-generated,
+                     safe-validated, never derived from username, NOT secret (no DB password
+                     is stored); absent on SQLite / no-auth builds.  See Appendix B,
+                     *Per-user database roles*.
 ```
+
+`role` (app authorisation, unchanged `'admin'|'user'|'viewer'`, **not renamed**) is distinct
+from `db_role` (database identity) and from `superuser` (server administration). A brewing
+`admin` administers its own brewery, is the brewery schema **Owner**, and is **not**, by itself,
+able to reach another brewery. **Admin = superuser for master access:** the server administrator
+is `superuser` (`BT_ADMIN_USER` + `BT_ADMIN_PASSWORD_FILE`, or a config-file/ENV entry; **no
+default password**; not inline `BT_ADMIN_PASSWORD`) and is what may use the **master database
+role** `BT_DB_URL`. App-`admin`, `superuser`, `db_role`, and DB `Owner` are kept distinct; **no
+`Role` rename**.
 
 Normalised keys beside the typed forms, because `Tom` and `tom` must not become two accounts and
 a login should match what was meant rather than what was keyed. The fold and the uniqueness both
@@ -1206,6 +1253,47 @@ them together.
 In the database rather than in a file under the state directory, so the auth store stays
 self-contained: on the PostgreSQL and MariaDB deployments the database is the thing that gets
 backed up, and the container filesystem is not.
+
+**Preferences, and why appearance is not one.** The options a brewer chooses — units, precision,
+the IBU and colour formulae, the hop adjustments, the versioning flags, the interface language
+and the decimal separator — are **per account and live in `bt_auth`**, not in a
+`preferences.json` beside the database and not in the brewing store. They are a person's choices,
+not brewing data, and the brewing database must stay a pristine Brewtarget file the C++ app can
+open, so a new table there is out of the question and an ownership column on an existing one is
+forbidden by §3.3 constraint 1.
+
+```
+preference
+  user_id     PK, FK → account ON DELETE CASCADE
+  settings    the whole set as one JSON document, NOT NULL
+  updated_at  UTC
+```
+
+One row per account and one JSON document rather than a column per setting, because which options
+exist is the interface's business and changes more often than the schema should. The shape is
+owned by `bt-api` and validated before it is written; `bt-auth` stores the document opaquely and
+never parses it. `user_id` is `account.id`, the table is reached through the **auth pool** and
+never through a per-user brewing role, and it is **not** per-brewery — tenancy never enters it.
+No legacy data is migrated: an existing `preferences.json` is ignored, because there is no account
+to attach its values to before there are accounts, and inventing one is worse than defaults.
+
+*Appearance is deliberately not in that table.* The theme (`modern` | `classic`), the mode
+(`system` | `light` | `dark`) and the scale belong to the **screen**, not to the person: the same
+brewer may want the classic desktop replica on one machine and the responsive modern view on
+another, and a shared machine should keep its look when someone else signs in. So they are kept in
+a **per-computer cookie, `bt_appearance`**, holding `{"theme","mode","scale"}`, and never sent to
+the server as preferences. The cookie is `SameSite=Lax; Path=/; Max-Age=31536000` and `Secure`
+when the page is HTTPS, matching the session cookie's flags; it is **not `HttpOnly`**, because the
+browser itself must read it and apply the attributes before the first paint, and it carries no
+identity, secret or session material. With this split, `language` and `decimal_separator` follow
+the account across machines while `theme`, `mode` and `scale` follow the browser, which is the
+behaviour the two kinds of choice actually want.
+
+The preference routes are `GET`/`PUT`/`PATCH /api/preferences`, per-account and behind the same
+session guard as every other `/api` route; `PATCH` merges one named choice at a time so concurrent
+edits do not put back one another's stale values. The standalone no-auth build has no account to
+key on, so it serves and accepts the defaults and the appearance cookie still works; nothing about
+the options dialog is broken by running without accounts, it simply does not remember per person.
 
 **The audit log.** `audit_event` is append-only, and answers what was done, by whom, and when.
 
@@ -1416,9 +1504,9 @@ exactly what it was before any of this existed.
 
 | Backend | Isolation unit | Create | Connect | Drop |
 | --- | --- | --- | --- | --- |
-| **SQLite** | one file per user | create `$BT_DATA_DIR/users/<key>.sqlite` | `sqlite://…/users/<key>.sqlite` | delete file |
-| **PostgreSQL** | one *schema* per user, inside one database | `CREATE SCHEMA bt_u_<key>` | same DSN, with `options=-c search_path=bt_u_<key>` fixed **at connect time** | `DROP SCHEMA bt_u_<key> CASCADE` |
-| **MariaDB** | one *database* per user, on one server | `CREATE DATABASE bt_u_<key> CHARACTER SET utf8mb4` | same DSN with `/bt_u_<key>` as the default database | `DROP DATABASE bt_u_<key>` |
+| **SQLite** | one file per brewery | create `$BT_DATA_DIR/users/<key>.sqlite` | `sqlite://…/users/<key>.sqlite` | delete file |
+| **PostgreSQL** | one *schema* per brewery, inside one database | `CREATE SCHEMA bt_b_<key>` | same DSN, with `options=-c search_path=bt_b_<key>` fixed **at connect time** | `DROP SCHEMA bt_b_<key> CASCADE` |
+| **MariaDB** | one *database* per brewery, on one server | `CREATE DATABASE bt_b_<key> CHARACTER SET utf8mb4` | same DSN with `/bt_b_<key>` as the default database | `DROP DATABASE bt_b_<key>` |
 
 **The MariaDB answer.** MySQL and MariaDB have no schema-vs-database distinction —
 `CREATE SCHEMA` is a documented synonym for `CREATE DATABASE`, and there is no
@@ -1465,22 +1553,44 @@ any other, and a perfectly ordinary identifier rather than a statement.
   LRU-evicted, each with a small connection cap (default 4) and a 10-minute idle
   timeout. Total server connections are therefore bounded independently of the number
   of accounts.
-- Pools are keyed strictly by namespace key. A pool is never handed to a request bound
-  to a different tenant — this is the single most important invariant in the system,
-  and it gets a dedicated concurrency test.
+- Pools are keyed strictly by **`(namespace key, database role)`**. A pool is never handed to a
+  request bound to a different tenant — or to the same tenant under a different database role —
+  this is the single most important invariant in the system, and it gets a dedicated concurrency
+  test. With per-user database roles, a `viewer`'s pool cannot reuse a `Brewer` connection even
+  in the same schema.
 - For PostgreSQL the `search_path` is pinned in the connection string, not issued as a
   runtime `SET`. A pooled connection therefore cannot be recycled carrying another
   tenant's search path. **Never call `SET search_path` at runtime.**
+- The database **role is pinned in the connection string** (`user=<db_role>`, no password,
+  `pg_hba trust`): a request **connects as its own role** rather than issuing a runtime
+  `SET ROLE` / `SET SESSION AUTHORIZATION`. **Never switch role at runtime**, for the same
+  reason `search_path` is never `SET`.
 
-#### Two database roles, not one
+#### Database roles, not one
 
-Provisioning needs `CREATE SCHEMA` / `CREATE DATABASE`; serving requests does not.
-Running everything as one all-powerful role means an application-level SQL flaw can
-drop every tenant.
+Provisioning needs `CREATE SCHEMA` / `CREATE DATABASE` / `CREATE ROLE` / `GRANT`;
+serving requests does not. Running everything as one all-powerful role means an
+application-level SQL flaw can drop every tenant. There are **three tiers**, not two,
+plus **one role per user**.
 
-- `BT_DB_URL` — the runtime role: DML only, plus `USAGE` on existing namespaces.
-- `BT_PROVISION_DB_URL` — the DDL role, used only by the provisioning/deprovisioning
-  path and by migrations. Optional; falls back to `BT_DB_URL` with a startup warning.
+**Provisioning + master tier (server-side, operator-set):**
+- `BT_PROVISION_DB_URL` — the DDL role: `CREATE SCHEMA`, `CREATE DATABASE`, `CREATE TABLE`,
+  `ALTER`, `CREATE ROLE`, `ALTER ROLE`, `ALTER SCHEMA … OWNER TO`, `ALTER DEFAULT PRIVILEGES`,
+  `GRANT`, `REVOKE`, `DROP ROLE`, `DROP SCHEMA`, `CREATE DATABASE`, migrations, and pruning of
+  `bt_auth`. **Used only by provisioning/deprovisioning and migration; never a normal request.**
+  Optional; falls back to `BT_DB_URL` with a startup warning.
+- `BT_DB_URL` — the **master runtime role**: DML only, plus `USAGE` on existing namespaces;
+  source of host/database for deriving per-user URLs; **`BT_DB_URL` requests are made only by a
+  `superuser` (Admin)**. Never used for provisioning. 
+- `BT_AUTH_DB_URL` — the **auth store** `bt_auth`, separate, never the brewing store, **never
+  granted to per-user roles**. See Appendix A.
+- `BT_ADMIN_USER` + `BT_ADMIN_PASSWORD_FILE` (or config file / ENV; **no inline password**, **no
+  default**) — seeds the first `superuser` non-interactively; **Admin = superuser**. 
+
+**Per-user tier (server-generated, kept in `bt_auth`; see *Per-user database roles* below):**
+- one generated database role per account (`db_role`), `LOGIN`, **no password**, granted **only**
+  on its own brewery namespace, into one of **`Owner` / `Brewer` / `Viewer`**; **not** granted
+  `bt_auth`, any other namespace, or `BT_PROVISION`.
 
 #### Defence in depth: what stops a request reaching the wrong tenant
 
@@ -1503,15 +1613,57 @@ be obtained in the first place.
 - *A compile-fail test.* `trybuild` asserts that unreachability, so the day the constructor is
   re-exported for a good reason the build says so rather than the reviewer.
 
-**Let the database enforce it.** The two roles above bound what the application may do; they do
+**Let the database enforce it.** The tiers above bound what the application may do; they do
 not stop a correctly-privileged runtime role from reading the wrong namespace. Issuing **one
-database role per tenant**, granted only on that tenant's own namespace, does: a mis-keyed pool
-then fails with `permission denied for schema bt_u_…` instead of quietly serving somebody else's
-recipes. That is the single change that converts a silent leak into a loud error, and it is the
-one with real design weight, since the credentials have to be generated at provisioning time and
-kept in the auth store. Connection counts do not change — each tenant already has its own pool,
-so a role per tenant costs no extra pooling. Catalogue pressure rises with the role count, which
-keeps the ceiling where *Costs* below already puts it.
+database role per user** (plus per-brewery `Owner`/`Brewer`/`Viewer` groups), granted only on
+that brewery's own namespace, does: a mis-keyed pool then fails with
+`permission denied for schema …` instead of quietly serving somebody else's recipes, a `Viewer`
+cannot write even if the application forgets to check, and the master `BT_DB_URL` is not reached
+except by a `superuser`. That is the single change that converts a silent leak into a loud
+error, and it is the one with real design weight, since the role is generated at provisioning
+time and recorded in the auth store. Connection counts rise modestly — pools are now
+`(namespace, db_role)`, still bounded by `BT_TENANT_POOL_MAX`. Catalogue pressure rises with the
+role count, which keeps the ceiling where *Costs* below already puts it.
+
+#### Per-user database roles
+
+- **On account creation** (and brewery provisioning), server-side with `BT_PROVISION_DB_URL`,
+  atomically with storing the account in `bt_auth`: `CREATE ROLE "<db_role>" LOGIN` **no
+  `PASSWORD`**, then grant into the account's **tier group** (`Owner`/`Brewer`/`Viewer`) and onto
+  the account's **own brewery namespace only**. Brewery admin = `Owner`, **exactly one per
+  brewery**, schema `OWNER TO`. Nothing is granted on `bt_auth`, other namespaces, `public`
+  data, or `BT_PROVISION`. 
+- **`db_role` name** is **server-generated and safe-validated**, **never derived from
+  `username`** (`username` is not charset-restricted; `username_key` is NFKC + case-fold, not
+  `[a-z0-9_]`). One choke-point regex + per-dialect quoting, same rule as namespace keys; recorded
+  as `account.db_role`. The three group names `Owner`/`Brewer`/`Viewer` are constants. The app
+  `role` `'admin'|'user'|'viewer'` is **not renamed**. 
+- **No secret.** No generated DB password is stored, nothing user-defined is stored in plain
+  text; **no `Cookie`/`Authorization`/password/token logging**; `bt_auth` is not reachable from a
+  per-user pool. 
+- **App→DB mapping.** app `viewer`→`Viewer`, `user`→`Brewer`, `admin`→`Owner`, `superuser`→master
+  `BT_DB_URL`, keeping app `role` `admin` distinct from `superuser` (no rename; see
+  `Owner/Brewer/Viewer` above). App authorisation (`may_write`, `is_admin`, `is_superuser`,
+  CSRF, `viewer` read-only) remains **and** DB `permission denied` is defence in depth. 
+- **Request connection.** per request, from the authenticated account only (never header/query/
+  body/cookie), build `…user=<db_role>&no-password…` + pinned namespace; **connect as, no
+  `SET ROLE`**; pool `(ns, db_role)`; `before_acquire` `current_schema()`. 
+- **Database authentication: `pg_hba.conf`.** PostgreSQL configured `host all all <server-ip>/32
+  trust` (server reachable only from its own host/firewalled; `hostssl` preferred where TLS is
+  available; **never `trust all all 0.0.0.0/0`**). Because trust has no per-role DB password, a
+  process able to reach the server IP could connect as any role — per-user roles are then
+  app-level defence-in-depth; `BT_PROVISION_DB_URL`, `bt_auth`, `BT_DB_URL`, `BT_ADMIN_*` secrets
+  stay secret, from files not inline. **MariaDB has the same shape** (`CREATE USER`+`CREATE
+  ROLE`, `GRANT … ON <db>.*`, `SET DEFAULT ROLE`, no password + host trust for the server IP,
+  per-tenant database); exact `pg_hba`-equivalent (`host`/`auth_socket`/TLS) differs and is
+  settled on MariaDB. 
+- **Lifecycle.** app-role change re-applies grants; disable → `NOLOGIN` + revoke sessions;
+  delete → `REVOKE` + `DROP ROLE`; brewery delete → drop role + `DROP SCHEMA`; transfer admin →
+  `OWNER TO`. 
+- **Passwords are unchanged.** This is the *database* role; **application login stays Argon2id
+  server-side** (`account.password_hash`; never MD5/SHA; never plaintext; constant-time verify;
+  `verify_absent`; rehash). Client does not send a pre-hashed password. SQLite has no database
+  roles; no-auth single-user is unaffected.
 
 **Assert what cannot be prevented.** The pool cache is bookkeeping, and bookkeeping can be wrong.
 
@@ -1523,7 +1675,7 @@ keeps the ceiling where *Costs* below already puts it.
   `PRAGMA database_list` on SQLite. Always on in debug and test builds, sampled in release. This
   is the check that catches a recycled PostgreSQL connection carrying another tenant's
   `search_path` — the hazard the "pin it in the DSN, never `SET` at runtime" rule exists for.
-- *A canary that is not a table.* `COMMENT ON SCHEMA bt_u_<key> IS '<key>'` on PostgreSQL is free
+- *A canary that is not a table.* `COMMENT ON SCHEMA bt_b_<key> IS '<key>'` on PostgreSQL is free
   and invisible to the desktop application; SQLite has the filename, which serves the same
   purpose. A namespace that cannot name itself is not opened.
 
@@ -1608,7 +1760,10 @@ exactly as long as the container.
 ```toml
 [database]
 url = "postgres://brewtarget@db/brewtarget"     # BT_DB_URL
-auth_url = "sqlite:///data/auth.sqlite"         # BT_AUTH_DB_URL
+# auth_url is OPTIONAL.  When omitted on PostgreSQL/MariaDB, auth auto-derives `bt_auth`
+#   on the same server with the same credentials (schema `bt_auth` / database `bt_auth`).
+#   SQLite is not a derived default; no `auth.sql`.  re-namespaces explicitly; explicit wins. 
+auth_url = "postgres://brewtarget@db/brewtarget?options=-c%20search_path%3Dbt_auth"  # BT_AUTH_DB_URL
 provision_url = "postgres://ddl@db/brewtarget"  # BT_PROVISION_DB_URL
 
 [server]
@@ -1739,9 +1894,11 @@ The rest of this list is what those steps consist of.
 - The identifier choke-point: slugging a brewery's name, key generation,
   `^bt_b_[a-z0-9_]{1,24}_[0-9a-f]{8}$` validation, and per-dialect quoting, all in one module
   with no other call path to DDL.
-- `TenantPool` LRU cache, bounded pools, strict keying, PostgreSQL `search_path`
-  pinned in the DSN.
-- Separate provisioning role (`BT_PROVISION_DB_URL`) and runtime role (`BT_DB_URL`).
+- `TenantPool` LRU cache, bounded pools, strict keying `(namespace, db_role)`, PostgreSQL
+  `search_path` pinned in the DSN.
+- Database roles not one: provisioning (`BT_PROVISION_DB_URL`, DDL only, never requests),
+  master runtime (`BT_DB_URL`, `superuser`-only requests, DML), auth (`BT_AUTH_DB_URL` → `bt_auth`,
+  never granted), **and one generated per-user role per account.**
 - `tenant` table in the auth store; provisioning as a background job with
   `provisioning` / `ready` / `failed` / `deleting` states.
 - Per-tenant migration lock (`pg_advisory_lock` / `GET_LOCK` / SQLite file lock).
@@ -1753,8 +1910,10 @@ The rest of this list is what those steps consist of.
   and private constructors, so `Store::connect` is unreachable from `bt-api`.
 - The key check on every query, and the `before_acquire` namespace check (`current_schema()` /
   `DATABASE()` / `PRAGMA database_list`), on in debug and test builds and sampled in release.
-- One database role per tenant on PostgreSQL and MariaDB, generated at provisioning time and
-  held in the auth store, granted only on that tenant's own namespace.
+- **Per-user database roles** on PostgreSQL and MariaDB, generated at provisioning time and
+  held in the auth store (`db_role`, no secret), granted only on that user's own brewery
+  namespace, in `Owner`/`Brewer`/`Viewer`; **one `Owner` per brewery**; `LOGIN` no password +
+  `pg_hba` trust server-IP; **not** `SET ROLE`.
 - `COMMENT ON SCHEMA` carrying the key, checked when a namespace is opened.
 - Multi-tenant SQLite is implemented on every path — provision, open, migrate, export, drop —
   and warned about: a startup warning naming the enforcement it cannot provide and recommending
@@ -1762,8 +1921,12 @@ The rest of this list is what those steps consist of.
   refusal. `BT_TENANT_POOL_MAX` is documented as a file-handle budget, and the server checks
   `RLIMIT_NOFILE` against it at startup rather than discovering the ceiling under load.
 - **Preferences become per-account.** `AppState::Preferences` is server-global today and lives
-  in one rewritten file under the state directory; under tenancy it belongs to the account
-  making the request. The same goes for any other per-brewer state the state directory holds.
+  in one rewritten file under the state directory; it moves into `bt_auth.preference`, one JSON
+  row per account, keyed by `account.id` and reached through the auth pool — never a tenant
+  predicate and never a brewing table (Appendix A, *Preferences*). The per-computer appearance
+  cookie (`bt_appearance`) stays a browser concern and is not stored server-side. Any other
+  per-brewer state the state directory holds moves the same way, or is deleted if the account is
+  deleted.
 - Background jobs — provisioning, migration, snapshotting — take a `TenantKey` as an argument
   and never capture a handle.
 - Ordering: the session layer runs **before** the version and lock guards, which take the

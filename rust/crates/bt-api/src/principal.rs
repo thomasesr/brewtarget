@@ -127,8 +127,13 @@ impl Principal {
 /// the same in both.  The standalone build reads none of it.
 #[derive(Debug, Clone)]
 pub struct AuthSettings {
-    /// Where accounts, sessions and the audit log live.  Its own database, never the brewing one.
+    /// Where accounts, sessions and the audit log live.  Its own `bt_auth` namespace, never the
+    /// brewing one; on PostgreSQL/MariaDB inside the same server as brewing (PLAN.md Appendix A).
     pub database_url: String,
+    /// DDL credential for creating `bt_auth` (`BT_PROVISION_DB_URL`); falls back to `database_url`.
+    pub provision_database_url: Option<String>,
+    /// Which backend the *brewing* store is on (not auth); used for brewery `backend` records.
+    pub brewing_database_url: Option<String>,
     /// Whether the session cookie may travel over plain HTTP.
     ///
     /// Off, except for local development: a cookie without `Secure` is a cookie anyone on the
@@ -173,9 +178,22 @@ struct AuthorityInner {
 /// to every question.
 #[cfg(feature = "auth")]
 pub async fn authority(settings: &AuthSettings) -> Result<Authority, crate::ApiError> {
-    let store = bt_auth::AuthStore::connect(&settings.database_url)
-        .await
-        .map_err(|error| crate::ApiError::Internal(format!("the auth store would not open: {error}")))?;
+    let store = bt_auth::AuthStore::connect_creating(
+        &settings.database_url,
+        settings.provision_database_url.as_deref(),
+        bt_auth::AUTH_NAMESPACE,
+    )
+    .await
+    .map_err(|error| crate::ApiError::Internal(format!("the auth store would not open: {error}")))?
+    .with_brewing_backend(
+        settings
+            .brewing_database_url
+            .as_deref()
+            .and_then(|url| bt_auth::brewery::Backend::of_url(url).ok())
+            .unwrap_or_else(|| {
+                bt_auth::brewery::Backend::of_url(&settings.database_url).unwrap_or(bt_auth::brewery::Backend::Sqlite)
+            }),
+    );
     let version = store
         .prepare()
         .await
@@ -238,6 +256,18 @@ impl Authority {
         &self.inner.store
     }
 
+    /// Per-user `bt_auth.preference.settings` JSON, or `None`. no-auth -> `None`.
+    pub async fn preferences_json(&self, user_id: i64) -> Option<String> {
+        bt_auth::preference::get(&self.inner.store, user_id).await.ok().flatten()
+    }
+
+    /// Upsert per-user `settings` JSON.
+    pub async fn set_preferences_json(&self, user_id: i64, settings: &str) -> Result<(), crate::ApiError> {
+        bt_auth::preference::set(&self.inner.store, user_id, settings)
+            .await
+            .map_err(|e| crate::ApiError::Internal(format!("could not save the preferences: {e}")))
+    }
+
     /// Whether the cookie this server sets carries `Secure`.
     pub fn secure_cookie(&self) -> bool {
         !self.inner.allow_insecure_cookie
@@ -259,6 +289,16 @@ impl Authority {
     /// Never: there are no accounts to make.
     pub async fn needs_setup(&self) -> bool {
         false
+    }
+
+    /// No auth store in this build. (no-auth has no `bt_auth`, no per-user preferences.)
+    pub async fn preferences_json(&self, _user_id: i64) -> Option<String> {
+        None
+    }
+
+    /// no-auth: nothing to persist.
+    pub async fn set_preferences_json(&self, _user_id: i64, _settings: &str) -> Result<(), crate::ApiError> {
+        Ok(())
     }
 
     pub fn secure_cookie(&self) -> bool {
@@ -614,8 +654,9 @@ pub async fn guard(
     // and it is put in scope for the duration of the handler.
     let bound = resolve_bound(&state, &principal).await;
 
+    let account = principal.account_id();
     parts.extensions.insert(principal);
-    crate::tenant::scope(bound, next.run(axum::extract::Request::from_parts(parts, body))).await
+    crate::tenant::scope_for(account, bound, next.run(axum::extract::Request::from_parts(parts, body))).await
 }
 
 /// Start the work that keeps the auth store from growing for ever.

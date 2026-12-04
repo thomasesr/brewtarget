@@ -69,7 +69,7 @@ async fn full(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<J
 /// Everything the recipe screen shows: gravity, colour, bitterness, alcohol, volumes.
 async fn calculated(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<Calculated>> {
     let recipe = load(&state, id).await?;
-    let preferences = state.preferences();
+    let preferences = state.preferences().await;
     Ok(Json(bt_calc::recipe::calculate_recipe(&recipe, preferences.color_formula, preferences.ibu)))
 }
 
@@ -105,7 +105,7 @@ pub struct Brewday {
 /// The instruction sheet for brewing a recipe.
 async fn brewday(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<Json<Brewday>> {
     let recipe = load(&state, id).await?;
-    let preferences = state.preferences();
+    let preferences = state.preferences().await;
 
     // The instructions the recipe carries, where it carries any; otherwise the ones the
     // recipe implies.  `Recipe::generateInstructions` is how the Qt application fills a brew
@@ -182,7 +182,7 @@ async fn remove(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult
     if recipe.is_locked() {
         return Err(ApiError::Locked(format!("recipe {id} is locked")));
     }
-    let cascade = state.preferences().delete_snapshots;
+    let cascade = state.preferences().await.delete_snapshots;
     bt_store::recipes::delete(&state.store()?, id, cascade).await?;
     Ok(axum::http::StatusCode::NO_CONTENT)
 }
@@ -247,7 +247,7 @@ async fn brew(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<J
         // A locked recipe is a record; brew a copy of it rather than adding to it.
         return Err(ApiError::Locked(format!("recipe {id} is locked")));
     }
-    let preferences = state.preferences();
+    let preferences = state.preferences().await;
 
     // Seeded here, where `bt-calc` lives: the log starts out saying what the recipe expects, so
     // the brewer corrects the readings that came out differently.
@@ -286,7 +286,7 @@ async fn copy(State(state): State<AppState>, Path(id): Path<i32>) -> ApiResult<J
 /// The generated `/api/recipe` returns every row; this one hides the superseded versions (the
 /// snapshots newer recipes descend from) unless "show snapshots by default" is chosen.
 async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<RecipeRow>>> {
-    let show_snapshots = state.preferences().show_snapshots;
+    let show_snapshots = state.preferences().await.show_snapshots;
     Ok(Json(bt_store::recipes::list(&state.store()?, show_snapshots).await?))
 }
 

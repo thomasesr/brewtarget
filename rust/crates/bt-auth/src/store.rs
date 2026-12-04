@@ -19,9 +19,16 @@ use bt_store::{Store, dispatch};
 
 use crate::AuthError;
 
+/// The namespace `bt_auth` lives in, inside the brewing server (PLAN.md Appendix A).
+pub const AUTH_NAMESPACE: &str = "bt_auth";
+
 /// A handle on the database that holds accounts, sessions and the audit log.
 #[derive(Debug, Clone)]
-pub struct AuthStore(Store);
+pub struct AuthStore {
+    store: Store,
+    /// Which backend the *brewing* store is on; used for brewery `backend`, not auth dialect.
+    brewing_backend: Option<crate::brewery::Backend>,
+}
 
 impl AuthStore {
     /// Connect to `url`, choosing the backend from its scheme.
@@ -35,11 +42,41 @@ impl AuthStore {
     /// `search_path` or a default database settled at connect time rather than with a `SET`
     /// afterwards.
     pub async fn connect(url: &str) -> Result<Self, AuthError> {
-        Ok(AuthStore(Store::connect(&creating_if_missing(url)).await?))
+        Ok(AuthStore { store: Store::connect(&creating_if_missing(url)).await?, brewing_backend: None })
+    }
+
+    /// Connect, first bringing the `bt_auth` namespace into being.
+    ///
+    /// PLAN.md Appendix A: on PostgreSQL the auth store is a schema `bt_auth`, on MariaDB a
+    /// database `bt_auth`, **inside the same server** as brewing, standing beside tenant
+    /// namespaces and never inside one. Schema work runs on a **separate admin connection**
+    /// (`admin`, e.g. `BT_PROVISION_DB_URL`, falling back to `url`) that is *not* pinned to
+    /// `bt_auth`, and `CREATE SCHEMA` / `CREATE DATABASE` runs **before** connecting into it —
+    /// on MariaDB connecting into a database that does not exist fails. SQLite has no namespace;
+    /// the file is made. Nothing is `SET` at runtime; the namespace is settled at connect time.
+    ///
+    /// `namespace` is the (already validated) `bt_auth` name. It is a constant, not user input.
+    pub async fn connect_creating(url: &str, admin: Option<&str>, namespace: &str) -> Result<Self, AuthError> {
+        let dialect = dialect_of_url(url);
+        if dialect != Dialect::Sqlite {
+            let admin_url = admin_url(url, admin, dialect, namespace);
+            let admin_store = Store::connect(&admin_url).await?;
+            let ns = bt_schema::Namespace::named(namespace)
+                .map_err(|error| AuthError::Internal(format!("bad auth namespace {namespace:?}: {error}")))?;
+            admin_store.create_namespace(&ns).await?;
+        }
+        // `url` must already pin `namespace` (search_path / database); we do not SET it.
+        Ok(AuthStore { store: Store::connect(&creating_if_missing(url)).await?, brewing_backend: None })
     }
 
     pub fn dialect(&self) -> Dialect {
-        self.0.dialect()
+        self.store.dialect()
+    }
+
+    /// Set which backend the *brewing* store is on (for brewery `backend` records).
+    pub fn with_brewing_backend(mut self, backend: crate::brewery::Backend) -> Self {
+        self.brewing_backend = Some(backend);
+        self
     }
 
     /// The pool underneath, for the modules in this crate.
@@ -48,7 +85,7 @@ impl AuthStore {
     /// auth database, or pass this pool to a `bt-store` repository.  Appendix B closes that door
     /// in both directions, and in a single process the type system is what holds it shut.
     pub(crate) fn store(&self) -> &Store {
-        &self.0
+        &self.store
     }
 
     /// Bring the auth store up to the current version, creating it if it is empty.
@@ -102,7 +139,7 @@ impl AuthStore {
     /// this step can make -- the library itself is one database, the one they have been using,
     /// and step four is where a brewery's namespace becomes a real place.
     async fn give_every_account_a_brewery(&self) -> Result<(), AuthError> {
-        let existing: Vec<(i64, String)> = dispatch!(self.0, |pool| {
+        let existing: Vec<(i64, String)> = dispatch!(self.store, |pool| {
             sqlx::query_as("SELECT id, username FROM account WHERE brewery_id IS NULL ORDER BY id")
                 .fetch_all(pool)
                 .await
@@ -112,11 +149,12 @@ impl AuthStore {
         }
 
         // Whatever the brewing data is in now is what these breweries are in.
-        let backend = match self.dialect() {
+        // brewery `backend` is which DB the **brewing** store is on, NOT the auth dialect.
+        let backend = self.brewing_backend.unwrap_or(match self.dialect() {
             Dialect::Sqlite => crate::brewery::Backend::Sqlite,
             Dialect::Postgresql => crate::brewery::Backend::Postgres,
             Dialect::Mariadb => crate::brewery::Backend::Mariadb,
-        };
+        });
         for (account_id, username) in &existing {
             let brewery = crate::brewery::create(self, username, backend).await?;
             crate::brewery::place_account(self, *account_id, brewery.id).await?;
@@ -137,7 +175,9 @@ impl AuthStore {
     /// and that error *is* the answer: there is nothing here yet.  Asking the three backends
     /// what tables they have takes three different questions; asking this one takes none.
     async fn version(&self) -> u32 {
-        let found: Result<(i64,), sqlx::Error> = dispatch!(self.0, |pool| {
+        // `version` is `int` (int4) on PostgreSQL, not `int8`; reading it into i64 would
+        // silently read 0 and re-run migration 1. (COUNT(*) elsewhere is int8.)
+        let found: Result<(i32,), sqlx::Error> = dispatch!(self.store, |pool| {
             sqlx::query_as("SELECT version FROM auth_schema_version").fetch_one(pool).await
         });
         found.map(|(version,)| version as u32).unwrap_or(0)
@@ -149,18 +189,20 @@ impl AuthStore {
     /// error, and that error is the answer.  `recipe` is the table to ask about because it is in
     /// every schema version the port supports, including the oldest one a migration starts from.
     async fn holds_brewing_data(&self) -> bool {
-        dispatch!(self.0, |pool| { sqlx::query_as::<_, (i64,)>("SELECT COUNT(*) FROM recipe").fetch_one(pool).await })
-            .is_ok()
+        dispatch!(self.store, |pool| {
+            sqlx::query_as::<_, (i64,)>("SELECT COUNT(*) FROM recipe").fetch_one(pool).await
+        })
+        .is_ok()
     }
 
     async fn set_version(&self, version: u32) -> Result<(), AuthError> {
-        let sql = self.0.placeholders("UPDATE auth_schema_version SET version = ?");
-        dispatch!(self.0, |pool| { sqlx::query(&sql).bind(i64::from(version)).execute(pool).await.map(|_| ()) })?;
+        let sql = self.store.placeholders("UPDATE auth_schema_version SET version = ?");
+        dispatch!(self.store, |pool| { sqlx::query(&sql).bind(i64::from(version)).execute(pool).await.map(|_| ()) })?;
         Ok(())
     }
 
     async fn execute(&self, statement: &str) -> Result<(), AuthError> {
-        dispatch!(self.0, |pool| { sqlx::query(statement).execute(pool).await.map(|_| ()) })?;
+        dispatch!(self.store, |pool| { sqlx::query(statement).execute(pool).await.map(|_| ()) })?;
         Ok(())
     }
 }
@@ -173,6 +215,65 @@ impl AuthStore {
 /// has already been set up.
 fn creating_if_missing(url: &str) -> String {
     if url.starts_with("sqlite:") && !url.contains('?') { format!("{url}?mode=rwc") } else { url.to_owned() }
+}
+
+/// Backend named by a URL scheme.
+fn dialect_of_url(url: &str) -> Dialect {
+    match url.split(':').next().unwrap_or_default().to_ascii_lowercase().as_str() {
+        "postgres" | "postgresql" => Dialect::Postgresql,
+        "mysql" | "mariadb" => Dialect::Mariadb,
+        _ => Dialect::Sqlite,
+    }
+}
+
+/// Admin URL for schema work: `provision` if given; not pinned to `namespace`.
+fn admin_url(url: &str, provision: Option<&str>, dialect: Dialect, namespace: &str) -> String {
+    if let Some(provision) = provision {
+        return provision.to_owned();
+    }
+    match dialect {
+        // PostgreSQL `options` pinning `search_path=<ns>` must not apply to the admin connect;
+        // the schema may not exist yet. CREATE SCHEMA names it explicitly.
+        Dialect::Postgresql => strip_query_param(url, "options"),
+        // MariaDB must connect to an existing database; `CREATE DATABASE` names `<ns>`.
+        // Drop a `<ns>` database component (e.g. a derived `.../<ns>` URL) back to no database.
+        Dialect::Mariadb => un_database(url, namespace),
+        Dialect::Sqlite => url.to_owned(),
+    }
+}
+
+fn strip_query_param(url: &str, key: &str) -> String {
+    let (head, query) = match url.split_once('?') {
+        Some((h, q)) => (h, q),
+        None => return url.to_owned(),
+    };
+    let kept: Vec<&str> = query.split('&').filter(|kv| !kv.starts_with(&format!("{key}="))).collect();
+    if kept.is_empty() { head.to_owned() } else { format!("{head}?{}", kept.join("&")) }
+}
+
+fn un_database(url: &str, namespace: &str) -> String {
+    let Some((scheme, rest)) = url.split_once("://") else { return url.to_owned() };
+    let (head, query) = match rest.split_once('?') {
+        Some((h, q)) => (h, Some(q)),
+        None => (rest, None),
+    };
+    let (authority, path) = match head.split_once('/') {
+        Some((a, p)) => (a, p),
+        None => (head, ""),
+    };
+    let _ = path;
+    // if currently pointed at `<ns>`, drop it; otherwise keep any database (it exists) for admin
+    let target = if path == namespace { "" } else { path };
+    let mut out = format!("{scheme}://{authority}");
+    if !target.is_empty() {
+        out.push('/');
+        out.push_str(target);
+    }
+    if let Some(q) = query {
+        out.push('?');
+        out.push_str(q);
+    }
+    out
 }
 
 #[cfg(test)]
@@ -249,5 +350,28 @@ mod tests {
         // Anything already said about the mode is left alone, and so is every other backend.
         assert_eq!(super::creating_if_missing("sqlite://a.sqlite?mode=ro"), "sqlite://a.sqlite?mode=ro");
         assert_eq!(super::creating_if_missing("postgres://host/db"), "postgres://host/db");
+    }
+}
+
+#[cfg(test)]
+mod pg_it {
+    /// Run with `BT_TEST_POSTGRES_URL=postgres://user:pw@host/db`. `bt_auth` schema + full
+    /// migration chain on real PostgreSQL; idempotent.
+    #[tokio::test]
+    #[ignore]
+    async fn bt_auth_schema_on_postgres() {
+        let Ok(url) = std::env::var("BT_TEST_POSTGRES_URL") else { return };
+        // derive bt_auth namespace if caller passed a bare brewing url
+        let scheme = url.split(':').next().unwrap_or_default();
+        let auth_url = if scheme.starts_with("postgres") {
+            let sep = if url.contains('?') { '&' } else { '?' };
+            format!("{url}{sep}options=-c%20search_path%3Dbt_auth")
+        } else {
+            url.clone()
+        };
+        let auth =
+            crate::AuthStore::connect_creating(&auth_url, None, crate::AUTH_NAMESPACE).await.expect("connect+create");
+        assert_eq!(auth.prepare().await.expect("prepare"), crate::schema::LATEST_VERSION);
+        assert_eq!(auth.prepare().await.expect("prepare again"), crate::schema::LATEST_VERSION);
     }
 }

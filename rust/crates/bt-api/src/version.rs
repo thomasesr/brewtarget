@@ -66,7 +66,7 @@ async fn snapshot_if_needed(state: &AppState, recipe_id: i32) -> Option<i32> {
 
 /// The guard itself.
 pub async fn version_guard(state: State<AppState>, request: Request, next: Next) -> Response {
-    if !state.preferences().versioning {
+    if !state.preferences().await.versioning {
         return next.run(request).await;
     }
     if !matches!(*request.method(), Method::PUT | Method::POST | Method::DELETE) {

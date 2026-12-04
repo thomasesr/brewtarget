@@ -9,14 +9,14 @@
 
 //! The look of the interface.
 //!
-//! Two independent choices, both kept in the preferences beside the units and formulae: the
-//! Four choices, all kept in the preferences beside the units and formulae: the *language*
-//! the interface is read in, the *theme*
-//! (`modern` or `classic`, the widget styling), the *mode* (`system`, `light` or `dark`, the
-//! palette) and the *scale* (how large the classic frame is drawn, for a screen the Qt
-//! application's fixed sizes do not suit).  The first two are applied as `data-theme` and
-//! `data-mode` attributes on the document root; the scale is a `--bt-scale` custom property on
-//! it.  The stylesheet keys off all three.
+//! The *theme* (`modern` or `classic`, the widget styling), the *mode* (`system`, `light` or
+//! `dark`, the palette) and the *scale* (how large the classic frame is drawn, for a screen the
+//! Qt application's fixed sizes do not suit) are **per-computer**, kept in the `bt_appearance`
+//! cookie and applied by the browser.  The *language* and the *decimal separator* are
+//! **per-account**, read from `bt_auth` over `/api/preferences`; this module reads both and
+//! wires the setters to where each one belongs.  The theme and mode are applied as `data-theme`
+//! and `data-mode` attributes on the document root; the scale is a `--bt-scale` custom property
+//! on it.  The stylesheet keys off all three.
 
 use dioxus::prelude::*;
 
@@ -75,14 +75,16 @@ impl ThemeState {
     pub fn set_theme(&self, client: &Client, value: &str) {
         let mut theme = self.theme;
         theme.set(value.to_owned());
-        persist(client, "theme", value);
+        write_appearance_cookie(&self.theme(), &self.mode(), *self.scale.read());
+        let _ = client;
     }
 
     pub fn set_scale(&self, client: &Client, value: f64) {
         let value = value.clamp(MIN_SCALE, MAX_SCALE);
         let mut scale = self.scale;
         scale.set(value);
-        persist_number(client, "scale", value);
+        write_appearance_cookie(&self.theme(), &self.mode(), value);
+        let _ = client;
     }
 
     pub fn language(&self) -> String {
@@ -116,7 +118,8 @@ impl ThemeState {
     pub fn set_mode(&self, client: &Client, value: &str) {
         let mut mode = self.mode;
         mode.set(value.to_owned());
-        persist(client, "mode", value);
+        write_appearance_cookie(&self.theme(), value, *self.scale.read());
+        let _ = client;
     }
 
     /// Flip light to dark or dark to light, resolving `system` against the OS first.
@@ -150,11 +153,6 @@ fn persist(client: &Client, key: &str, value: &str) {
     amend(client, key, json!(value));
 }
 
-/// Write one numeric preference, keeping the rest.
-fn persist_number(client: &Client, key: &str, value: f64) {
-    amend(client, key, json!(value));
-}
-
 /// Send one named choice to the server.
 fn amend(client: &Client, key: &str, value: serde_json::Value) {
     let client = client.clone();
@@ -163,6 +161,58 @@ fn amend(client: &Client, key: &str, value: serde_json::Value) {
     spawn(async move {
         let _ = client.amend_preferences(&changes).await;
     });
+}
+
+/// Appearance cookie name. NOT `bt_session`. Per-computer; not sent for auth.
+pub const APPEARANCE_COOKIE: &str = "bt_appearance";
+
+/// (`theme`,`mode`,`scale`) read from `document.cookie`. wasm32 only; defaults otherwise.
+fn read_appearance_cookie() -> (String, String, f64) {
+    #[cfg(target_arch = "wasm32")]
+    if let Some(window) = web_sys::window()
+        && let Some(document) = window.document()
+        && let Ok(cookie_val) = js_sys::Reflect::get(document.as_ref(), &wasm_bindgen::JsValue::from_str("cookie"))
+        && let Some(cookies) = cookie_val.as_string()
+    {
+        for part in cookies.split(';') {
+            let part = part.trim();
+            if let Some(rest) = part.strip_prefix(&format!("{APPEARANCE_COOKIE}=")) {
+                let raw = js_sys::decode_uri_component(rest)
+                    .ok()
+                    .and_then(|s| s.as_string())
+                    .unwrap_or_else(|| rest.to_owned());
+                if let Ok(serde_json::Value::Object(map)) = serde_json::from_str::<serde_json::Value>(&raw) {
+                    return (
+                        map.get("theme").and_then(serde_json::Value::as_str).unwrap_or("modern").to_owned(),
+                        map.get("mode").and_then(serde_json::Value::as_str).unwrap_or("system").to_owned(),
+                        map.get("scale").and_then(serde_json::Value::as_f64).unwrap_or(1.0).clamp(MIN_SCALE, MAX_SCALE),
+                    );
+                }
+            }
+        }
+    }
+    ("modern".to_owned(), "system".to_owned(), 1.0)
+}
+
+/// Write `bt_appearance`. `SameSite=Lax; Path=/; Max-Age=...[; Secure]` like the session cookie;
+/// NOT `HttpOnly` because the browser itself must read/apply appearance; not a secret; not auth.
+fn write_appearance_cookie(theme: &str, mode: &str, scale: f64) {
+    #[cfg(target_arch = "wasm32")]
+    if let Some(window) = web_sys::window()
+        && let Some(document) = window.document()
+    {
+        let value = serde_json::json!({ "theme": theme, "mode": mode, "scale": scale }).to_string();
+        let encoded = js_sys::encode_uri_component(&value);
+        let secure = if window.location().protocol().ok().as_deref() == Some("https:") { "; Secure" } else { "" };
+        let cookie = format!("{APPEARANCE_COOKIE}={encoded}; SameSite=Lax; Path=/; Max-Age=31536000{secure}");
+        let _ = js_sys::Reflect::set(
+            document.as_ref(),
+            &wasm_bindgen::JsValue::from_str("cookie"),
+            &wasm_bindgen::JsValue::from_str(&cookie),
+        );
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = (theme, mode, scale);
 }
 
 /// Put the choice on the document root.  `system` leaves the mode attribute off, so the
@@ -230,12 +280,16 @@ pub fn ThemeProvider() -> Element {
     let mut language = use_signal(|| "system".to_owned());
     let mut separator = use_signal(|| "language".to_owned());
 
+    // Appearance (`theme`/`mode`/`scale`) is a PER-COMPUTER cookie, NOT server `bt_auth`.
+    // `language`/`decimal_separator` are per-user in `bt_auth` (`/api/preferences`).
+    let saved = read_appearance_cookie();
+    use_effect(move || {
+        theme.set(saved.0.clone());
+        mode.set(saved.1.clone());
+        scale.set(saved.2);
+    });
     use_effect(move || {
         if let Some(Ok(prefs)) = &*prefs.read_unchecked() {
-            theme.set(prefs.get("theme").and_then(serde_json::Value::as_str).unwrap_or("modern").to_owned());
-            mode.set(prefs.get("mode").and_then(serde_json::Value::as_str).unwrap_or("system").to_owned());
-            scale
-                .set(prefs.get("scale").and_then(serde_json::Value::as_f64).unwrap_or(1.0).clamp(MIN_SCALE, MAX_SCALE));
             language.set(prefs.get("language").and_then(serde_json::Value::as_str).unwrap_or("system").to_owned());
             separator.set(
                 prefs.get("decimal_separator").and_then(serde_json::Value::as_str).unwrap_or("language").to_owned(),

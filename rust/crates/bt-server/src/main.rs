@@ -73,6 +73,8 @@ async fn main() -> anyhow::Result<()> {
     // answers "the local brewer" to every question, so this file never learns which build it is.
     let authority = bt_api::principal::authority(&bt_api::AuthSettings {
         database_url: config.auth_database_url.clone(),
+        provision_database_url: config.provision_database_url.clone(),
+        brewing_database_url: config.database_url.clone(),
         allow_insecure_cookie: config.dev_insecure,
         trust_proxy: config.trust_proxy,
     })

@@ -38,6 +38,8 @@ async fn served(state: AppState, label: &str) -> axum::Router {
     std::fs::File::create(&auth).expect("create the auth database file");
     let settings = bt_api::AuthSettings {
         database_url: format!("sqlite://{}", auth.display()),
+        provision_database_url: None,
+        brewing_database_url: None,
         allow_insecure_cookie: true,
         trust_proxy: false,
     };

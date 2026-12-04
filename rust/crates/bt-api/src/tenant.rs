@@ -33,6 +33,7 @@ pub enum Bound {
 
 tokio::task_local! {
     static CURRENT: Bound;
+    static ACCOUNT: Option<i64>;
 }
 
 /// The store bound to this request, if the guard bound one.
@@ -56,4 +57,14 @@ pub fn current_namespace() -> Option<String> {
 /// Run the rest of a request with `bound` in scope.
 pub async fn scope<F: std::future::Future>(bound: Bound, work: F) -> F::Output {
     CURRENT.scope(bound, work).await
+}
+
+/// Run `work` bound to `bound` and `account` (`Principal::account_id`, never from client).
+pub async fn scope_for<F: std::future::Future>(account: Option<i64>, bound: Bound, work: F) -> F::Output {
+    ACCOUNT.scope(account, CURRENT.scope(bound, work)).await
+}
+
+/// The authenticated account id (`user_id`) for per-user preferences, if any.
+pub fn current_account() -> Option<i64> {
+    ACCOUNT.try_with(Clone::clone).ok().flatten()
 }

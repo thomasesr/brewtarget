@@ -55,6 +55,15 @@ impl Inner {
 #[derive(Clone)]
 pub struct AppState {
     inner: Arc<Inner>,
+    /// Serialises the read-merge-write in `PATCH /api/preferences`.
+    ///
+    /// The whole preference set is one JSON document, so two concurrent amends would otherwise
+    /// each read the old document, change their own key, and write the whole thing back — the
+    /// second silently undoing the first.  Held only around that merge, and process-wide rather
+    /// than per account because it is cheap and a brewer's edits are rare.  A deployment with
+    /// more than one server process would need the merge itself to be atomic in the database;
+    /// today it is one process.
+    preferences_lock: Arc<tokio::sync::Mutex<()>>,
 }
 
 struct Inner {
@@ -87,13 +96,6 @@ struct Inner {
     /// Where what the brewer has chosen is kept.  Written, so it must not be the content
     /// directory -- that is part of the installation, and in a container it is read-only.
     state_directory: std::path::PathBuf,
-    /// Held while the preferences are read, changed and written back.
-    ///
-    /// They live in one file that is rewritten whole, so two requests changing different
-    /// choices at the same time would each write what they had read -- and the one that
-    /// finished second would put back the other's old value.  Taking this first makes the
-    /// read and the write one step.
-    preferences_lock: tokio::sync::Mutex<()>,
 }
 
 impl AppState {
@@ -120,8 +122,8 @@ impl AppState {
                 authority: crate::principal::unconfigured(),
                 data_directory: data_directory.into(),
                 state_directory: state_directory.into(),
-                preferences_lock: tokio::sync::Mutex::default(),
             }),
+            preferences_lock: Arc::new(tokio::sync::Mutex::new(())),
         }
     }
 
@@ -140,8 +142,8 @@ impl AppState {
                 authority: Some(authority),
                 data_directory: inner.data_directory.clone(),
                 state_directory: inner.state_directory.clone(),
-                preferences_lock: tokio::sync::Mutex::default(),
             }),
+            preferences_lock: self.preferences_lock,
         }
     }
 
@@ -161,8 +163,8 @@ impl AppState {
                 authority: crate::principal::unconfigured(),
                 data_directory: data_directory.into(),
                 state_directory: state_directory.into(),
-                preferences_lock: tokio::sync::Mutex::default(),
             }),
+            preferences_lock: Arc::new(tokio::sync::Mutex::new(())),
         }
     }
 
@@ -201,11 +203,6 @@ impl AppState {
         self.inner.authority.as_ref()
     }
 
-    /// Take the preferences file for a read-change-write, releasing it when the guard drops.
-    pub async fn preferences_guard(&self) -> tokio::sync::MutexGuard<'_, ()> {
-        self.inner.preferences_lock.lock().await
-    }
-
     /// The store this request should act on.
     ///
     /// A result rather than a handle, because there are two ways there may not be one: a server
@@ -221,18 +218,33 @@ impl AppState {
         self.inner.opened().ok_or_else(|| crate::ApiError::Unavailable("this server has no database yet".to_owned()))
     }
 
-    /// What the brewer has chosen, read fresh.
+    /// What the brewer has chosen, read fresh per user from `bt_auth.preference`.
     ///
-    /// Read each time rather than cached, so that changing a preference takes effect on the
-    /// next request without the server being restarted.  It is one small file.
-    pub fn preferences(&self) -> Preferences {
-        let chosen = crate::preferences::Preferences::load(&self.preferences_directory());
+    /// Not a file, not per brewery. `user_id` comes from the authenticated account bound to
+    /// this request (never header/query/cookie). no-auth / unknown -> defaults.
+    pub async fn preferences(&self) -> Preferences {
+        let chosen = self.user_preferences().await;
         Preferences {
             color_formula: chosen.color(),
             ibu: chosen.ibu(),
             versioning: chosen.versioning,
             delete_snapshots: chosen.delete_snapshots,
             show_snapshots: chosen.show_snapshots,
+        }
+    }
+
+    /// Serialise a preference read-merge-write against every other one in this process.
+    pub async fn lock_preferences(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.preferences_lock.lock().await
+    }
+
+    /// Per-user `Preferences` (options) JSON from `bt_auth`, or defaults.
+    pub async fn user_preferences(&self) -> crate::preferences::Preferences {
+        let Some(authority) = self.authority() else { return Default::default() };
+        let Some(user_id) = crate::tenant::current_account() else { return Default::default() };
+        match authority.preferences_json(user_id).await {
+            Some(json) => serde_json::from_str(&json).unwrap_or_default(),
+            None => Default::default(),
         }
     }
 
@@ -244,17 +256,5 @@ impl AppState {
     /// Where what the brewer has chosen is kept.
     pub fn state_directory(&self) -> &std::path::Path {
         &self.inner.state_directory
-    }
-
-    /// Where this request's brewer's preferences are kept.
-    ///
-    /// Per brewery under tenancy: preferences include the interface's theme and language, which
-    /// belong to the person looking at the screen rather than to the server.  The pinned
-    /// single-store mode keeps the old location so an existing installation finds its choices.
-    pub fn preferences_directory(&self) -> std::path::PathBuf {
-        match crate::tenant::current_namespace() {
-            Some(namespace) => self.state_directory().join("preferences").join(namespace),
-            None => self.state_directory().to_path_buf(),
-        }
     }
 }

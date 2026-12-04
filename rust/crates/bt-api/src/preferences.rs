@@ -11,13 +11,15 @@
 
 //! What the brewer has chosen: units, formulae, and how much to credit odd hop additions.
 //!
-//! The Qt application keeps these in `QSettings`, which is a file beside the database rather
-//! than in it.  This keeps them the same way -- a file in the data directory -- because the
-//! schema is frozen and a preference is not brewing data.  Stage 2 moves them to the account,
-//! which is a change of where the file is read from and nothing else.
+//! The Qt application keeps these in `QSettings`, a file beside the database rather than in it.
+//! Here they are **per account, in `bt_auth.preference`**: one JSON `settings` document keyed by
+//! `account.id`, reached through the auth pool and never written into the brewing database.  The
+//! schema is frozen and a preference is not brewing data, so it cannot go in a ported table, and
+//! an ownership column on one is forbidden.  Appearance (`theme`/`mode`/`scale`) is *not* here:
+//! it is the per-computer `bt_appearance` cookie, applied by the browser.  No legacy
+//! `preferences.json` is migrated.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
 
 use axum::extract::State;
 use axum::routing::get;
@@ -62,15 +64,6 @@ pub struct Preferences {
     /// Which character separates a whole number from its fraction: `language` to follow the
     /// language chosen, or `point` or `comma` to say outright.
     pub decimal_separator: String,
-    /// Which look the interface has: `modern` or `classic`.
-    pub theme: String,
-    /// Whether the palette follows the system, or is forced light or dark: `system`, `light`, `dark`.
-    pub mode: String,
-    /// How large the classic frame is drawn, as a multiple of its natural size.  The Qt
-    /// application's sizes are fixed to the desktop it was written for; a browser is shown on
-    /// anything from a laptop to a television, so the brewer sets this to suit the screen.  The
-    /// modern theme is responsive and ignores it.
-    pub scale: f64,
 }
 
 impl Default for Preferences {
@@ -89,9 +82,6 @@ impl Default for Preferences {
             show_snapshots: false,
             language: "system".to_owned(),
             decimal_separator: "language".to_owned(),
-            theme: "modern".to_owned(),
-            mode: "system".to_owned(),
-            scale: 1.0,
         }
     }
 }
@@ -109,35 +99,6 @@ impl Preferences {
     /// The colour formula these amount to.
     pub fn color(&self) -> ColorFormula {
         self.color_formula.parse().unwrap_or_default()
-    }
-
-    /// Where the preferences are kept.
-    pub fn path(data_directory: &Path) -> PathBuf {
-        data_directory.join("preferences.json")
-    }
-
-    /// Read them, falling back to the defaults.
-    ///
-    /// A file that cannot be read or does not parse gives the defaults rather than an error: a
-    /// broken preferences file should not stop the application opening.
-    pub fn load(data_directory: &Path) -> Self {
-        std::fs::read_to_string(Self::path(data_directory))
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default()
-    }
-
-    /// Write them, in one step as far as a reader is concerned.
-    ///
-    /// Written beside the real file and then renamed over it, because `std::fs::write`
-    /// truncates first: a reader arriving in between would find an empty file and fall back to
-    /// the defaults, quietly losing every choice the brewer had made.
-    pub fn save(&self, data_directory: &Path) -> std::io::Result<()> {
-        let text = serde_json::to_string_pretty(self).unwrap_or_default();
-        let path = Self::path(data_directory);
-        let partial = path.with_extension("json.part");
-        std::fs::write(&partial, text)?;
-        std::fs::rename(&partial, &path)
     }
 
     /// Check that every choice names something real.
@@ -159,11 +120,10 @@ impl Preferences {
         if self.color_formula.parse::<ColorFormula>().is_err() {
             return Err(format!("{:?} is not a colour formula", self.color_formula));
         }
-        if !matches!(self.theme.as_str(), "modern" | "classic") {
-            return Err(format!("{:?} is not a theme", self.theme));
-        }
-        if !matches!(self.mode.as_str(), "system" | "light" | "dark") {
-            return Err(format!("{:?} is not a mode", self.mode));
+        // `language` and `decimal_separator` are per-user in `bt_auth`; appearance
+        // (`theme`/`mode`/`scale`) is NOT here -- it is a per-computer cookie.
+        if !matches!(self.decimal_separator.as_str(), "language" | "point" | "comma") {
+            return Err(format!("{:?} is not a decimal separator", self.decimal_separator));
         }
         Ok(())
     }
@@ -171,8 +131,8 @@ impl Preferences {
 
 #[utoipa::path(get, path = "/api/preferences", tag = "preferences",
     responses((status = 200, description = "What the brewer has chosen", body = Preferences)))]
-async fn read(State(state): State<AppState>) -> Json<Preferences> {
-    Json(Preferences::load(&state.preferences_directory()))
+async fn read(State(state): State<AppState>, principal: crate::Principal) -> Json<Preferences> {
+    Json(load_for(&state, &principal).await)
 }
 
 #[utoipa::path(put, path = "/api/preferences", tag = "preferences", request_body = Preferences,
@@ -180,11 +140,14 @@ async fn read(State(state): State<AppState>) -> Json<Preferences> {
         (status = 200, description = "What was stored", body = Preferences),
         (status = 400, description = "A choice naming something that does not exist", body = crate::error::ErrorBody),
     ))]
-async fn write(State(state): State<AppState>, Json(preferences): Json<Preferences>) -> ApiResult<Json<Preferences>> {
+async fn write(
+    State(state): State<AppState>,
+    principal: crate::Principal,
+    Json(preferences): Json<Preferences>,
+) -> ApiResult<Json<Preferences>> {
     preferences.check().map_err(ApiError::BadRequest)?;
-    preferences
-        .save(&state.preferences_directory())
-        .map_err(|error| ApiError::Internal(format!("could not save the preferences: {error}")))?;
+    let _guard = state.lock_preferences().await;
+    save_for(&state, &principal, &preferences).await?;
     Ok(Json(preferences))
 }
 
@@ -196,19 +159,20 @@ async fn write(State(state): State<AppState>, Json(preferences): Json<Preference
     ))]
 /// Change some of the choices and leave the rest alone.
 ///
-/// The interface sets one thing at a time -- the theme from the header, the language from the
-/// options screen -- and the whole file is rewritten each time.  Were the interface to do the
-/// reading and the merging, two of those at once would each send what they had read, and the
-/// slower one would put back the other's old value.  Here the read and the write happen under
-/// one lock, so only the named fields move.
-async fn amend(State(state): State<AppState>, Json(changes): Json<Value>) -> ApiResult<Json<Preferences>> {
+/// The interface sets one thing at a time.  The server reads, merges and writes back, so two
+/// concurrent changes cannot put back each other's old value.  Appearance keys
+/// (`theme`/`mode`/`scale`) are NOT here -- they are a per-computer cookie.
+async fn amend(
+    State(state): State<AppState>,
+    principal: crate::Principal,
+    Json(changes): Json<Value>,
+) -> ApiResult<Json<Preferences>> {
     let Value::Object(changes) = changes else {
         return Err(ApiError::BadRequest("the changes have to be an object".to_owned()));
     };
 
-    let _guard = state.preferences_guard().await;
-
-    let stored = Preferences::load(&state.preferences_directory());
+    let _guard = state.lock_preferences().await;
+    let stored = load_for(&state, &principal).await;
     let Ok(Value::Object(mut columns)) = serde_json::to_value(&stored) else {
         return Err(ApiError::Internal("the preferences could not be read back".to_owned()));
     };
@@ -222,10 +186,26 @@ async fn amend(State(state): State<AppState>, Json(changes): Json<Value>) -> Api
     let amended: Preferences = serde_json::from_value(Value::Object(columns))
         .map_err(|error| ApiError::BadRequest(format!("that is not a choice this takes: {error}")))?;
     amended.check().map_err(ApiError::BadRequest)?;
-    amended
-        .save(&state.preferences_directory())
-        .map_err(|error| ApiError::Internal(format!("could not save the preferences: {error}")))?;
+    save_for(&state, &principal, &amended).await?;
     Ok(Json(amended))
+}
+
+/// Per-user load from `bt_auth.preference` (`user_id`); defaults if no row; no-auth -> defaults.
+async fn load_for(state: &AppState, principal: &crate::Principal) -> Preferences {
+    let Some(authority) = state.authority() else { return Preferences::default() };
+    let Some(user_id) = principal.account_id() else { return Preferences::default() };
+    match authority.preferences_json(user_id).await {
+        Some(json) => serde_json::from_str(&json).unwrap_or_default(),
+        None => Preferences::default(),
+    }
+}
+
+/// Per-user save as one JSON `settings` blob in `bt_auth.preference`. no-auth -> no-op.
+async fn save_for(state: &AppState, principal: &crate::Principal, preferences: &Preferences) -> ApiResult<()> {
+    let Some(authority) = state.authority() else { return Ok(()) };
+    let Some(user_id) = principal.account_id() else { return Ok(()) };
+    let json = serde_json::to_string(preferences).map_err(|e| ApiError::Internal(e.to_string()))?;
+    authority.set_preferences_json(user_id, &json).await
 }
 
 /// The preference routes, for the API description.

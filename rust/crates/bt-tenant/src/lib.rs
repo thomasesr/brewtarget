@@ -21,6 +21,7 @@
 #![forbid(unsafe_code)]
 
 pub mod backup;
+pub mod dbrole;
 pub mod namespace;
 pub mod pools;
 

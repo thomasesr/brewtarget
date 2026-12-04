@@ -62,6 +62,8 @@ pub async fn served(state: AppState, label: &str) -> axum::Router {
         database_url: format!("sqlite://{}", auth.display()),
         // The test client speaks plain HTTP to no socket at all, so a `Secure` cookie would be
         // set and never sent back.
+        provision_database_url: None,
+        brewing_database_url: None,
         allow_insecure_cookie: true,
         trust_proxy: false,
     };

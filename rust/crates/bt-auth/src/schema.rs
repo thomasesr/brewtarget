@@ -74,15 +74,41 @@ fn types(dialect: Dialect) -> Types {
 }
 
 /// The version this crate's tables are at.
-pub const LATEST_VERSION: u32 = 2;
+pub const LATEST_VERSION: u32 = 4;
 
 /// Every statement that brings an empty database up to `version`, in order.
 pub fn migration(dialect: Dialect, version: u32) -> Vec<String> {
     match version {
         1 => version_1(dialect),
         2 => version_2(dialect),
+        3 => version_3(dialect),
+        4 => version_4(dialect),
         _ => Vec::new(),
     }
+}
+
+/// Per-user preferences as one JSON document (`bt_auth`; not `preferences.json`; not brewing).
+fn version_4(dialect: Dialect) -> Vec<String> {
+    let t = types(dialect);
+    let (r, text, at) = (t.id_ref, t.text, t.epoch);
+    vec![format!(
+        "CREATE TABLE preference (
+   user_id    {r} NOT NULL PRIMARY KEY REFERENCES account (id) ON DELETE CASCADE,
+   settings   {text} NOT NULL,
+   updated_at {at} NOT NULL
+)"
+    )]
+}
+
+/// Per-user database role name (PLAN.md Appendix B *Per-user database roles*).
+///
+/// Server-generated, safe-validated, **never derived from username**, and **not secret** — no
+/// database password is stored; the role connects without a password under `pg_hba` trust.  The
+/// name is interpolated into DDL (`CREATE ROLE`, `GRANT`, `OWNER TO`, connection `user=`) and so
+/// is constrained. Nullable because SQLite has no database roles and no-auth builds have none.
+fn version_3(dialect: Dialect) -> Vec<String> {
+    let k = types(dialect).key_text;
+    vec![format!("ALTER TABLE account ADD COLUMN db_role {k}")]
 }
 
 /// Breweries, and the two things an account gains by belonging to one.
@@ -99,7 +125,7 @@ pub fn migration(dialect: Dialect, version: u32) -> Vec<String> {
 fn version_2(dialect: Dialect) -> Vec<String> {
     let t = types(dialect);
     let (id, r, k, at, int) = (t.id, t.id_ref, t.key_text, t.epoch, t.int);
-    vec![
+    let mut out = vec![
         format!(
             "CREATE TABLE brewery (
    id             {id},
@@ -115,9 +141,20 @@ fn version_2(dialect: Dialect) -> Vec<String> {
         ),
         // Nullable, because an account is made before its brewery exists in one case that
         // matters: the first one, where the brewery is made for it.
-        format!("ALTER TABLE account ADD COLUMN brewery_id {r} REFERENCES brewery (id)"),
+    ];
+    // Inline `REFERENCES` is enforced inside CREATE TABLE everywhere, but on MariaDB a
+    // `REFERENCES` clause on `ALTER TABLE ... ADD COLUMN` is accepted and silently ignored;
+    // so MariaDB adds the foreign key as a named constraint afterwards instead.
+    match dialect {
+        Dialect::Mariadb => {
+            out.push(format!("ALTER TABLE account ADD COLUMN brewery_id {r}"));
+            out.push("ALTER TABLE account ADD CONSTRAINT account_brewery_fk FOREIGN KEY (brewery_id) REFERENCES brewery (id)".to_owned());
+        }
+        _ => out.push(format!("ALTER TABLE account ADD COLUMN brewery_id {r} REFERENCES brewery (id)")),
+    }
+    out.extend([
         format!("ALTER TABLE account ADD COLUMN superuser {int} NOT NULL DEFAULT 0"),
-        format!("CREATE INDEX account_brewery ON account (brewery_id)"),
+        "CREATE INDEX account_brewery ON account (brewery_id)".to_owned(),
         // What a brewery is invited into, and what an invitation is.  Here rather than in a
         // later version because the table it points at is made in this one.
         format!(
@@ -134,7 +171,7 @@ fn version_2(dialect: Dialect) -> Vec<String> {
    accepted_by  {r} REFERENCES account (id) ON DELETE SET NULL
 )"
         ),
-        format!("CREATE INDEX invite_brewery ON invite (brewery_id)"),
+        "CREATE INDEX invite_brewery ON invite (brewery_id)".to_owned(),
         // What a superuser may change about the server, as opposed to what a deployment
         // declares.  One row per thing, so adding a second needs no migration.
         format!(
@@ -144,7 +181,8 @@ fn version_2(dialect: Dialect) -> Vec<String> {
    updated_at {at} NOT NULL
 )"
         ),
-    ]
+    ]);
+    out
 }
 
 fn version_1(dialect: Dialect) -> Vec<String> {

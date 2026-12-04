@@ -29,10 +29,12 @@
 pub mod accounts;
 pub mod audit;
 pub mod brewery;
+pub mod db_role;
 pub mod identity;
 pub mod invites;
 pub mod namespace;
 pub mod password;
+pub mod preference;
 pub mod rate_limit;
 pub mod schema;
 pub mod sessions;
@@ -43,7 +45,7 @@ pub use accounts::{Account, NewAccount, Role, Status};
 pub use brewery::Brewery;
 pub use password::Secret;
 pub use sessions::{Session, SessionToken};
-pub use store::AuthStore;
+pub use store::{AUTH_NAMESPACE, AuthStore};
 
 /// This moment, as milliseconds since the epoch, UTC.
 ///

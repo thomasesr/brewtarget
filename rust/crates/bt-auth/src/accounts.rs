@@ -102,6 +102,8 @@ pub(crate) struct AccountRow {
     /// An integer because the three backends disagree about booleans, and this column is
     /// written as one on all of them.
     pub superuser: i64,
+    /// Per-user database role name (`db_role`); nullable, no secret. See PLAN Appendix B.
+    pub db_role: Option<String>,
 }
 
 /// An account, as everything outside this crate sees one.
@@ -124,6 +126,9 @@ pub struct Account {
     /// both would leave whoever runs the server with no role in their own brewery -- or would
     /// make them stop administering to become a brewer in it.
     pub superuser: bool,
+    /// Per-user database role on PostgreSQL/MariaDB (`Owner`/`Brewer`/`Viewer` tier); `None`
+    /// on SQLite / no-auth. Database identity, distinct from `role`. Not a secret.
+    pub db_role: Option<String>,
 }
 
 impl TryFrom<AccountRow> for Account {
@@ -141,6 +146,7 @@ impl TryFrom<AccountRow> for Account {
             last_login_at: row.last_login_at,
             brewery_id: row.brewery_id,
             superuser: row.superuser != 0,
+            db_role: row.db_role,
         })
     }
 }
@@ -156,7 +162,7 @@ pub struct NewAccount {
 }
 
 const COLUMNS: &str = "id, username, email, display_name, password_hash, role, status, \
-                       created_at, last_login_at, brewery_id, superuser";
+                       created_at, last_login_at, brewery_id, superuser, db_role";
 
 /// Create an account.
 ///
@@ -266,8 +272,45 @@ pub async fn count(auth: &AuthStore) -> Result<i64, AuthError> {
 }
 
 /// Change what an account may do.
+///
+/// App `role` is unchanged (`admin|user|viewer`, not renamed); DB tier `Owner/Brewer/Viewer` is
+/// derived. **Exactly one `admin` (Owner) per brewery**: cannot promote a second admin, and the
+/// sole admin cannot be demoted. (DB-role grants are re-applied by the tenancy layer.)
 pub async fn set_role(auth: &AuthStore, id: i64, role: Role) -> Result<(), AuthError> {
+    let store = auth.store();
+    let cur_sql = store.placeholders("SELECT brewery_id, role FROM account WHERE id = ?");
+    let (brewery_id, current) = dispatch!(store, |pool| {
+        sqlx::query_as::<_, (Option<i64>, String)>(&cur_sql).bind(id).fetch_optional(pool).await
+    })?
+    .ok_or(AuthError::NoSuchAccount)?;
+    if let Some(brewery_id) = brewery_id {
+        let count_sql =
+            store.placeholders("SELECT COUNT(*) FROM account WHERE brewery_id = ? AND role = 'admin' AND id <> ?");
+        let (others,): (i64,) =
+            dispatch!(store, |pool| { sqlx::query_as(&count_sql).bind(brewery_id).bind(id).fetch_one(pool).await })?;
+        match (role, current.as_str(), others) {
+            // promoting a second admin in a brewery that already has one
+            (Role::Admin, _, n) if n >= 1 => {
+                return Err(AuthError::Invalid("that brewery already has an admin".to_owned()));
+            }
+            // demoting the sole admin
+            (_, "admin", 0) if role != Role::Admin => {
+                return Err(AuthError::Invalid("a brewery needs an admin; promote another first".to_owned()));
+            }
+            _ => {}
+        }
+    }
     amend(auth, id, "role = ?", role.as_str()).await
+}
+
+/// Record (or clear) the per-user database role name. Database identity, not app `role`.
+pub async fn set_db_role(auth: &AuthStore, id: i64, db_role: Option<&str>) -> Result<(), AuthError> {
+    let store = auth.store();
+    let sql = store.placeholders("UPDATE account SET db_role = ?, updated_at = ? WHERE id = ?");
+    let changed = dispatch!(store, |pool| {
+        sqlx::query(&sql).bind(db_role).bind(now_ms()).bind(id).execute(pool).await.map(|done| done.rows_affected())
+    })?;
+    if changed == 0 { Err(AuthError::NoSuchAccount) } else { Ok(()) }
 }
 
 /// Let an account in, or stop letting it in.

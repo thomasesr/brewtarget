@@ -81,6 +81,37 @@ pub fn administrative_url<'a>(runtime: &'a str, provision: Option<&'a str>) -> &
     provision.unwrap_or(runtime)
 }
 
+/// Scoped URL that **connects as `role`** (per-user database role, PLAN Appendix B):
+/// strip any master `user[:password]`, use `role@`, **no password** (`pg_hba` trust / trust from
+/// server IP), pinned namespace at connect time. **No `SET`/`SET ROLE` at runtime.**
+pub fn scoped_user_url(
+    base: &str,
+    backend: Backend,
+    key: &crate::TenantKey,
+    users: &Path,
+    role: &str,
+) -> Result<String, TenantError> {
+    let scoped = scoped_url(base, backend, key, users)?;
+    Ok(reuser(&scoped, role))
+}
+
+/// Replace `scheme://[userinfo@]` with `scheme://<role>@`, dropping any password. SQLite unchanged.
+fn reuser(url: &str, role: &str) -> String {
+    if url.starts_with("sqlite:") {
+        return url.to_owned();
+    }
+    let Some((scheme, rest)) = url.split_once("://") else { return url.to_owned() };
+    let (hostpart, tail) = match rest.find(['/', '?']) {
+        Some(i) => rest.split_at(i),
+        None => (rest, ""),
+    };
+    let host = match hostpart.split_once('@') {
+        Some((_, h)) => h,
+        None => hostpart,
+    };
+    format!("{scheme}://{role}@{host}{tail}")
+}
+
 /// Make the namespace, empty.
 ///
 /// SQLite has no namespace statement: making the file is what connecting with `mode=rwc` does,

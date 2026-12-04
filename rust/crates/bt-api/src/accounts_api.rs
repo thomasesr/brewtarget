@@ -233,6 +233,10 @@ async fn amend(
     if let Some(role) = role {
         accounts::set_role(authority.store(), id, role).await.map_err(refusal)?;
         note(authority, &principal, action::ROLE_CHANGED, id).await?;
+        // re-apply per-user DB grants for the new app role (PLAN Appendix B)
+        if let Some(tenancy) = crate::principal::tenancy_of(&state) {
+            let _ = tenancy.sync_user_role(id).await;
+        }
     }
     if let Some(status) = status {
         accounts::set_status(authority.store(), id, status).await.map_err(refusal)?;
@@ -240,6 +244,10 @@ async fn amend(
             // Disabled means disabled now, not when their session happens to run out.
             sessions::revoke_all(authority.store(), id, None).await.map_err(refusal)?;
             note(authority, &principal, action::ACCOUNT_DISABLED, id).await?;
+            // disable the per-user DB role too (PG NOLOGIN)
+            if let Some(tenancy) = crate::principal::tenancy_of(&state) {
+                let _ = tenancy.revoke_user_db_role(id).await;
+            }
         }
     }
 
