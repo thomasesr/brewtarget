@@ -197,7 +197,9 @@ impl AuthStore {
 
     async fn set_version(&self, version: u32) -> Result<(), AuthError> {
         let sql = self.store.placeholders("UPDATE auth_schema_version SET version = ?");
-        dispatch!(self.store, |pool| { sqlx::query(&sql).bind(i64::from(version)).execute(pool).await.map(|_| ()) })?;
+        dispatch!(self.store, |pool| {
+            sqlx::query(&sql).bind(i32::try_from(version).unwrap_or(i32::MAX)).execute(pool).await.map(|_| ())
+        })?;
         Ok(())
     }
 
@@ -355,23 +357,65 @@ mod tests {
 
 #[cfg(test)]
 mod pg_it {
-    /// Run with `BT_TEST_POSTGRES_URL=postgres://user:pw@host/db`. `bt_auth` schema + full
-    /// migration chain on real PostgreSQL; idempotent.
-    #[tokio::test]
-    #[ignore]
-    async fn bt_auth_schema_on_postgres() {
-        let Ok(url) = std::env::var("BT_TEST_POSTGRES_URL") else { return };
-        // derive bt_auth namespace if caller passed a bare brewing url
-        let scheme = url.split(':').next().unwrap_or_default();
-        let auth_url = if scheme.starts_with("postgres") {
+    use crate::{AuthStore, NewAccount, accounts, brewery};
+
+    /// The auth store on real PostgreSQL, or `None` when there is no server to point at.
+    ///
+    /// Run with `BT_TEST_POSTGRES_URL=postgres://user:pw@host/db`.  The `bt_auth` schema is
+    /// derived from the brewing URL when one is passed.
+    async fn auth_store() -> Option<AuthStore> {
+        let url = std::env::var("BT_TEST_POSTGRES_URL").ok()?;
+        let auth_url = if url.starts_with("postgres") {
             let sep = if url.contains('?') { '&' } else { '?' };
             format!("{url}{sep}options=-c%20search_path%3Dbt_auth")
         } else {
-            url.clone()
+            url
         };
-        let auth =
-            crate::AuthStore::connect_creating(&auth_url, None, crate::AUTH_NAMESPACE).await.expect("connect+create");
+        let auth = AuthStore::connect_creating(&auth_url, None, crate::AUTH_NAMESPACE).await.expect("connect+create");
+        auth.prepare().await.expect("prepare");
+        Some(auth)
+    }
+
+    /// `bt_auth` schema + full migration chain; idempotent.
+    #[tokio::test]
+    #[ignore]
+    async fn bt_auth_schema_on_postgres() {
+        let Some(auth) = auth_store().await else { return };
         assert_eq!(auth.prepare().await.expect("prepare"), crate::schema::LATEST_VERSION);
         assert_eq!(auth.prepare().await.expect("prepare again"), crate::schema::LATEST_VERSION);
+    }
+
+    /// The account row round-trips, including the `superuser` flag.
+    ///
+    /// That column is `INTEGER` (int4) on PostgreSQL and was decoded as `i64`; SQLite accepted
+    /// it, so the mistake only surfaced when a fresh PostgreSQL server let the admin be created
+    /// and then failed on every login that read the row back.
+    #[tokio::test]
+    #[ignore]
+    async fn account_superuser_round_trips_on_postgres() {
+        let Some(auth) = auth_store().await else { return };
+        let username = format!("pg-superuser-{}", std::process::id());
+        for old in accounts::list(&auth).await.expect("list").into_iter().filter(|a| a.username == username) {
+            accounts::delete(&auth, old.id).await.expect("clear a leftover");
+        }
+
+        let account = accounts::create(
+            &auth,
+            NewAccount {
+                username: username.clone(),
+                email: None,
+                display_name: None,
+                password: crate::Secret::new("a long enough password"),
+                role: crate::accounts::Role::Admin,
+            },
+        )
+        .await
+        .expect("create the account");
+        brewery::set_superuser(&auth, account.id, true).await.expect("set superuser");
+
+        let reread = accounts::by_id(&auth, account.id).await.expect("read").expect("still there");
+        assert!(reread.superuser);
+
+        accounts::delete(&auth, account.id).await.expect("clean up");
     }
 }

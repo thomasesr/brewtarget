@@ -100,8 +100,9 @@ pub(crate) struct AccountRow {
     /// Which brewery this account belongs to.
     pub brewery_id: Option<i64>,
     /// An integer because the three backends disagree about booleans, and this column is
-    /// written as one on all of them.
-    pub superuser: i64,
+    /// written as one on all of them.  `i32`, because the column is `INTEGER` on PostgreSQL and
+    /// `INT` on MariaDB; decoding it as `i64` is a mismatch the SQLite driver never showed.
+    pub superuser: i32,
     /// Per-user database role name (`db_role`); nullable, no secret. See PLAN Appendix B.
     pub db_role: Option<String>,
 }

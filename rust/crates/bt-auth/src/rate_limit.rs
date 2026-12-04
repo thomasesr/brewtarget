@@ -65,7 +65,7 @@ pub async fn record(
             .bind(now_ms())
             .bind(username_key)
             .bind(ip)
-            .bind(i64::from(successful))
+            .bind(i32::from(successful))
             .execute(pool)
             .await
             .map(|_| ())

@@ -250,7 +250,7 @@ pub async fn set_superuser(auth: &AuthStore, account_id: i64, superuser: bool) -
     let store = auth.store();
     let sql = store.placeholders("UPDATE account SET superuser = ?, updated_at = ? WHERE id = ?");
     dispatch!(store, |pool| {
-        sqlx::query(&sql).bind(i64::from(superuser)).bind(now_ms()).bind(account_id).execute(pool).await.map(|_| ())
+        sqlx::query(&sql).bind(i32::from(superuser)).bind(now_ms()).bind(account_id).execute(pool).await.map(|_| ())
     })?;
     Ok(())
 }
