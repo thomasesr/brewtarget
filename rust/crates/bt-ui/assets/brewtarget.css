@@ -2181,6 +2181,70 @@ a.bt-context-item { text-decoration: none; }
       --bt-border: #9d9d9d;
       color-scheme: light;
    }
+
+   /* The bottom bar and the drawer are ways around a screen, not part of the document. */
+   .bt-tabbar, .bt-backdrop, .bt-nav-close { display: none !important; }
+   .bt-pane { padding: 0; }
+
+   /* The classic frame is a fixed-height window on a screen.  On paper the pane is the
+      document, so it has to grow: an `overflow: auto` box prints only its first page.  These
+      selectors match the classic layout rules above and come after them. */
+   :root[data-theme="classic"] .bt-classic,
+   :root[data-theme="classic"] .bt-classic-body {
+      display: block;
+      height: auto;
+      min-height: 0;
+      overflow: visible;
+   }
+
+   :root[data-theme="classic"] .bt-classic-pane {
+      overflow: visible;
+      height: auto;
+      padding: 0;
+      background: #fff;
+   }
+
+   /* The rulers are part of the recipe, and have to survive a printer that leaves backgrounds
+      blank.  The coloured track is asked for explicitly; the ticks and the marker are drawn as
+      borders rather than as one-pixel backgrounds, so they are there either way. */
+   .bt-ruler {
+      grid-template-columns: minmax(7rem, 10rem) 1fr 4.5rem;
+      break-inside: avoid;
+   }
+   .bt-ruler-track {
+      display: block;
+      height: 0.85rem;
+      border: 1px solid #000;
+      border-radius: 0;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+   }
+   .bt-ruler-glass { display: none; }
+   .bt-ruler-band {
+      background: rgba(0, 0, 0, 0.35) !important;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+   }
+   .bt-ruler-band.bt-window {
+      background: none !important;
+      border: 3px solid #000;
+   }
+   .bt-ruler-marker {
+      width: 0;
+      background: none !important;
+      border-left: 2px solid #000;
+      box-shadow: none;
+   }
+   .bt-ruler-marker.bt-half {
+      width: 0;
+      background: none !important;
+      border-left: 3px solid #000;
+   }
+   .bt-ruler-tick {
+      width: 0;
+      background: none !important;
+      border-left: 1px solid rgba(0, 0, 0, 0.4);
+   }
 }
 
 /* ---- Signing in, and the account screen ------------------------------------------------- */
