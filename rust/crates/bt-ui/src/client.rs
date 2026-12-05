@@ -855,7 +855,13 @@ impl Client {
     }
 
     /// Make a brewery from the sign-in page, when a superuser has left registration open.
-    pub async fn register(&self, brewery: &str, username: &str, password: &str) -> Result<Me, ApiError> {
+    pub async fn register(
+        &self,
+        brewery: &str,
+        username: &str,
+        password: &str,
+        with_default_content: bool,
+    ) -> Result<Me, ApiError> {
         self.send(
             reqwest::Method::POST,
             "/auth/register",
@@ -863,6 +869,7 @@ impl Client {
                 "brewery": brewery,
                 "username": username,
                 "password": password,
+                "with_default_content": with_default_content,
             }),
         )
         .await

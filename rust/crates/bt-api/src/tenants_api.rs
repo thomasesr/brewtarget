@@ -162,6 +162,14 @@ pub struct NewBrewery {
     /// The first admin's username.  A brewery nobody can administer is not a finished brewery.
     pub admin_username: String,
     pub admin_password: String,
+    /// Whether to start with the ingredients, styles and recipes that ship with Brewtarget.
+    /// Omitting it starts with them, as every brewery did before there was a choice.
+    #[serde(default = "yes")]
+    pub with_default_content: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 async fn create(
@@ -187,6 +195,7 @@ async fn make_brewery(
     wanted: NewBrewery,
     auth: &bt_auth::AuthStore,
 ) -> ApiResult<Brewery> {
+    let seed = wanted.with_default_content;
     let brewery = brewery::create(auth, &wanted.name, tenancy.backend()).await.map_err(refusal)?;
     let account = accounts::create(
         auth,
@@ -205,7 +214,7 @@ async fn make_brewery(
     // Provisioning is a background job in the design.  It is done here before answering so that
     // the caller never sees a brewery whose status has not been decided; a failure is recorded
     // on the row and reported, rather than leaving a half-made library silent.
-    tenancy.provision(&brewery).await.map_err(unavailable)?;
+    tenancy.provision_seeded(&brewery, seed).await.map_err(unavailable)?;
     brewery::by_id(auth, brewery.id)
         .await
         .map_err(refusal)?
@@ -388,6 +397,7 @@ async fn register(
             name: wanted.brewery,
             admin_username: wanted.username.clone(),
             admin_password: wanted.password.clone(),
+            with_default_content: wanted.with_default_content,
         },
         authority.store(),
     )
@@ -403,6 +413,10 @@ pub struct Registering {
     pub brewery: String,
     pub username: String,
     pub password: String,
+    /// Whether to start with the ingredients, styles and recipes that ship with Brewtarget.
+    /// Omitting it starts with them, which is what a client that predates the choice expects.
+    #[serde(default = "yes")]
+    pub with_default_content: bool,
 }
 
 /// The whole library as a file the brewer can keep.

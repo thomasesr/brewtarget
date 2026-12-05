@@ -45,6 +45,15 @@ struct Tenanted {
 
 impl Tenanted {
     async fn new(label: &str) -> Self {
+        Self::build(label, false).await
+    }
+
+    /// A server that came from the single-user days: its one database already has data.
+    async fn with_legacy_database(label: &str) -> Self {
+        Self::build(label, true).await
+    }
+
+    async fn build(label: &str, legacy: bool) -> Self {
         support::show_logs();
         let root = std::env::temp_dir().join(format!("bt-tenancy-{}-{label}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -54,6 +63,11 @@ impl Tenanted {
         std::fs::File::create(&brewing).expect("make the database file");
         let store = Store::connect(&format!("sqlite://{}", brewing.display())).await.expect("connect");
         store.prepare(&Namespace::Default).await.expect("prepare");
+        if legacy {
+            let mut columns = serde_json::Map::new();
+            columns.insert("name".to_owned(), json!("Legacy Fuggle"));
+            bt_store::rows::insert(&store, "hop", &columns).await.expect("seed the old single-user database");
+        }
 
         let authority = bt_api::principal::authority(&bt_api::AuthSettings {
             database_url: format!("sqlite://{}", root.join("auth.sqlite").display()),
@@ -170,7 +184,12 @@ async fn two_breweries_never_see_each_others_hops() {
         Some(&alpha),
         "POST",
         "/api/breweries",
-        Some(json!({"name": "The Club", "admin_username": "clubadmin", "admin_password": "a club password"})),
+        Some(json!({
+            "name": "The Club",
+            "admin_username": "clubadmin",
+            "admin_password": "a club password",
+            "with_default_content": false,
+        })),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{made}");
@@ -196,6 +215,40 @@ async fn two_breweries_never_see_each_others_hops() {
     let (status, all) = request(&t.app, Some(&alpha), "GET", "/api/breweries", None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(all.as_array().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn only_the_first_brewery_adopts_the_old_single_user_database() {
+    let t = Tenanted::with_legacy_database("legacy").await;
+
+    // The first account's brewery is where the pre-tenancy data lands, so the brewer keeps
+    // the recipes they already had.
+    let alpha = cookie_from(&t.app, json!({"username": "alpha", "password": "a test password"})).await;
+    let (status, alpha_hops) = request(&t.app, Some(&alpha), "GET", "/api/hop", None).await;
+    assert_eq!(status, StatusCode::OK, "{alpha_hops}");
+    assert_eq!(alpha_hops.as_array().unwrap().len(), 1, "the first brewery lost the old data");
+
+    // A brewery made afterwards must not inherit that file.  It asked for a blank library,
+    // and starting a second brewer with the first one's recipes is a data leak.
+    let (status, made) = request(
+        &t.app,
+        Some(&alpha),
+        "POST",
+        "/api/breweries",
+        Some(json!({
+            "name": "The Club",
+            "admin_username": "clubadmin",
+            "admin_password": "a club password",
+            "with_default_content": false,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{made}");
+
+    let club = login(&t.app, "clubadmin", "a club password").await;
+    let (status, club_hops) = request(&t.app, Some(&club), "GET", "/api/hop", None).await;
+    assert_eq!(status, StatusCode::OK, "{club_hops}");
+    assert!(club_hops.as_array().unwrap().is_empty(), "a second brewery inherited the old single-user database");
 }
 
 #[tokio::test]
@@ -262,7 +315,7 @@ async fn registration_is_closed_until_a_superuser_opens_it() {
         None,
         "POST",
         "/api/auth/register",
-        Some(json!({"brewery": "A New Brewery", "username": "new", "password": "a password"})),
+        Some(json!({"brewery": "A New Brewery", "username": "new", "password": "a password", "with_default_content": false})),
     )
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
@@ -275,7 +328,7 @@ async fn registration_is_closed_until_a_superuser_opens_it() {
         .method("POST")
         .uri("/api/auth/register")
         .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from(json!({"brewery": "A New Brewery", "username": "new", "password": "a password"}).to_string()))
+        .body(Body::from(json!({"brewery": "A New Brewery", "username": "new", "password": "a password", "with_default_content": false}).to_string()))
         .expect("build");
     let response = t.app.clone().oneshot(built).await.expect("call");
     assert_eq!(response.status(), StatusCode::OK);
@@ -293,6 +346,49 @@ async fn registration_is_closed_until_a_superuser_opens_it() {
     let (_, library) = request(&t.app, Some(&cookie), "GET", "/api/library/status", None).await;
     assert_eq!(library["status"], "ready");
     assert_eq!(library["brewery"], "A New Brewery");
+
+    let (_, hops) = request(&t.app, Some(&cookie), "GET", "/api/hop", None).await;
+    assert!(hops.as_array().unwrap().is_empty(), "a blank brewery got the shipped content");
+}
+
+#[tokio::test]
+async fn registration_can_start_with_the_shipped_library() {
+    let t = Tenanted::new("register-seeded").await;
+    let alpha = cookie_from(&t.app, json!({"username": "alpha", "password": "a test password"})).await;
+
+    let (status, _) =
+        request(&t.app, Some(&alpha), "PUT", "/api/settings", Some(json!({"registration_open": true}))).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let built = Request::builder()
+        .method("POST")
+        .uri("/api/auth/register")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({
+                "brewery": "A Seeded Brewery",
+                "username": "new",
+                "password": "a password",
+                "with_default_content": true,
+            })
+            .to_string(),
+        ))
+        .expect("build");
+    let response = t.app.clone().oneshot(built).await.expect("call");
+    assert_eq!(response.status(), StatusCode::OK);
+    let cookie = response
+        .headers()
+        .get(header::SET_COOKIE)
+        .expect("a cookie")
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned();
+
+    let (_, hops) = request(&t.app, Some(&cookie), "GET", "/api/hop", None).await;
+    assert!(!hops.as_array().unwrap().is_empty(), "the shipped content was not loaded");
 }
 
 #[tokio::test]
@@ -331,7 +427,12 @@ async fn a_brewerys_admin_administers_that_brewery_and_no_other() {
         Some(&alpha),
         "POST",
         "/api/breweries",
-        Some(json!({"name": "The Club", "admin_username": "clubadmin", "admin_password": "a club password"})),
+        Some(json!({
+            "name": "The Club",
+            "admin_username": "clubadmin",
+            "admin_password": "a club password",
+            "with_default_content": false,
+        })),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{made}");

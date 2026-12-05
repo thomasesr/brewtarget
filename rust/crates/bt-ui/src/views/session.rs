@@ -162,6 +162,7 @@ pub fn SignIn() -> Element {
     let mut mode = use_signal(Mode::default);
     let mut token = use_signal(String::new);
     let mut brewery = use_signal(String::new);
+    let mut with_content = use_signal(|| true);
     let mut trouble = use_signal(|| Option::<String>::None);
     let mut working = use_signal(|| false);
 
@@ -195,7 +196,7 @@ pub fn SignIn() -> Element {
                 Mode::SignIn if first_run => client.setup(&name, &secret).await,
                 Mode::SignIn => client.login(&name, &secret).await,
                 Mode::Invite => client.accept_invite(&token(), &name, &secret).await,
-                Mode::Register => client.register(&brewery(), &name, &secret).await,
+                Mode::Register => client.register(&brewery(), &name, &secret, with_content()).await,
             };
             working.set(false);
             match outcome {
@@ -237,6 +238,14 @@ pub fn SignIn() -> Element {
                         r#type: "text",
                         value: "{brewery}",
                         oninput: move |event| brewery.set(event.value()),
+                    }
+                    label { r#for: "bt-brewery-content", {t!("session-brewery-content")} }
+                    select {
+                        id: "bt-brewery-content",
+                        value: if with_content() { "shipped" } else { "blank" },
+                        onchange: move |event| with_content.set(event.value() == "shipped"),
+                        option { value: "shipped", {t!("session-brewery-shipped")} }
+                        option { value: "blank", {t!("session-brewery-blank")} }
                     }
                 }
                 if mode() == Mode::Invite {

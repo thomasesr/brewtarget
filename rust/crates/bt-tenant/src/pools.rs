@@ -331,6 +331,14 @@ impl Tenancy {
     /// does no harm.  Errors are recorded on the brewery rather than swallowed, so the library
     /// status screen can say something true.
     pub async fn provision(&self, brewery: &Brewery) -> Result<(), TenantError> {
+        self.provision_seeded(brewery, self.seed).await
+    }
+
+    /// Make a brewery's library, with or without the content that ships with Brewtarget.
+    ///
+    /// The choice belongs to the brewery being made, not to the deployment: one brewer wants
+    /// the styles and sample recipes to start from, another wants an empty library.
+    pub async fn provision_seeded(&self, brewery: &Brewery, seed: bool) -> Result<(), TenantError> {
         if brewery.status == Status::Ready {
             return Ok(());
         }
@@ -348,7 +356,7 @@ impl Tenancy {
             return Ok(());
         }
 
-        let made = self.provision_locked(brewery, &key).await;
+        let made = self.provision_locked(brewery, &key, seed).await;
         let version = i32::try_from(bt_schema::migrations().latest_version).unwrap_or(i32::MAX);
         match &made {
             Ok(()) => brewery::set_status(&self.auth, brewery.id, Status::Ready, version).await?,
@@ -360,14 +368,14 @@ impl Tenancy {
         made
     }
 
-    async fn provision_locked(&self, brewery: &Brewery, key: &TenantKey) -> Result<(), TenantError> {
+    async fn provision_locked(&self, brewery: &Brewery, key: &TenantKey, seed: bool) -> Result<(), TenantError> {
         namespace::create(&self.base_url, self.provision_url.as_deref(), self.backend, key, &self.users).await?;
         self.adopt_legacy_sqlite(key)?;
         let url = namespace::scoped_url(&self.base_url, self.backend, key, &self.users)?;
         let store = Store::connect_with(&url, Some(self.max_connections)).await?;
         namespace::assert_current(&store, key).await?;
         store.prepare(&bt_schema::Namespace::Default).await?;
-        if self.seed {
+        if seed {
             match bt_store::default_content::load(&store, &self.data).await {
                 Ok(loaded) => tracing::info!(brewery = brewery.id, ?loaded, "seeded a brewery"),
                 // A library that will not seed is still a library that works, exactly as on a
@@ -395,6 +403,12 @@ impl Tenancy {
         if !path.exists() || destination.exists() {
             return Ok(());
         }
+        // Only the first brewery adopts the old single-user file.  Once another brewery's
+        // database exists, copying the shared file into this one would hand it data that is
+        // not its own; a later brewery must start empty or from the shipped content instead.
+        if has_tenant_database(&self.users) {
+            return Ok(());
+        }
         std::fs::create_dir_all(&self.users)
             .map_err(|error| TenantError::Invalid(format!("could not make {}: {error}", self.users.display())))?;
         std::fs::copy(&path, &destination)
@@ -409,6 +423,20 @@ impl Tenancy {
         self.cache.lock().await.pools.remove(key.as_str());
         namespace::drop_namespace(&self.base_url, self.provision_url.as_deref(), self.backend, &key, &self.users).await
     }
+}
+
+/// Whether a brewery's own SQLite database already lives in `users`.
+///
+/// Used to tell the first brewery, which may adopt the old single-user file, from every
+/// later one, which must not.
+fn has_tenant_database(users: &std::path::Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(users) else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        entry.file_type().map(|kind| kind.is_file()).unwrap_or(false)
+            && entry.file_name().to_string_lossy().ends_with(".sqlite")
+    })
 }
 
 /// The filesystem path a SQLite URL names, if it is one.
