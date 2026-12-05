@@ -45,6 +45,8 @@ pub enum DialogKind {
     Step { recipe: i32, kind: StepKind, editing: Editing },
     /// A brew log entry.
     BrewLog { id: i32, log: Option<i32> },
+    /// Which build this is.
+    About,
 }
 
 /// The dialog state: provided at the shell root, read wherever a dialog is opened.
@@ -151,5 +153,6 @@ fn render(kind: DialogKind, mut dialog: DialogState) -> (String, Element) {
             t!("brewlog-brew-log").to_owned(),
             rsx! { brewlog::BrewLogEditor { id, log, on_done: move |_| dialog.set(None) } },
         ),
+        DialogKind::About => (t!("classic-about-brewtarget").to_owned(), rsx! { super::about::About {} }),
     }
 }

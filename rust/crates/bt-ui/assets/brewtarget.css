@@ -1054,6 +1054,35 @@ a.bt-tree-item:hover { text-decoration: underline; }
 
 .bt-dialog-body { padding: 1rem; overflow: auto; }
 
+/* The About panel: which build the browser is running. */
+.bt-about {
+   max-width: 28rem;
+   margin: 0 auto;
+   text-align: center;
+}
+
+.bt-about-logo { width: 4rem; height: 4rem; object-fit: contain; }
+
+.bt-about-name { margin: 0.5rem 0 0; font-size: 1.15rem; font-weight: 600; }
+
+.bt-about-version { margin: 0.1rem 0 1rem; color: var(--bt-quiet); }
+
+.bt-about-facts { margin: 0 0 1rem; text-align: left; }
+
+.bt-about-facts div {
+   display: grid;
+   grid-template-columns: 5rem 1fr;
+   gap: 0.75rem;
+   padding: 0.35rem 0;
+   border-bottom: 1px solid var(--bt-rule);
+}
+
+.bt-about-facts dt { color: var(--bt-quiet); }
+
+.bt-about-facts dd { margin: 0; word-break: break-all; }
+
+.bt-about code { font-size: 0.85em; }
+
 .bt-alarm-card {
    background: var(--bt-paper);
    color: var(--bt-ink);

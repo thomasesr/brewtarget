@@ -138,7 +138,11 @@ fn menus(signed_in: bool, is_admin: bool) -> Vec<(String, Vec<Item>)> {
         (t!("classic-menu-tools"), tools_menu),
         (
             t!("classic-menu-about"),
-            vec![Item::Disabled { label: t!("classic-about-brewtarget"), icon: Some(icon::named("about")) }],
+            vec![Item::Dialog {
+                kind: DialogKind::About,
+                label: t!("classic-about-brewtarget"),
+                icon: Some(icon::named("about")),
+            }],
         ),
     ]
 }

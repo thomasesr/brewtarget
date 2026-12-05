@@ -1513,3 +1513,12 @@ session-brewery-name = Brewery name
 session-brewery-needed = Give your brewery a name.
 session-create-brewery = Make the brewery
 session-back-to-sign-in = Back to sign in
+
+## About
+
+about-build = Build
+about-built = Built
+about-commit-dirty = { $commit } (uncommitted changes)
+about-licence = Brewtarget is free software, licensed under the GNU General Public License, version 3 or later.
+about-profile = Profile
+about-version = Version { $version }

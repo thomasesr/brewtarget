@@ -9,6 +9,7 @@
 
 //! The screens.
 
+pub mod about;
 pub mod account;
 pub mod accounts_admin;
 pub mod additions;
@@ -379,6 +380,7 @@ pub fn Shell() -> Element {
 fn ModernShell() -> Element {
     let route = use_route::<Route>();
     let mut drawer_open = use_signal(|| false);
+    let mut dialog = dialog::use_dialog();
 
     // A recipe being looked at still belongs under Recipes.
     let on_recipes = matches!(route, Route::Home {} | Route::Recipes {} | Route::Recipe { .. });
@@ -488,6 +490,17 @@ fn ModernShell() -> Element {
                             to: Route::Options {},
                             class: if matches!(route, Route::Options {}) { "bt-nav-item bt-chosen" } else { "bt-nav-item" },
                             {t!("nav-options")}
+                        }
+                    }
+                    li { class: "bt-nav-apart",
+                        button {
+                            r#type: "button",
+                            class: "bt-nav-item",
+                            onclick: move |_| {
+                                dialog.set(Some(dialog::DialogKind::About));
+                                drawer_open.set(false);
+                            },
+                            {t!("classic-about-brewtarget")}
                         }
                     }
                     // Only where there are accounts.  A server without them has nobody to be and
