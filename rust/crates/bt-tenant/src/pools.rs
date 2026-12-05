@@ -156,7 +156,14 @@ impl Tenancy {
         let store = match self.backend {
             bt_auth::brewery::Backend::Sqlite => self.open(&brewery).await?.store().clone(),
             _ => {
-                let db_role = self.ensure_user_role(&account, &key).await?;
+                // A role is made once, when the account first reaches its library.  Re-applying
+                // the DDL on every request would rewrite the catalog underneath the requests
+                // already reading it -- `ALTER SCHEMA ... OWNER TO` and `GRANT` are not free
+                // reads, and concurrent copies fail with "tuple concurrently updated".
+                let db_role = match &account.db_role {
+                    Some(existing) => bt_auth::db_role::parse(existing)?.to_owned(),
+                    None => self.ensure_user_role(&account, &key, false).await?,
+                };
                 self.pool_as(&key, &db_role).await?
             }
         };
@@ -232,7 +239,7 @@ impl Tenancy {
         let Some(brewery_id) = account.brewery_id else { return Ok(()) };
         let Some(brewery) = brewery::by_id(&self.auth, brewery_id).await? else { return Ok(()) };
         let key = TenantKey::parse(&brewery.namespace)?;
-        self.ensure_user_role(&account, &key).await?;
+        self.ensure_user_role(&account, &key, true).await?;
         Ok(())
     }
 
@@ -258,21 +265,45 @@ impl Tenancy {
     }
 
     /// Ensure this account has a per-user database role granted on its own brewery schema.
-    async fn ensure_user_role(&self, account: &bt_auth::Account, key: &TenantKey) -> Result<String, TenantError> {
+    ///
+    /// `force` re-applies the grants for an existing role (an app-role change); otherwise an
+    /// account that already records a role is left alone.  The namespace gate serialises this
+    /// against provisioning and against a second request for the same new account, because two
+    /// concurrent `ALTER SCHEMA` / `GRANT` statements are what produced "tuple concurrently
+    /// updated" and the 503s that followed it.
+    async fn ensure_user_role(
+        &self,
+        account: &bt_auth::Account,
+        key: &TenantKey,
+        force: bool,
+    ) -> Result<String, TenantError> {
+        if !force && let Some(existing) = &account.db_role {
+            return Ok(bt_auth::db_role::parse(existing)?.to_owned());
+        }
         let dialect = match self.backend {
             bt_auth::brewery::Backend::Sqlite => bt_schema::Dialect::Sqlite,
             bt_auth::brewery::Backend::Postgres => bt_schema::Dialect::Postgresql,
             bt_auth::brewery::Backend::Mariadb => bt_schema::Dialect::Mariadb,
         };
-        let tier = bt_auth::db_role::Tier::of(account.role);
-        let role = match &account.db_role {
-            Some(existing) => bt_auth::db_role::parse(existing)?.to_owned(),
-            None => {
-                let fresh = bt_auth::db_role::fresh()?;
-                bt_auth::accounts::set_db_role(&self.auth, account.id, Some(&fresh)).await?;
-                fresh
-            }
+
+        let gate = {
+            let mut opening = self.opening.lock().await;
+            opening.entry(key.as_str().to_owned()).or_insert_with(|| Arc::new(Mutex::new(()))).clone()
         };
+        let _held = gate.lock().await;
+
+        // Re-read after waiting: a concurrent first request may have made the role already.
+        let account = bt_auth::accounts::by_id(&self.auth, account.id)
+            .await?
+            .ok_or_else(|| TenantError::Unavailable("this account no longer exists".to_owned()))?;
+        let existing = account.db_role.as_deref().map(bt_auth::db_role::parse).transpose()?;
+        let role = match existing {
+            Some(existing) if !force => return Ok(existing.to_owned()),
+            Some(existing) => existing.to_owned(),
+            None => bt_auth::db_role::fresh()?,
+        };
+
+        let tier = bt_auth::db_role::Tier::of(account.role);
         let ns = key.schema()?;
         let ns_name = match &ns {
             bt_schema::Namespace::Named(n) => n.clone(),
@@ -283,6 +314,11 @@ impl Tenancy {
         for statement in crate::dbrole::provision_user_role(dialect, &ns_name, &role, tier) {
             let admin_store = &admin_store;
             bt_store::dispatch!(admin_store, |pool| { sqlx::query(&statement).execute(pool).await.map(|_| ()) })?;
+        }
+        // Record the name only after the grants exist, so a failed first attempt is retried
+        // rather than remembered as done.
+        if account.db_role.is_none() {
+            bt_auth::accounts::set_db_role(&self.auth, account.id, Some(&role)).await?;
         }
         Ok(role)
     }
