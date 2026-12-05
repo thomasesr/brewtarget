@@ -24,6 +24,12 @@ services:
       BT_BIND: 0.0.0.0
       BT_PORT: "8080"
       BT_DEV_INSECURE: "1"
+    healthcheck:
+      test: ["CMD", "/busybox", "sh", "-c", "wget -q -O /dev/null http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
     volumes:
       - brewtarget-data:/data
 
@@ -58,6 +64,12 @@ services:
       BT_PORT: "8080"
       BT_DEV_INSECURE: "1"
       BT_DB_URL: postgres://brewtarget:${POSTGRES_PASSWORD:-brewtarget}@postgres:5432/brewtarget
+    healthcheck:
+      test: ["CMD", "/busybox", "sh", "-c", "wget -q -O /dev/null http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
     depends_on:
       postgres:
         condition: service_healthy
@@ -96,6 +108,12 @@ services:
       BT_PORT: "8080"
       BT_DEV_INSECURE: "1"
       BT_DB_URL: mysql://brewtarget:${MARIADB_PASSWORD:-brewtarget}@mariadb:3306/brewtarget
+    healthcheck:
+      test: ["CMD", "/busybox", "sh", "-c", "wget -q -O /dev/null http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
     depends_on:
       mariadb:
         condition: service_healthy
