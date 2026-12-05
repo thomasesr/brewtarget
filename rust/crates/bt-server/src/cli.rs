@@ -9,9 +9,8 @@
 
 //! What the command line says.
 //!
-//! Hand-written, because there are two arguments and a dependency that parses two arguments is a
-//! dependency to keep up to date for the rest of the project's life.  If this grows a third kind
-//! of thing to say, that calculation changes.
+//! Hand-written: a handful of flags is less to keep up to date than a parser dependency for the
+//! rest of the project's life.  If the command line grows a grammar, that calculation changes.
 
 use std::path::PathBuf;
 
@@ -31,6 +30,8 @@ pub struct Arguments {
 pub enum Instead {
     Usage,
     Version,
+    /// Ask a running server whether it is alive, for a container healthcheck.
+    Healthcheck,
     /// Said wrong, and what was wrong with it.
     Unreadable(String),
 }
@@ -48,6 +49,9 @@ OPTIONS:
                                volume here, for example --config /config.
     -h, --help                 Print this and stop.
     -V, --version              Print the version and stop.
+    --healthcheck              Ask a running server whether it is alive and stop.  For a
+                               container healthcheck, which a distroless image has no shell
+                               or `wget` to write.
 
 Everything else is an environment variable or a line in the configuration file; a variable
 always wins over the file.  A server told nothing at all starts anyway and asks in a browser.
@@ -62,6 +66,7 @@ pub fn parse<I: IntoIterator<Item = String>>(arguments: I) -> Result<Arguments, 
         match argument.as_str() {
             "-h" | "--help" => return Err(Instead::Usage),
             "-V" | "--version" => return Err(Instead::Version),
+            "--healthcheck" => return Err(Instead::Healthcheck),
             "-c" | "--config" => match rest.next() {
                 Some(directory) => parsed.config_directory = Some(PathBuf::from(directory)),
                 None => return Err(Instead::Unreadable(format!("{argument} wants a directory after it"))),
@@ -110,6 +115,7 @@ mod tests {
     fn asking_for_help_is_not_starting() {
         assert_eq!(said(&["--help"]), Err(Instead::Usage));
         assert_eq!(said(&["-V"]), Err(Instead::Version));
+        assert_eq!(said(&["--healthcheck"]), Err(Instead::Healthcheck));
     }
 
     #[test]

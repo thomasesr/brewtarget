@@ -15,7 +15,11 @@ services:
   # SQLite: the default, and the only profile that needs no database server.
   # ---------------------------------------------------------------------------------------------
   brewtarget:
-    build: .
+    build:
+      context: .
+      args:
+        BT_BUILD_COMMIT: ${BT_BUILD_COMMIT:-}
+        BT_BUILD_DIRTY: ${BT_BUILD_DIRTY:-}
     image: brewtarget:latest
     restart: unless-stopped
     ports:
@@ -25,7 +29,7 @@ services:
       BT_PORT: "8080"
       BT_DEV_INSECURE: "1"
     healthcheck:
-      test: ["CMD", "/busybox", "sh", "-c", "wget -q -O /dev/null http://127.0.0.1:8080/healthz"]
+      test: ["CMD", "/bt-server", "--healthcheck"]
       interval: 30s
       timeout: 5s
       start_period: 30s
@@ -53,7 +57,11 @@ services:
       - postgres-data:/var/lib/postgresql/data
 
   brewtarget-postgres:
-    build: .
+    build:
+      context: .
+      args:
+        BT_BUILD_COMMIT: ${BT_BUILD_COMMIT:-}
+        BT_BUILD_DIRTY: ${BT_BUILD_DIRTY:-}
     image: brewtarget:latest
     profiles: ["postgres"]
     restart: unless-stopped
@@ -65,7 +73,7 @@ services:
       BT_DEV_INSECURE: "1"
       BT_DB_URL: postgres://brewtarget:${POSTGRES_PASSWORD:-brewtarget}@postgres:5432/brewtarget
     healthcheck:
-      test: ["CMD", "/busybox", "sh", "-c", "wget -q -O /dev/null http://127.0.0.1:8080/healthz"]
+      test: ["CMD", "/bt-server", "--healthcheck"]
       interval: 30s
       timeout: 5s
       start_period: 30s
@@ -97,7 +105,11 @@ services:
       - mariadb-data:/var/lib/mysql
 
   brewtarget-mariadb:
-    build: .
+    build:
+      context: .
+      args:
+        BT_BUILD_COMMIT: ${BT_BUILD_COMMIT:-}
+        BT_BUILD_DIRTY: ${BT_BUILD_DIRTY:-}
     image: brewtarget:latest
     profiles: ["mariadb"]
     restart: unless-stopped
@@ -109,7 +121,7 @@ services:
       BT_DEV_INSECURE: "1"
       BT_DB_URL: mysql://brewtarget:${MARIADB_PASSWORD:-brewtarget}@mariadb:3306/brewtarget
     healthcheck:
-      test: ["CMD", "/busybox", "sh", "-c", "wget -q -O /dev/null http://127.0.0.1:8080/healthz"]
+      test: ["CMD", "/bt-server", "--healthcheck"]
       interval: 30s
       timeout: 5s
       start_period: 30s

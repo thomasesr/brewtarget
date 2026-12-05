@@ -24,6 +24,14 @@ fn git(arguments: &[&str]) -> Option<String> {
     Some(String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }
 
+/// A value the build was told, when it was told one.
+///
+/// The container's build context deliberately has no `.git`, so the Dockerfile hands over either
+/// the commit its caller supplied or a digest of the sources.  An empty variable is no value.
+fn told(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|value| !value.trim().is_empty())
+}
+
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=src");
@@ -31,16 +39,26 @@ fn main() {
     // A commit does not necessarily touch this crate, so watch the repository's own state.
     println!("cargo:rerun-if-changed=../../../.git/HEAD");
     println!("cargo:rerun-if-changed=../../../.git/index");
+    for name in ["BT_BUILD_COMMIT", "BT_BUILD_DIRTY", "BT_BUILD_TIME"] {
+        println!("cargo:rerun-if-env-changed={name}");
+    }
 
-    let commit = git(&["rev-parse", "--short=12", "HEAD"]).unwrap_or_else(|| "unknown".to_owned());
-    let dirty = git(&["status", "--porcelain"]).is_some_and(|changes| !changes.is_empty());
-    let built = Command::new("date")
-        .args(["-u", "+%Y-%m-%dT%H:%M:%SZ"])
-        .output()
-        .ok()
-        .filter(|output| output.status.success())
-        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+    let commit = told("BT_BUILD_COMMIT")
+        .or_else(|| git(&["rev-parse", "--short=12", "HEAD"]))
         .unwrap_or_else(|| "unknown".to_owned());
+    let dirty = told("BT_BUILD_DIRTY")
+        .map(|value| value == "true")
+        .or_else(|| git(&["status", "--porcelain"]).map(|changes| !changes.is_empty()))
+        .unwrap_or(false);
+    let built = told("BT_BUILD_TIME").unwrap_or_else(|| {
+        Command::new("date")
+            .args(["-u", "+%Y-%m-%dT%H:%M:%SZ"])
+            .output()
+            .ok()
+            .filter(|output| output.status.success())
+            .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+            .unwrap_or_else(|| "unknown".to_owned())
+    });
     let profile = std::env::var("PROFILE").unwrap_or_else(|_| "unknown".to_owned());
 
     println!("cargo:rustc-env=BT_BUILD_COMMIT={commit}");

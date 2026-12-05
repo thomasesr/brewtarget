@@ -14,6 +14,7 @@
 
 mod cli;
 mod config;
+mod healthcheck;
 
 use std::net::SocketAddr;
 
@@ -40,6 +41,13 @@ async fn main() -> anyhow::Result<()> {
         }
         Err(cli::Instead::Version) => {
             println!("bt-server {}", env!("CARGO_PKG_VERSION"));
+            return Ok(());
+        }
+        Err(cli::Instead::Healthcheck) => {
+            if let Err(why) = healthcheck::run() {
+                eprintln!("healthcheck: {why}");
+                std::process::exit(1);
+            }
             return Ok(());
         }
         Err(cli::Instead::Unreadable(why)) => {

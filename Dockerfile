@@ -15,6 +15,10 @@ ARG DIOXUS_VERSION=0.7.10
 FROM ${RUST_IMAGE} AS web
 
 ARG DIOXUS_VERSION
+# The About screen's build identity.  `.git` is not in the build context, so these are either
+# passed by the caller or replaced below with a digest of the sources.
+ARG BT_BUILD_COMMIT=
+ARG BT_BUILD_DIRTY=
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
@@ -33,12 +37,23 @@ WORKDIR /app
 COPY rust/Cargo.toml rust/Cargo.lock rust/rust-toolchain.toml rust/rustfmt.toml rust/clippy.toml ./
 COPY rust/crates ./crates
 COPY schema /schema
-RUN dx build --package bt-web --release
+# No `.git` here, so a commit cannot be read.  Use what the caller passed, or a digest of the
+# sources: a build id that is stable for the same source and changes with it.
+RUN commit="${BT_BUILD_COMMIT:-}"; \
+    if [ -z "$commit" ]; then \
+      commit="$(find Cargo.toml Cargo.lock crates /schema -type f -exec sha256sum {} + \
+        | awk '{print $1}' | sort | sha256sum | cut -c1-12)"; \
+    fi; \
+    BT_BUILD_COMMIT="$commit" BT_BUILD_DIRTY="${BT_BUILD_DIRTY:-unknown}" \
+      dx build --package bt-web --release
 
 # ---------------------------------------------------------------------------------------------
 # The server.
 # ---------------------------------------------------------------------------------------------
 FROM ${RUST_IMAGE} AS backend
+
+ARG BT_BUILD_COMMIT=
+ARG BT_BUILD_DIRTY=
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
@@ -53,16 +68,17 @@ COPY rust/Cargo.toml rust/Cargo.lock rust/rust-toolchain.toml rust/rustfmt.toml 
 COPY rust/crates ./rust/crates
 COPY schema ./schema
 WORKDIR /app/rust
-RUN cargo build --release --locked -p bt-server --target-dir /app/target
+RUN commit="${BT_BUILD_COMMIT:-}"; \
+    if [ -z "$commit" ]; then \
+      commit="$(find Cargo.toml Cargo.lock crates ../schema -type f -exec sha256sum {} + \
+        | awk '{print $1}' | sort | sha256sum | cut -c1-12)"; \
+    fi; \
+    BT_BUILD_COMMIT="$commit" BT_BUILD_DIRTY="${BT_BUILD_DIRTY:-unknown}" \
+      cargo build --release --locked -p bt-server --target-dir /app/target
 
 # A directory with the volume's ownership, so a fresh named volume is writable by the non-root
 # user.  Docker copies ownership from the image path when it first creates the volume.
 RUN mkdir -p /app/state && chown 65532:65532 /app/state
-
-# ---------------------------------------------------------------------------------------------
-# A static shell for the healthcheck.  Distroless has no wget, curl or shell of its own.
-# ---------------------------------------------------------------------------------------------
-FROM busybox:1.36.1-musl AS tools
 
 # ---------------------------------------------------------------------------------------------
 # The image.
@@ -71,7 +87,6 @@ FROM gcr.io/distroless/cc-debian12:nonroot
 
 COPY --from=backend /app/target/release/bt-server /bt-server
 COPY --from=web /app/target/dx/bt-web/release/web/public /assets
-COPY --from=tools /bin/busybox /busybox
 
 # Shipped content is read-only and part of the image.  Only the state directory is a volume.
 COPY --chown=0:0 data /app/data
@@ -89,9 +104,9 @@ VOLUME ["/data"]
 EXPOSE 8080
 USER 65532:65532
 
-# `BT_PORT` is read at run time by the shell form of this command, so a changed port does not
-# leave the container reporting itself unhealthy.
+# Distroless has no shell, `wget` or `curl`, so the server asks its own `/healthz`.  It reads
+# `BT_PORT` (and `BT_BIND`) at run time, so a changed port does not report itself unhealthy.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-    CMD ["/busybox", "sh", "-c", "wget -q -O /dev/null http://127.0.0.1:${BT_PORT:-8080}/healthz"]
+    CMD ["/bt-server", "--healthcheck"]
 
 ENTRYPOINT ["/bt-server"]

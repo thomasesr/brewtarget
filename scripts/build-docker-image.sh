@@ -70,6 +70,18 @@ fi
 
 cd "$root"
 
+# The image's build context has no `.git`, so tell it which commit this is.  Without this the
+# Dockerfile falls back to a digest of the sources, which identifies the build but not the commit.
+if command -v git >/dev/null 2>&1 && git rev-parse --git-dir >/dev/null 2>&1; then
+    commit="$(git rev-parse --short=12 HEAD)"
+    if [ -n "$(git status --porcelain)" ]; then dirty=true; else dirty=false; fi
+    extra=(
+        --build-arg "BT_BUILD_COMMIT=$commit"
+        --build-arg "BT_BUILD_DIRTY=$dirty"
+        "${extra[@]}"
+    )
+fi
+
 echo "Building ${tag} from ${root}/Dockerfile"
 "$docker" build \
     "${no_cache[@]}" \
