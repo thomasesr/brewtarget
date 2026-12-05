@@ -62,10 +62,18 @@ pub fn Options() -> Element {
     let mut problem = use_signal(|| Option::<String>::None);
     let mut saved = use_signal(|| false);
     let mut tab = use_signal(|| Tab::Units);
+    let state = use_context::<crate::theme::ThemeState>();
 
     use_effect(move || {
         if let Some(Ok(found)) = &*stored.read_unchecked() {
-            chosen.set(found.clone());
+            // Appearance is a per-computer cookie, not a server preference, so it is not in
+            // `found`.  Put it in the form beside the rest: the selects show what is in use, and
+            // Save is what changes it.
+            let mut all = found.clone();
+            all.insert("theme".to_owned(), json!(state.theme.peek().clone()));
+            all.insert("mode".to_owned(), json!(state.mode.peek().clone()));
+            all.insert("scale".to_owned(), json!(*state.scale.peek()));
+            chosen.set(all);
         }
     });
 
@@ -79,11 +87,31 @@ pub fn Options() -> Element {
     let save = move |_| {
         let client = client.clone();
         let preferences = chosen();
+        let theme = preferences.get("theme").and_then(Value::as_str).map(str::to_owned);
+        let mode = preferences.get("mode").and_then(Value::as_str).map(str::to_owned);
+        let scale = preferences.get("scale").and_then(Value::as_f64);
+        // Appearance is the browser's cookie, not a server preference; the server refuses keys
+        // it does not know.  Everything else goes to `/api/preferences` as before.
+        let mut wire = preferences.clone();
+        wire.remove("theme");
+        wire.remove("mode");
+        wire.remove("scale");
         problem.set(None);
         saved.set(false);
         spawn(async move {
-            match client.set_preferences(&preferences).await {
-                Ok(_) => saved.set(true),
+            match client.set_preferences(&wire).await {
+                Ok(_) => {
+                    if let Some(theme) = theme {
+                        state.set_theme(&client, &theme);
+                    }
+                    if let Some(mode) = mode {
+                        state.set_mode(&client, &mode);
+                    }
+                    if let Some(scale) = scale {
+                        state.set_scale(&client, scale);
+                    }
+                    saved.set(true);
+                }
                 Err(error) => problem.set(Some(error.to_string())),
             }
         });
@@ -260,29 +288,29 @@ fn Choice(
     }
 }
 
-/// Set the scale: live on the page, and into the form so Save keeps it.
-fn set_scale(client: &Client, state: crate::theme::ThemeState, mut chosen: Signal<Map<String, Value>>, value: f64) {
+/// Put the scale into the form; Save applies it with the rest.
+fn set_scale(mut chosen: Signal<Map<String, Value>>, value: f64) {
     let value = value.clamp(crate::theme::MIN_SCALE, crate::theme::MAX_SCALE);
-    state.set_scale(client, value);
     let mut all = chosen();
     all.insert("scale".to_owned(), json!(value));
     chosen.set(all);
 }
 
 /// How large the classic frame is drawn.  A slider to find the size by eye and a box to type an
-/// exact one, both setting the same figure, applied live like the theme and the mode.
+/// exact one, both setting the same figure, saved with the rest.
 ///
 /// Only the classic theme honours it -- the modern one lays itself out to the window -- so the
-/// control says so, and is disabled, when the modern theme is chosen.
+/// control says so, and is disabled, when the modern theme is chosen.  The theme being staged in
+/// this same form counts, so choosing Classic enables the scale before Save is pressed.
 #[component]
 fn ScaleChoice(chosen: Signal<Map<String, Value>>) -> Element {
-    let client = use_context::<Client>();
     let state = use_context::<crate::theme::ThemeState>();
-    let classic = state.theme() == "classic";
-    let current = chosen().get("scale").and_then(Value::as_f64).unwrap_or(1.0);
-
-    // One for each of the three controls, since a closure that owns the client cannot be shared.
-    let (slid, typed, reset) = (client.clone(), client.clone(), client);
+    let classic = chosen()
+        .get("theme")
+        .and_then(Value::as_str)
+        .map(|theme| theme == "classic")
+        .unwrap_or_else(|| state.theme() == "classic");
+    let current = chosen().get("scale").and_then(Value::as_f64).unwrap_or(*state.scale.read());
 
     rsx! {
         div { class: "bt-field",
@@ -297,7 +325,7 @@ fn ScaleChoice(chosen: Signal<Map<String, Value>>) -> Element {
                     value: "{current}",
                     disabled: !classic,
                     oninput: move |event| {
-                        if let Ok(value) = event.value().parse::<f64>() { set_scale(&slid, state, chosen, value) }
+                        if let Ok(value) = event.value().parse::<f64>() { set_scale(chosen, value) }
                     },
                 }
                 input {
@@ -311,14 +339,14 @@ fn ScaleChoice(chosen: Signal<Map<String, Value>>) -> Element {
                     value: "{current}",
                     disabled: !classic,
                     oninput: move |event| {
-                        if let Ok(value) = event.value().parse::<f64>() { set_scale(&typed, state, chosen, value) }
+                        if let Ok(value) = event.value().parse::<f64>() { set_scale(chosen, value) }
                     },
                 }
                 button {
                     r#type: "button",
                     class: "bt-secondary",
                     disabled: !classic,
-                    onclick: move |_| set_scale(&reset, state, chosen, 1.0),
+                    onclick: move |_| set_scale(chosen, 1.0),
                     {t!("options-reset")}
                 }
             }
@@ -428,8 +456,11 @@ fn name_of(language: &crate::i18n::Language) -> String {
     }
 }
 
-/// The theme or mode choice, applied live (so the frame switches without a reload) as well as
-/// saved with the rest.
+/// The theme or mode choice.
+///
+/// Choosing one stages it in the form.  It is applied with the rest when Save is pressed: a live
+/// switch from the modern frame to the classic one rebuilds the shell around this screen, which
+/// used to throw the screen away before the choice could be saved.
 #[component]
 fn ThemeChoice(
     label: &'static str,
@@ -437,10 +468,13 @@ fn ThemeChoice(
     options: Vec<&'static str>,
     chosen: Signal<Map<String, Value>>,
 ) -> Element {
-    let client = use_context::<Client>();
     let state = use_context::<crate::theme::ThemeState>();
     let mut chosen = chosen;
-    let current = chosen().get(field).and_then(Value::as_str).unwrap_or_default().to_owned();
+    let current = chosen()
+        .get(field)
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+        .unwrap_or_else(|| if field == "theme" { state.theme() } else { state.mode() });
     rsx! {
         div { class: "bt-field",
             label { r#for: "{field}", {crate::i18n::message(label)} }
@@ -448,15 +482,8 @@ fn ThemeChoice(
                 id: "{field}",
                 value: "{current}",
                 onchange: move |event| {
-                    let value = event.value();
-                    // Apply it now, not only when Save is pressed.
-                    match field {
-                        "theme" => state.set_theme(&client, &value),
-                        "mode" => state.set_mode(&client, &value),
-                        _ => {}
-                    }
                     let mut all = chosen();
-                    all.insert(field.to_owned(), json!(value));
+                    all.insert(field.to_owned(), json!(event.value()));
                     chosen.set(all);
                 },
                 for option in options.iter() {
